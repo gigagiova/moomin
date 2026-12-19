@@ -68,12 +68,11 @@ with sync_playwright() as pw:
     def centre():
         rect = page.locator("#stick").bounding_box()
         x, y, r = rect["x"], rect["y"], rect["width"] / 2
-        assert (
-            x > 0
-            and y > 0
-            and x + 2 * r < page.viewport_size["width"]
-            and y + 2 * r < page.viewport_size["height"]
-        )
+        width, height = page.viewport_size["width"], page.viewport_size["height"]
+        assert width / 2 < x < x + 2 * r < width
+        assert height / 2 < y < y + 2 * r < height
+        hints = page.locator("footer.touch-only").bounding_box()
+        assert 0 < hints["x"] < hints["x"] + hints["width"] < x
         return round(x + r), round(y + r)
 
     capture("entry")
@@ -94,8 +93,8 @@ with sync_playwright() as pw:
     assert page.evaluate("step(5)")[2] < initial[2] - 0.45
     gesture("Move", (x, y - 100))
     assert abs(page.evaluate("stickVelocity.length()") - 6) < 0.03
-    gesture("Start", (x, y - 100), (300, 485))
-    gesture("Move", (x, y - 100), (245, 519))
+    gesture("Start", (x, y - 100), (135, 485))
+    gesture("Move", (x, y - 100), (80, 519))
     assert page.evaluate("yaw>.4 && pitch>.2 && stickVelocity.length()>5.9")
     assert page.evaluate("step(3)")[0] < initial[0] - 0.2
     gesture("End")
@@ -113,7 +112,7 @@ with sync_playwright() as pw:
     gesture("End")
     assert abs(page.evaluate("yaw") - old_yaw) < 0.001
     gesture("Start", (x, y))
-    gesture("Move", (x + 80, y))
+    gesture("Move", (x - 80, y))
     gesture("Cancel")
     assert page.evaluate("stickVelocity.length()===0 && !steering")
     print("pinching in both directions and cancelling touches passed")

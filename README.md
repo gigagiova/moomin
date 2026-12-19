@@ -27,7 +27,7 @@ While you walk, your partner’s name and video follow their character. Turn to 
 
 ## Controls
 
-**On a phone or tablet**, drag the [flower in the lower left](views/mobile.png) in the direction you want to go. Push it toward the rim to run. Lift your thumb to stop. Swipe the scenery with your other thumb to turn the camera, or pinch with two fingers on the scenery to zoom. Tap **…** to see the controls again.
+**On a phone or tablet**, drag the [flower in the lower right](views/mobile.png) in the direction you want to go. Push it toward the rim to run. Lift your thumb to stop. Swipe the scenery with your other thumb to turn the camera, or pinch with two fingers on the scenery to zoom. Tap **…** to see the controls again.
 
 **On a computer**, use WASD to walk, hold left Shift to run, drag to look around and scroll to zoom. The up and down arrow keys walk forward and back, and the left and right arrows turn the camera. Press H to toggle the hints.
 

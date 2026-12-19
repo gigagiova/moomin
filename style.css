@@ -784,7 +784,7 @@ body:not(.touch) .touch-only,
 .touch {
   --pad: clamp(110px, 31vmin, 148px);
   --edge: clamp(16px, 5vmin, 34px);
-  --pad-x: calc(var(--edge) + env(safe-area-inset-left, 0px));
+  --pad-x: calc(var(--edge) + env(safe-area-inset-right, 0px));
   --pad-y: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
 }
 .touch nav {
@@ -813,7 +813,7 @@ body:not(.touch) .touch-only,
 #stick {
   position: fixed;
   z-index: 1;
-  left: var(--pad-x);
+  right: var(--pad-x);
   bottom: var(--pad-y);
   width: var(--pad);
   height: var(--pad);
@@ -876,7 +876,8 @@ body:not(.touch) .touch-only,
     0 4px 8px #122a3177;
 }
 footer.touch-only {
-  left: calc(var(--pad-x) + var(--pad) + 12px);
+  left: auto;
+  right: calc(var(--pad-x) + var(--pad) + 12px);
   bottom: calc(var(--pad-y) + var(--pad) / 2);
   transform: translateY(50%);
   display: block;
@@ -888,7 +889,7 @@ footer.touch-only {
   white-space: normal;
   width: max-content;
   max-width: calc(
-    100vw - var(--pad-x) - var(--pad) - 22px - env(safe-area-inset-right, 0px)
+    100vw - var(--pad-x) - var(--pad) - 22px - env(safe-area-inset-left, 0px)
   );
 }
 footer.touch-only strong {
