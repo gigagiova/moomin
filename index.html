@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
   <title>Moomin space • A walk for two</title>
   <link rel="icon" href="art/daisy.svg" />
   <link rel="preload" href="art/welcome.webp" as="image" />
@@ -263,7 +266,30 @@
           </button>
         </div>
       </nav>
-      <footer>
+      <div
+        id="stick"
+        class="touch-only"
+        role="group"
+        aria-label="Drag the flower to walk. Push farther to run."
+      >
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <path
+            id="direction"
+            d="M53 19Q52 17 58 12Q60 10 62 12Q68 17 67 19Q66 21 60 19Q54 21 53 19"
+          />
+          <use href="#direction" transform="rotate(90 60 60)" />
+          <use href="#direction" transform="rotate(180 60 60)" />
+          <use href="#direction" transform="rotate(270 60 60)" />
+        </svg>
+        <span id="thumb"
+          ><img src="art/daisy.svg" alt="" draggable="false"
+        /></span>
+      </div>
+      <footer class="touch-only">
+        <strong>Drag the flower to walk</strong>
+        Swipe to look · Pinch to zoom
+      </footer>
+      <footer class="key-hints">
         <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
         <span><kbd>Drag</kbd> Look around</span
         ><span><kbd>Scroll</kbd> Zoom</span>
@@ -281,7 +307,13 @@
         <button id="meet" class="primary" hidden>Find my partner</button>
         <button id="stop" hidden>Stop sharing camera &amp; mic</button>
         <button id="leave">Leave room</button>
-        <small>Press H to show or hide walking controls.</small>
+        <small class="key-hints"
+          >Press H to show or hide walking controls.</small
+        >
+        <small class="touch-only"
+          >Drag the flower to walk. Push farther to run. Swipe the scenery to
+          look around or pinch to zoom.</small
+        >
       </dialog>
     </div>
     <script src="start.js"></script>

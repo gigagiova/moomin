@@ -17,6 +17,11 @@ document.body.append(renderer.domElement);
 let drawScale = 1;
 function resize() {
   camera.aspect = innerWidth / innerHeight;
+  // Give the pair enough horizontal space even on a tall phone.
+  const portrait = clamp(0.82 / camera.aspect, 1, 1.72);
+  camera.fov = T.MathUtils.radToDeg(
+    2 * Math.atan(Math.tan(T.MathUtils.degToRad(51.5) / 2) * portrait),
+  );
   camera.updateProjectionMatrix();
   const pixels = innerWidth * innerHeight;
   const density = min(

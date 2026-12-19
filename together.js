@@ -28,7 +28,7 @@ window.addEventListener("hashchange", acceptInvite);
 acceptInvite();
 
 $("#room").onclick = () => {
-  keys.clear();
+  resetInput();
   panel.showModal();
 };
 $("#close").onclick = () => panel.close();
@@ -89,7 +89,7 @@ function end(message = "") {
   other = null;
   partner.root.visible = false;
   panel.close();
-  keys.clear();
+  resetInput();
   game.hidden = true;
   entrance.hidden = false;
   report(message);
@@ -265,7 +265,7 @@ entry.onsubmit = (e) => {
   place(-0.85, 13.8);
   offset = -(Date.now() - start) / 1000;
   code = id || makeCode();
-  keys.clear();
+  resetInput();
   entrance.hidden = true;
   game.hidden = false;
   $("aside").hidden = true;

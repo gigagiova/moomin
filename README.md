@@ -8,10 +8,10 @@ A 3D walk for two. Pick Moominpappa in his top hat or Moominmamma in her pink pr
 
 ## Enter a room
 
-1. [Open the game](https://moomin-space.orange-sole-6240.chatgpt.site/) in desktop Chrome or Edge with WebGL 2 and graphics acceleration enabled.
-2. Choose **Male** for Moominpappa or **Female** for Moominmamma. Enter your name, leave **Room code** blank and click **Enter room**.
-3. Click **Copy invite link** in the top right and send it privately to your partner. Keep your game open.
-4. Your partner opens the invitation, which fills in the room code and picks the available character. They enter their name and click **Enter room**.
+1. [Open the game](https://moomin-space.orange-sole-6240.chatgpt.site/) on a phone, tablet or computer in a browser with WebGL 2 enabled.
+2. Choose **Male** for Moominpappa or **Female** for Moominmamma. Enter your name, leave **Room code** blank and select **Enter room**.
+3. Use **Copy invite link** in the top right and send it privately to your partner. Keep your game open.
+4. Your partner opens the invitation, which fills in the room code and picks the available character. They enter their name and select **Enter room**.
 
 The public game link opens the lobby. Anyone with the private invite can take the second spot. The room closes when either player leaves.
 
@@ -27,13 +27,12 @@ While you walk, your partner’s name and video follow their character. Turn to 
 
 ## Controls
 
+**On a phone or tablet**, drag the [flower in the lower left](views/mobile.png) in the direction you want to go. Push it toward the rim to run. Lift your thumb to stop. Swipe the scenery with your other thumb to turn the camera, or pinch with two fingers on the scenery to zoom. Tap **…** to see the controls again.
+
+**On a computer**, use WASD to walk, hold left Shift to run, drag to look around and scroll to zoom. The up and down arrow keys walk forward and back, and the left and right arrows turn the camera. Press H to toggle the hints.
+
 | Action | Control |
 |---|---|
-| Walk | WASD or up/down |
-| Run | Hold left Shift while walking |
-| Turn the camera | Drag or use left/right arrows |
-| Zoom | Mouse wheel |
-| Show or hide the control hints | H |
 | Jump ahead 15 minutes | Sun or moon button (host) |
 | Toggle your camera or microphone | Camera or mic button |
 | Regroup | … → Find my partner |
@@ -56,7 +55,7 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
 - `puppets.js` sculpts continuous surfaces and animates the walkers, their fur, expressions and accessories.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights.
-- `walk.js` moves the walkers, frames the pair and advances the shared sky.
+- `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
 - `together.js` manages the room and the two-player connection.
 - `presence.js` anchors the video frame to the partner’s head and positions the voice using Web Audio.
 - `art/` contains the entrance artwork rendered from the game models and the daisy.
@@ -64,7 +63,8 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 
 The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path. To test the live invite flow, set `GAME_URL` to the published HTTPS address and `LIVE_SIGNALING=1` to use PeerJS Cloud.
 
-- `python tests/walk.py` checks room entry, walking, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
+- `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
+- `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/views.py` renders the entrance and seven scripted views in `views/` and checks for WebGL errors.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

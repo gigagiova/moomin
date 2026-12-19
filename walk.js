@@ -24,38 +24,6 @@ function valid(x, z) {
     !obstacles.some(([a, b, r]) => hypot(a - x, b - z) < r)
   );
 }
-const keys = new Set(),
-  entrance = $("#entrance"),
-  canvas = renderer.domElement;
-let hintsTimer;
-function showHints() {
-  document.body.classList.remove("walking");
-  clearTimeout(hintsTimer);
-  hintsTimer = setTimeout(() => {
-    document.body.classList.add("walking");
-    hintsTimer = null;
-  }, 6000);
-}
-onkeydown = (e) => {
-  if (entrance.hidden && !$("dialog").open) {
-    keys.add(e.code);
-    if (e.code === "KeyH" && !e.repeat) {
-      clearTimeout(hintsTimer);
-      hintsTimer = null;
-      document.body.classList.toggle("walking");
-    }
-  }
-};
-onkeyup = (e) => keys.delete(e.code);
-onblur = () => keys.clear();
-canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
-canvas.onpointermove = (e) => {
-  if (canvas.hasPointerCapture(e.pointerId)) {
-    yaw -= e.movementX * 0.006;
-    pitch = clamp(pitch + e.movementY * 0.005, -0.05, 1.12);
-  }
-};
-canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.005, 2.7, 10));
 let toastTimer;
 function notify(msg) {
   clearTimeout(toastTimer);
@@ -309,19 +277,12 @@ function frame(now) {
     t = now * 0.001;
   last = now;
   let night = daylight(t);
-  const down = (k) => (keys.has(k) ? 1 : 0);
   yaw += (down("ArrowLeft") - down("ArrowRight")) * dt * 2;
-  let move = vec(
-    down("KeyD") - down("KeyA"),
-    0,
-    down("KeyS") - down("KeyW") + down("ArrowDown") - down("ArrowUp"),
-  )
-    .normalize()
-    .applyAxisAngle(vec(0, 1, 0), yaw);
-  let p = me.root.position,
-    v = move.length() * (down("ShiftLeft") ? 6 : 3);
+  const move = walkingVelocity();
+  const p = me.root.position;
+  let v = move.length();
   if (v) {
-    const next = advance(p, move.clone().multiplyScalar(v * dt));
+    const next = advance(p, move.multiplyScalar(dt));
     const dx = next.x - p.x,
       dz = next.z - p.z;
     if (hypot(dx, dz) < 1e-5) v = 0;

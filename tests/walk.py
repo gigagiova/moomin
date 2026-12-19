@@ -100,6 +100,7 @@ with sync_playwright() as pw:
     for p in pages:
         p.wait_for_function("!!other && !badge.hidden", timeout=20000)
         assert p.evaluate("copy.hidden && partner.root.visible")
+        assert not p.is_visible("#stick") and p.is_visible("footer.key-hints")
     assert a.inner_text("#partner-name") == "Rosie <3"
     assert c.inner_text("#partner-name") == "Giovanni"
     print("room flow, name and character checks passed")
@@ -244,6 +245,36 @@ with sync_playwright() as pw:
     assert a.evaluate("requests===0 && me===pappaModel")
     assert c.evaluate("requests===1 && me===mammaModel")
     print("female host, no permission and media opt-out passed")
+    # Switch one player to touch mid-session and observe them on the other client.
+    c.bring_to_front()
+    mobile = ctx.new_cdp_session(c)
+    mobile.send(
+        "Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}
+    )
+    c.set_viewport_size({"width": 390, "height": 844})
+    c.wait_for_function("camera.aspect < .5")
+
+    def finger(event, x=0, y=0):
+        mobile.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touch" + event,
+                "touchPoints": [] if event == "End" else [{"x": x, "y": y}],
+            },
+        )
+
+    finger("Start", 170, 490)
+    finger("End")
+    c.locator("#stick").wait_for(state="visible")
+    rect = c.locator("#stick").bounding_box()
+    x = rect["x"] + rect["width"] / 2
+    y = rect["y"] + rect["height"] / 2
+    finger("Start", x, y)
+    finger("Move", x, y - 70)
+    a.wait_for_function("other.z<12 && other.s>5.9", timeout=7000)
+    finger("End")
+    a.wait_for_function("other.s===0 && other.z<12", timeout=7000)
+    print("touchscreen movement and release received by desktop partner")
     a.evaluate('$("#leave").click()')
     c.wait_for_function("!peer && !context")
     assert not errors, errors

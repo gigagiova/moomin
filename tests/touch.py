@@ -1,0 +1,154 @@
+"""Drive the game with Chromium touchscreen input in both orientations."""
+
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+url = os.environ.get("GAME_URL") or (root / "index.html").as_uri()
+captures = os.environ.get("TOUCH_VIEWS")
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM"),
+        args=["--enable-unsafe-swiftshader"],
+    )
+    ctx = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        is_mobile=True,
+        has_touch=True,
+    )
+    ctx.route_web_socket("**/*", lambda sock: sock.send('{"type":"OPEN"}'))
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    # Advance the real movement loop deterministically and only draw for captures.
+    page.add_init_script("""
+        window.requestAnimationFrame = f => { window.renderFrame = f }
+        const original = HTMLCanvasElement.prototype.getContext
+        HTMLCanvasElement.prototype.getContext = function(name, opts) {
+            return original.call(this, name, name === "webgl2"
+                ? {...opts, preserveDrawingBuffer: true} : opts)
+        }
+    """)
+    page.goto(url, timeout=60000)
+    page.evaluate("""() => {
+        const render=renderer.render.bind(renderer)
+        renderer.render=()=>{}
+        window.step = (n=1, draw=false) => {
+          if(draw)renderer.render=render
+          for(let i=0;i<n;++i) renderFrame(last+35)
+          renderer.render=()=>{}
+          return me.root.position.toArray()
+        }
+    }""")
+    touch = ctx.new_cdp_session(page)
+
+    def gesture(kind, *points):
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touch" + kind,
+                "touchPoints": [
+                    {"x": x, "y": y, "id": i + 1} for i, (x, y) in enumerate(points)
+                ],
+            },
+        )
+
+    def capture(name):
+        if not captures:
+            return
+        if not name.startswith("entry"):
+            page.evaluate("step(1,true)")
+            assert page.evaluate("renderer.getContext().getError()") == 0
+        page.screenshot(path=Path(captures) / f"{name}.png", timeout=120000)
+
+    def centre():
+        rect = page.locator("#stick").bounding_box()
+        x, y, r = rect["x"], rect["y"], rect["width"] / 2
+        assert (
+            x > 0
+            and y > 0
+            and x + 2 * r < page.viewport_size["width"]
+            and y + 2 * r < page.viewport_size["height"]
+        )
+        return round(x + r), round(y + r)
+
+    capture("entry")
+    page.locator(".choice").last.tap()
+    page.fill("#name", "Fern")
+    page.locator("#with-media").tap()
+    page.locator("#enter").tap()
+    page.wait_for_function("!copy.disabled", polling=50)
+    assert page.is_visible("#stick") and page.is_visible("footer.touch-only")
+    assert not page.is_visible("footer.key-hints")
+    x, y = centre()
+    capture("portrait")
+    initial = page.evaluate("step()")
+    gesture("Start", (x, y))
+    assert page.evaluate("stickVelocity.length()") == 0
+    gesture("Move", (x, y - 35))
+    assert abs(page.evaluate("stickVelocity.length()") - 3) < 0.03
+    assert page.evaluate("step(5)")[2] < initial[2] - 0.45
+    gesture("Move", (x, y - 100))
+    assert abs(page.evaluate("stickVelocity.length()") - 6) < 0.03
+    gesture("Start", (x, y - 100), (300, 485))
+    gesture("Move", (x, y - 100), (245, 519))
+    assert page.evaluate("yaw>.4 && pitch>.2 && stickVelocity.length()>5.9")
+    assert page.evaluate("step(3)")[0] < initial[0] - 0.2
+    gesture("End")
+    stopped = page.evaluate("step()")
+    assert stopped == page.evaluate("step(4)") and page.evaluate(
+        "!steering && !pointers.size"
+    )
+    print("portrait walk, run, simultaneous steering and look, release passed")
+    old_yaw = page.evaluate("yaw")
+    gesture("Start", (150, 370), (250, 370))
+    gesture("Move", (90, 370), (310, 370))
+    assert page.evaluate("zoom") < 3
+    gesture("Move", (175, 370), (225, 370))
+    assert page.evaluate("zoom") > 8
+    gesture("End")
+    assert abs(page.evaluate("yaw") - old_yaw) < 0.001
+    gesture("Start", (x, y))
+    gesture("Move", (x + 80, y))
+    gesture("Cancel")
+    assert page.evaluate("stickVelocity.length()===0 && !steering")
+    print("pinching in both directions and cancelling touches passed")
+    page.evaluate("""() => {
+        yaw=0;pitch=.115;zoom=previousDistance=5.08;framing=undefined
+        place(-.85,13.8);me.root.rotation.y=0
+        other={x:.79,z:13.8,s:0,r:0}
+        partner.root.visible=true;partner.root.position.set(other.x,floor(other.x,other.z),other.z)
+        partnerName.textContent="Alex";copy.hidden=true;cam.hidden=mic.hidden=false;sharingControls()
+        $("#meet").hidden=false;statusLine.textContent="Walking with Alex"
+        step(12)
+    }""")
+    capture("together")
+    assert page.evaluate(
+        """[me,partner].every(w=>Math.abs(w.crownAnchor.getWorldPosition(vec()).project(camera).x)<.65)"""
+    )
+    gesture("Start", (x, y - 36))
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_function("!steering && camera.aspect>2", polling=50, timeout=3000)
+    x, y = centre()
+    capture("landscape")
+    gesture("End")
+    gesture("Start", (x, y))
+    gesture("Move", (x + 43, y))
+    assert page.evaluate("step(4)")[0] > -0.48
+    page.evaluate('$("#room").click()')
+    gesture("End")
+    assert page.evaluate("panel.open && stickVelocity.length()===0 && !steering")
+    assert page.is_visible("dialog .touch-only") and not page.is_visible(
+        "dialog .key-hints"
+    )
+    page.locator("#leave").tap()
+    page.locator("#stick").wait_for(state="hidden", timeout=2500)
+    capture("entry-wide")
+    assert not errors, errors
+    print("side-by-side framing, orientation change, landscape walk and menu passed")
+    ctx.close()
+    browser.close()

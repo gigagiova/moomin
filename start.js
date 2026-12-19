@@ -13,7 +13,7 @@ function noGraphics() {
   issue.textContent =
     "This browser has WebGL 2 turned off. Open " +
     (web ? "the link" : "the game") +
-    " in desktop Chrome or Edge with graphics acceleration enabled.";
+    " in Safari, Chrome or Edge with graphics acceleration enabled.";
   button.disabled = false;
   action.textContent = web ? "Copy game link" : "Try again";
   form.onsubmit = async (e) => {
@@ -43,6 +43,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "stones",
     "garden",
     "bees",
+    "input",
     "walk",
     "presence",
     "together",
