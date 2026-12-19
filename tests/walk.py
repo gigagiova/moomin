@@ -1,0 +1,55 @@
+# Two real WebRTC endpoints using fake cameras and a local signaling stub.
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlparse, parse_qs
+import json
+with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'), args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
+    ctx = b.new_context(viewport={'width': 700, 'height': 430})
+    peers = {}
+
+    def route(ws):
+        k = parse_qs(urlparse(ws.url).query)['id'][0]
+        peers[k] = ws
+
+        def relay(msg):
+            data = json.loads(msg)
+            if data.get('dst') in peers:
+                data['src'] = k
+                peers[data['dst']].send(json.dumps(data))
+        ws.on_message(relay)
+        ws.send('{"type":"OPEN"}')
+    ctx.route_web_socket('**/*', route)
+    ctx.add_init_script('window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);')
+    pages = []
+    for i in range(2):
+        p = ctx.new_page()
+        p.on('pageerror', lambda e: print('ERROR', e))
+        p.goto((Path(__file__).resolve().parents[1] / 'index.html').as_uri())
+        p.evaluate('renderer.render=()=>{};document.querySelector("#invite").click()')
+        pages.append(p)
+    a, c = pages
+    a.evaluate('document.querySelector("#pappa").click();document.querySelector("#host").click()')
+    a.wait_for_function('!copy.hidden', timeout=12000)
+    code = a.evaluate('code')
+    c.fill('input', code)
+    c.evaluate('document.querySelector("form").requestSubmit()')
+    assert a.evaluate('me===pappaModel')
+    assert c.evaluate('me===mammaModel')
+    for p in pages:
+        p.wait_for_function('!!other', timeout=20000)
+    a.evaluate('keys.add("KeyW");offset+=900')
+    c.wait_for_function('other.z<14&&cycle()>.5')
+    a.evaluate('keys.clear()')
+    print('walk and time synced')
+    for p in pages:
+        p.evaluate('call.click()')
+    for p in pages:
+        p.wait_for_function('theirs.videoWidth>0', timeout=25000)
+    print('video both ways')
+    a.evaluate('mic.click();cam.click()')
+    assert a.evaluate('stream.getTracks().every(t=>!t.enabled)')
+    a.evaluate('call.click()')
+    c.wait_for_function('!stream', timeout=5000)
+    print('media stopped')

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clover Bay • A walk for two</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 48" width="38" fill="#ffdc82">
+          <path id="petal" d="M24 24C-3 4 22 -6 24 7C29 -7 49 6 24 24" />
+          <use href="#petal" transform="rotate(90 24 24)" />
+          <use href="#petal" transform="rotate(180 24 24)" />
+          <use href="#petal" transform="rotate(270 24 24)" />
+          <circle cx="24" cy="24" r="4" fill="white" /></svg
+        >Clover Bay
+      </div>
+      <nav>
+        <video muted playsinline autoplay id="mine"></video
+        ><video playsinline autoplay id="theirs"></video>
+        <button id="sound" hidden>Hear call</button
+        ><button id="mic" hidden>Mute</button
+        ><button id="cam" hidden>Camera off</button
+        ><button id="call" hidden>Start video</button>
+        <button
+          id="time"
+          title="Switch day and night"
+          aria-label="Switch day and night"
+        >
+          ☾
+        </button>
+        <button id="invite">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            width="20"
+          >
+            <circle cx="9" cy="7" r="4" />
+            <path d="M2 21v-2q0-6 7-6t7 6v2M19 6v8M15 10h8" /></svg
+          ><span id="label">Walk together</span>
+        </button>
+      </nav>
+    </header>
+    <main id="loading">Growing wildflowers…</main>
+    <footer>
+      <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span
+      ><span><kbd>Drag</kbd> Look around</span
+      ><span><kbd>Scroll</kbd> Zoom</span>
+    </footer>
+    <dialog id="panel">
+      <button id="close" aria-label="Close">×</button>
+      <h1>Walk together</h1>
+      <section id="setup">
+        <p>
+          Open the game on both computers. One of you creates a walk and shares
+          the code privately.
+        </p>
+        <div class="pick">
+          <button id="mamma" aria-pressed="true">Moominmamma</button
+          ><button id="pappa" aria-pressed="false">Moominpappa</button>
+        </div>
+        <small id="role">Your partner will be Moominpappa.</small>
+        <button class="wide" id="host">Create a walk</button>
+        <div class="or">or join a walk</div>
+        <form>
+          <input
+            aria-label="Walk code"
+            required
+            autocomplete="off"
+            placeholder="Enter code"
+            maxlength="24"
+          /><button>Join</button>
+        </form>
+      </section>
+      <section id="room" hidden>
+        <p id="status"></p>
+        <button class="wide" id="copy" hidden></button
+        ><button class="wide" id="meet" hidden>Find my partner</button
+        ><button class="wide" id="leave">Leave walk</button>
+      </section>
+      <small
+        >Uses PeerJS Cloud to connect. Your camera and microphone stay off until
+        you choose video.</small
+      >
+    </dialog>
+    <aside hidden></aside>
+    <script src="vendor/three.js"></script>
+    <script src="vendor/peer.js"></script>
+    <script src="world.js"></script>
+    <script src="walk.js"></script>
+    <script src="together.js"></script>
+  </body>
+</html>
