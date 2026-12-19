@@ -44,6 +44,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "garden",
     "bees",
     "input",
+    "birthday",
     "walk",
     "presence",
     "together",

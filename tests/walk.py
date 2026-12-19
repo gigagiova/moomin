@@ -44,6 +44,7 @@ with sync_playwright() as pw:
         os.environ.get("GAME_URL")
         or (Path(__file__).resolve().parents[1] / "index.html").as_uri()
     )
+    birthday = "birthday=Andrius" in url
     for i in range(2):
         p = ctx.new_page()
         p.on("pageerror", lambda e: errors.append(str(e)))
@@ -82,6 +83,7 @@ with sync_playwright() as pw:
         a.locator("#copy").click()
         invite = a.evaluate("window.invitationUrl")
         assert invite.endswith("#room=" + code)
+        assert ("?birthday=Andrius" in invite) == birthday
         c.bring_to_front()
         c.goto("about:blank")
         c.goto(invite, timeout=60000)
@@ -104,6 +106,16 @@ with sync_playwright() as pw:
     assert a.inner_text("#partner-name") == "Rosie <3"
     assert c.inner_text("#partner-name") == "Giovanni"
     print("room flow, name and character checks passed")
+    if birthday:
+        for p in pages:
+            assert p.evaluate("celebrating && feast.root.visible && !partyButton.hidden")
+            p.evaluate("lastBurst=-Infinity;greeting.hidden=true")
+        a.evaluate("partyButton.click()")
+        for p in pages:
+            p.wait_for_function("!greeting.hidden && paperShower.childElementCount===96",timeout=5000)
+        print("birthday invitation, cake and shared confetti passed")
+    else:
+        assert all(p.evaluate("!celebrating && partyButton.hidden") for p in pages)
     for p in pages:
         p.wait_for_function(
             "theirs.videoWidth>0 && !locket.hidden && !!source", timeout=25000

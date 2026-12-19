@@ -61,7 +61,11 @@ function invitation(text, disabled = false, copied = false) {
 copy.onclick = async () => {
   if (!peer) return openRoom();
   const invite = webInvite
-    ? location.origin + location.pathname + "#room=" + code
+    ? location.origin +
+      location.pathname +
+      (celebrating ? "?birthday=Andrius" : "") +
+      "#room=" +
+      code
     : code;
   try {
     await navigator.clipboard.writeText(invite);
@@ -84,6 +88,7 @@ function end(message = "") {
   clearTimeout(deadline);
   clearTimeout(copyTimer);
   clearTimeout(toastTimer);
+  partyMode(false);
   resetPresence();
   old?.destroy();
   other = null;
@@ -103,7 +108,7 @@ function connect(c) {
     });
   c.on("open", () => {
     if (link !== c) return c.close();
-    c.send({ kind: "hello", name: nickname });
+    c.send({ kind: "hello", name: nickname, birthday: celebrating });
   });
   c.on("data", (d) => {
     if (c !== link || !d) return;
@@ -116,6 +121,14 @@ function connect(c) {
         return;
       clearTimeout(deadline);
       partnerName.textContent = d.name.trim().slice(0, 24);
+      if (
+        celebrating ||
+        d.birthday === true ||
+        birthdayName(partnerName.textContent)
+      ) {
+        partyMode(true);
+        celebrate();
+      }
       statusLine.textContent = "Walking with " + partnerName.textContent;
       copy.hidden = true;
       $("#meet").hidden = mic.hidden = cam.hidden = false;
@@ -131,6 +144,7 @@ function connect(c) {
       return;
     }
     if (!partnerName.textContent) return;
+    if (d.kind === "confetti") return celebrate();
     if (d.kind === "sharing") return remoteSharing(d);
     if (
       ![d.x, d.z, d.r, d.s, d.time].every(Number.isFinite) ||
@@ -270,6 +284,8 @@ entry.onsubmit = (e) => {
   game.hidden = false;
   $("aside").hidden = true;
   showHints();
+  partyMode(birthdayLink || birthdayName(nickname));
+  if (celebrating) celebrate();
   try {
     setupAudio();
   } catch {
