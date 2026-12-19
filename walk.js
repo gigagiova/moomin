@@ -25,13 +25,23 @@ function valid(x, z) {
   );
 }
 const keys = new Set(),
+  entrance = $("#entrance"),
   canvas = renderer.domElement;
-let showHintsOnStart = true;
+let hintsTimer;
+function showHints() {
+  document.body.classList.remove("walking");
+  clearTimeout(hintsTimer);
+  hintsTimer = setTimeout(() => {
+    document.body.classList.add("walking");
+    hintsTimer = null;
+  }, 6000);
+}
 onkeydown = (e) => {
-  if (!$("dialog").open) {
+  if (entrance.hidden && !$("dialog").open) {
     keys.add(e.code);
     if (e.code === "KeyH" && !e.repeat) {
-      showHintsOnStart = false;
+      clearTimeout(hintsTimer);
+      hintsTimer = null;
       document.body.classList.toggle("walking");
     }
   }
@@ -213,12 +223,13 @@ function follow(p, dt) {
   const rightX = cos(yaw),
     rightZ = -sin(yaw);
   let bias = room,
+    blend = 0,
     watchBoth = false;
   if (other) {
     const buddy = partner.root.position;
     const x = buddy.x - p.x,
       z = buddy.z - p.z;
-    const blend = smooth((3.72 - hypot(x, z)) / 1.76);
+    blend = smooth((3.72 - hypot(x, z)) / 1.76);
     watchBoth = blend > 0.6;
     bias +=
       blend * (clamp((x * rightX + z * rightZ) * 0.5, -1.23, 1.23) - bias);
@@ -258,8 +269,9 @@ function follow(p, dt) {
   }
   if (framing === undefined) framing = best;
   framing += (best - framing) * (1 - Math.exp(-dt * 5.8));
-  const focusY = p.y + 1.51;
   const distance = min(probe(p, framing), previousDistance + dt * 6.4);
+  // Keep the frame clear of the ears when zooming in on a nearby partner.
+  const focusY = p.y + 1.51 + blend * clamp(1.34 - zoom * 0.24, 0, 0.68);
   previousDistance = distance;
   const side = framing * smooth((distance - 1.48) / 3.18);
   target.set(p.x + rightX * side, focusY, p.z + rightZ * side);
@@ -287,6 +299,11 @@ let last = performance.now(),
   sendState = () => {},
   target = vec();
 function frame(now) {
+  if (!entrance.hidden) {
+    last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   adaptResolution(now - last);
   const dt = min(0.08, (now - last) / 1000),
     t = now * 0.001;
@@ -311,9 +328,10 @@ function frame(now) {
     place(next.x, next.z);
     let a =
       (v ? Math.atan2(-dx, -dz) : me.root.rotation.y) - me.root.rotation.y;
-    if (showHintsOnStart) {
+    if (hintsTimer) {
       document.body.classList.add("walking");
-      showHintsOnStart = false;
+      clearTimeout(hintsTimer);
+      hintsTimer = null;
     }
     me.root.rotation.y += Math.atan2(sin(a), cos(a)) * min(1, dt * 14);
   }
@@ -341,7 +359,8 @@ function frame(now) {
   cullMeadow(camera.position);
   pollinate(t, night, camera.position);
   shoot(scene, distance, night);
+  if (other) updatePresence();
   requestAnimationFrame(frame);
 }
-$("#loading").remove();
+
 requestAnimationFrame(frame);

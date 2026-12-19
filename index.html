@@ -2,140 +2,283 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Clover Bay • A walk for two</title>
-  <link rel="icon" href="data:," />
+  <title>Moomin space • A walk for two</title>
+  <link rel="icon" href="art/daisy.svg" />
+  <link rel="preload" href="art/welcome.webp" as="image" />
   <link rel="stylesheet" href="style.css" />
   <body>
-    <header>
-      <div class="brand">
-        <svg viewBox="0 0 48 48" width="38" aria-hidden="true">
-          <defs>
-            <radialGradient id="silk" cx=".35" cy=".2" r=".7">
-              <stop stop-color="#fffefa" />
-              <stop offset="1" stop-color="#ffdfae" />
-            </radialGradient>
-            <radialGradient id="button" cx=".35" cy=".22" r=".8">
-              <stop stop-color="#ffea8b" />
-              <stop offset="1" stop-color="#f6a521" />
-            </radialGradient>
-          </defs>
-          <g fill="url(#silk)">
-            <path id="petal" d="M24 23C17 23 12 4 22 2C35 -1 33 19 24 23" />
-            <use href="#petal" transform="rotate(60 24 24)" />
-            <use href="#petal" transform="rotate(120 24 24)" />
-            <use href="#petal" transform="rotate(180 24 24)" />
-            <use href="#petal" transform="rotate(240 24 24)" />
-            <use href="#petal" transform="rotate(300 24 24)" />
-          </g>
-          <circle cx="24" cy="24" r="9" fill="url(#button)" />
-          <path
-            d="M21 21l6 6m0-6-6 6"
-            stroke="#fff9d8"
-            stroke-linecap="round"
-            stroke-width="2.4"
-          /></svg
-        >Clover Bay
-      </div>
-      <nav>
-        <video muted playsinline autoplay id="mine"></video
-        ><video playsinline autoplay id="theirs"></video>
-        <button id="sound" hidden>Hear call</button
-        ><button id="mic" hidden>Mute</button
-        ><button id="cam" hidden>Camera off</button
-        ><button id="call" hidden>Start video</button>
-        <button
-          id="time"
-          title="Switch day and night"
-          aria-label="Switch day and night"
-        >
-          <svg width="26" viewBox="0 0 32 32" aria-hidden="true">
-            <g class="moon-icon">
-              <path
-                d="M19 3a13 13 0 1 0 10 18C17 25 10 11 19 3"
-                fill="#ffe5a0"
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute">
+      <defs>
+        <path id="tick" d="m5 12 4.5 4.5L19 7" />
+        <path
+          id="copy-icon"
+          d="M8 10a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"
+        />
+        <path
+          id="mic-icon"
+          d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4"
+        />
+        <path
+          id="camera-icon"
+          d="M2 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M15 10l7-4v12l-7-4"
+        />
+        <path id="slash" d="M2 2l20 20" />
+        <path id="star" d="M0-15Q1-2 11 0Q1 2 0 15Q-1 2-11 0Q-1-2 0-15" />
+        <path
+          id="heart"
+          d="M12 21C9 18 2 14 2 8.5C2 3 8 1 12 6C16 1 22 3 22 8.5C22 14 15 18 12 21Z"
+        />
+      </defs>
+    </svg>
+    <main id="entrance">
+      <div class="postcard">
+        <h1 aria-label="Moomin space">
+          <svg aria-hidden="true" viewBox="0 0 620 186" class="wordmark">
+            <defs>
+              <path id="arc" d="M26 137Q310 64 594 137" />
+              <text id="title" text-anchor="middle" stroke-linejoin="round">
+                <textPath href="#arc" startOffset="50%">Moomin space</textPath>
+              </text>
+              <linearGradient id="cream" x2="0" y2="100%">
+                <stop stop-color="#fffef2" offset=".25" />
+                <stop stop-color="#ffe8ac" offset="1" />
+              </linearGradient>
+            </defs>
+            <g stroke-linejoin="round">
+              <use href="#title" stroke="#255049" stroke-width="15" y="7" />
+              <use href="#title" stroke="#366650" stroke-width="14" y="1" />
+              <use
+                href="#title"
+                fill="#dfa869"
+                stroke="#dfa869"
+                stroke-width="2"
+                y="4"
               />
-              <path
-                d="M24 4l1.5 4 3.5 1-3.5 1.5L24 15l-1.6-4.5L19 9l3.4-1z"
-                fill="#fffdf3"
+              <use
+                href="#title"
+                fill="url(#cream)"
+                stroke="#fffae2"
+                stroke-width="2"
               />
             </g>
-            <g class="sun-icon">
-              <circle cx="16" cy="16" r="8" fill="url(#button)" />
-              <path
-                d="M16 1v3m0 24v3M1 16h3m24 0h3M5.5 5.5l2 2m17 17 2 2m-21 0 2-2m17-17 2-2"
-                stroke="#ffd679"
+            <g fill="#ffdb67" stroke="#fff9cd" stroke-width="2">
+              <use href="#star" x="48" y="48" />
+              <use href="#star" x="575" y="58" />
+            </g>
+          </svg>
+          <svg class="love" viewBox="0 0 56 34" aria-hidden="true">
+            <g transform="translate(16 6)" stroke-linejoin="round">
+              <use
+                href="#heart"
+                fill="#e67660"
+                stroke="#fff4d5"
                 stroke-width="2.8"
+              />
+              <path
+                d="M5 9Q5 6 8 6"
+                stroke="#ffbf9d"
+                stroke-width="2"
+                fill="none"
                 stroke-linecap="round"
               />
             </g>
+            <path
+              d="m12 10-5-4m3 11-7 1m41-8 5-4m-3 11 7 1"
+              stroke="#fff6d8"
+              stroke-linecap="round"
+              stroke-width="3"
+              fill="none"
+            />
+          </svg>
+        </h1>
+        <form id="entry" class="paper" novalidate>
+          <img class="pin" src="art/daisy.svg" alt="" />
+          <fieldset>
+            <legend>Who are you?</legend>
+            <div class="characters">
+              <label class="choice">
+                <input
+                  id="pappa"
+                  type="radio"
+                  name="character"
+                  value="pappa"
+                  required
+                />
+                <span class="portrait"
+                  ><img src="art/pappa.webp" alt=""
+                /></span>
+                <span class="check"
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="#tick" /></svg
+                ></span>
+                <strong>Male</strong><span>Moominpappa</span>
+              </label>
+              <label class="choice">
+                <input
+                  id="mamma"
+                  type="radio"
+                  name="character"
+                  value="mamma"
+                  required
+                />
+                <span class="portrait"
+                  ><img src="art/mamma.webp" alt=""
+                /></span>
+                <span class="check"
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <use href="#tick" /></svg
+                ></span>
+                <strong>Female</strong><span>Moominmamma</span>
+              </label>
+            </div>
+          </fieldset>
+          <label class="field"
+            >Your name
+            <span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4.5 21a7.5 6.5 0 0 1 15 0" />
+              </svg>
+              <input
+                id="name"
+                type="text"
+                autocomplete="given-name"
+                placeholder="Enter your name"
+                required
+                maxlength="24"
+                dir="auto"
+              />
+            </span>
+          </label>
+          <label class="field"
+            ><b>Room code <em>(optional)</em></b>
+            <span>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M10.8 13.2a6.1 6.1 0 1 1 3.8 3.8l-1.6 1.6h-3v3H3v-4z"
+                />
+                <circle cx="17.5" cy="6.5" r=".6" />
+              </svg>
+              <input
+                id="code"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="Leave blank to create a room"
+                maxlength="32"
+              />
+            </span>
+          </label>
+          <label class="sharing">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="#camera-icon" />
+            </svg>
+            Join with camera &amp; mic
+            <input id="with-media" type="checkbox" role="switch" checked />
+          </label>
+          <p role="alert" id="issue" hidden></p>
+          <button type="submit" class="primary" id="enter" disabled>
+            <span id="action">Growing wildflowers…</span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </main>
+    <div id="game" hidden>
+      <div id="badge" hidden>
+        <div class="locket" hidden>
+          <video
+            autoplay
+            muted
+            playsinline
+            disablepictureinpicture
+            id="theirs"
+          ></video>
+          <img src="art/daisy.svg" alt="" />
+        </div>
+        <div class="tag">
+          <bdi id="partner-name"></bdi>
+          <span id="quiet" aria-label="Muted" hidden
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="#mic-icon" />
+              <use href="#slash" /></svg
+          ></span>
+        </div>
+      </div>
+      <nav aria-label="Room controls">
+        <button id="copy">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <use href="#copy-icon" /></svg
+          ><span>Copy room code</span>
+        </button>
+        <button id="sound" hidden>Hear voice</button>
+        <div class="tools">
+          <button id="mic" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="#mic-icon" />
+              <use class="off" href="#slash" />
+            </svg>
+          </button>
+          <button id="cam" hidden>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <use href="#camera-icon" />
+              <use class="off" href="#slash" />
+            </svg>
+          </button>
+          <button
+            id="time"
+            title="Switch day and night"
+            aria-label="Switch day and night"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                class="moon-icon"
+                d="M20.5 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11 11.1Z"
+              />
+              <g class="sun-icon">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+                />
+              </g>
+            </svg>
+          </button>
+          <button id="room" title="Room menu" aria-label="Room menu">
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              stroke-width="4"
+            >
+              <path d="M5 12h.1m6.9 0h.1m6.9 0h.1" />
+            </svg>
+          </button>
+        </div>
+      </nav>
+      <footer>
+        <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
+        <span><kbd>Drag</kbd> Look around</span
+        ><span><kbd>Scroll</kbd> Zoom</span>
+        <span><kbd>H</kbd> Hide</span>
+      </footer>
+      <aside role="status" hidden></aside>
+      <dialog id="panel" class="paper" aria-labelledby="room-title">
+        <button id="close" aria-label="Close">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>
-        <button id="invite">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            width="20"
-          >
-            <path
-              d="M12 21C9 18 2 14 2 8.5C2 3 8 1 12 6C16 1 22 3 22 8.5C22 14 15 18 12 21Z"
-              stroke="#be5342"
-              fill="#dd715a"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M5 8Q5 6 7 6"
-              stroke="#ffdbbd"
-              stroke-linecap="round"
-            /></svg
-          ><span id="label">Walk together</span>
-        </button>
-      </nav>
-    </header>
-    <main id="loading">Growing wildflowers…</main>
-    <footer title="Press H to show or hide controls">
-      <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span
-      ><span><kbd>Drag</kbd> Look around</span
-      ><span><kbd>Scroll</kbd> Zoom</span><span><kbd>H</kbd> Hide</span>
-    </footer>
-    <dialog id="panel">
-      <button id="close" aria-label="Close">×</button>
-      <h1>Walk together</h1>
-      <section id="setup">
-        <p>
-          Open the game on both computers. One of you creates a walk and shares
-          the code privately.
-        </p>
-        <div class="pick">
-          <button id="mamma" aria-pressed="true">Moominmamma</button
-          ><button id="pappa" aria-pressed="false">Moominpappa</button>
-        </div>
-        <small id="role">Your partner will be Moominpappa.</small>
-        <button class="wide" id="host">Create a walk</button>
-        <div class="or">or join a walk</div>
-        <form>
-          <input
-            aria-label="Walk code"
-            required
-            autocomplete="off"
-            placeholder="Enter code"
-            maxlength="24"
-          /><button>Join</button>
-        </form>
-      </section>
-      <section id="room" hidden>
+        <h2 id="room-title">Your room</h2>
         <p id="status"></p>
-        <button class="wide" id="copy" hidden></button
-        ><button class="wide" id="meet" hidden>Find my partner</button
-        ><button class="wide" id="leave">Leave walk</button>
-      </section>
-      <small
-        >Uses PeerJS Cloud to connect. Your camera and microphone stay off until
-        you choose video.</small
-      >
-    </dialog>
-    <aside hidden></aside>
+        <button id="meet" class="primary" hidden>Find my partner</button>
+        <button id="stop" hidden>Stop sharing camera &amp; mic</button>
+        <button id="leave">Leave room</button>
+        <small>Press H to show or hide walking controls.</small>
+      </dialog>
+    </div>
     <script src="vendor/three.js"></script>
     <script src="vendor/peer.js"></script>
     <script src="world.js"></script>
@@ -150,6 +293,7 @@
     <script src="garden.js"></script>
     <script src="bees.js"></script>
     <script src="walk.js"></script>
+    <script src="presence.js"></script>
     <script src="together.js"></script>
   </body>
 </html>

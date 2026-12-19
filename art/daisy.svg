@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 104 96">
+  <defs>
+    <linearGradient id="leaf" x2="0.5" y2="1">
+      <stop stop-color="#acce63"/><stop offset="1" stop-color="#468456"/>
+    </linearGradient>
+    <radialGradient id="petal" cx=".35" cy=".1" r=".9">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#fff7df"/><stop offset="1" stop-color="#f8d59b"/>
+    </radialGradient>
+    <radialGradient id="pollen" cx=".4" cy=".25" r=".75">
+      <stop stop-color="#ffeb83"/><stop offset=".6" stop-color="#ffc440"/><stop offset="1" stop-color="#ec9329"/>
+    </radialGradient>
+    <g id="bud">
+      <path d="M47 48C12 5 69-2 47 48" fill="url(#petal)" stroke="#fae8c1" stroke-width="1.5"/>
+      <path d="M34 22Q34 16 39 15" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/>
+    </g>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#387453" stroke-width="2" fill="url(#leaf)">
+      <path d="M51 46Q56 8 95 11Q92 46 51 46Z"/>
+      <path d="M53 51Q89 40 96 65Q65 75 53 51Z"/>
+      <path d="M43 52Q42 83 7 87Q4 57 43 52Z"/>
+    </g>
+    <path d="M57 42L82 22M40 55L18 76M58 54L84 61" stroke="#427749" stroke-width="2.5"/>
+    <use xlink:href="#bud"/>
+    <use xlink:href="#bud" transform="rotate(51 47 48)"/>
+    <use xlink:href="#bud" transform="rotate(103 47 48)"/>
+    <use xlink:href="#bud" transform="rotate(154 47 48)"/>
+    <use xlink:href="#bud" transform="rotate(206 47 48)"/>
+    <use xlink:href="#bud" transform="rotate(257 47 48)"/>
+    <use xlink:href="#bud" transform="rotate(308 47 48)"/>
+    <circle cx="47" cy="48" r="15" fill="url(#pollen)" stroke="#f0a638" stroke-width="1.7"/>
+    <path d="M42 46l10 4m-3-7-4 10" stroke="#cd7524" stroke-width="4"/>
+    <path d="M42 45l10 4m-3-7-4 10" stroke="#fff8d8" stroke-width="2.7"/>
+  </g>
+</svg>

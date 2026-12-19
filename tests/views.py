@@ -1,20 +1,38 @@
 """Render the README views with the game's camera, shaders and puppet rigs."""
+
 import os
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-
 ROOT = Path(__file__).resolve().parents[1]
 # Player, partner, camera (yaw, pitch, distance), time offset, animation time.
 VIEWS = {
-    "day": ((-1.16, 14.4, -.26), (.22, 10.42, -.14), (0, .115, 5.08), 0, 3.48),
-    "night": ((-.97, 13.95, -.26), (.49, 10.6, -.15), (0, .115, 5.08), 900, 3.48),
-    "coast": ((16.94, -24.67, -.32), (18.71, -27.6, -.08), (-.19, .092, 5.08), 900, 6.7),
-    "bridge": ((.02, 6.74, -.14), (1.3, 3.15, -.23), (-.093, .128, 5.15), 0, 3.23),
-    "cottage": ((8.54, -10.19, -.26), (10.13, -13.49, -.17), (-.05, -.042, 5.61), 0, 3.51),
-    "river": ((8, 4.7, -.16), (9, 4.76, .13), (0, .22, 5.08), 0, 1.8),
-    "front": ((-.18, 13.8, .03), (-1.61, 14.22, -.04), (3.14159, .092, 4.42), 0, 1.8),
+    "day": ((-1.16, 14.4, -0.26), (0.22, 10.42, -0.14), (0, 0.115, 5.08), 0, 3.48),
+    "night": ((-0.97, 13.95, -0.26), (0.49, 10.6, -0.15), (0, 0.115, 5.08), 900, 3.48),
+    "coast": (
+        (16.94, -24.67, -0.32),
+        (18.71, -27.6, -0.08),
+        (-0.19, 0.092, 5.08),
+        900,
+        6.7,
+    ),
+    "bridge": ((0.02, 6.74, -0.14), (1.3, 3.15, -0.23), (-0.093, 0.128, 5.15), 0, 3.23),
+    "cottage": (
+        (8.54, -10.19, -0.26),
+        (10.13, -13.49, -0.17),
+        (-0.05, -0.042, 5.61),
+        0,
+        3.51,
+    ),
+    "river": ((8, 4.7, -0.16), (9, 4.76, 0.13), (0, 0.22, 5.08), 0, 1.8),
+    "front": (
+        (-0.18, 13.8, 0.03),
+        (-1.61, 14.22, -0.04),
+        (3.14159, 0.092, 4.42),
+        0,
+        1.8,
+    ),
 }
 
 with sync_playwright() as pw:
@@ -36,9 +54,48 @@ with sync_playwright() as pw:
         }
     """)
     page.goto((ROOT / "index.html").as_uri())
-    page.keyboard.press("h")
+    page.screenshot(path=ROOT / "views" / "entry.png", animations="disabled")
+    print("Rendered entry")
+    # A local test card keeps faces out of the documentation. It reaches
+    # the video element as a MediaStream, only for the daytime screenshot.
+    page.evaluate("""async () => {
+        entrance.hidden = true
+        game.hidden = false
+        copy.hidden=true
+        cam.hidden=mic.hidden=false
+        sharingControls()
+        partnerName.textContent="Alex"
+        const card=document.createElement("canvas")
+        card.width=card.height=320
+        const g=card.getContext('2d')
+        const sky=g.createLinearGradient(0,0,50,320)
+        sky.addColorStop(0,"#ffcca1")
+        sky.addColorStop(1,"#e36978")
+        g.fillStyle=sky
+        g.fillRect(0,0,320,320)
+        g.fillStyle="#fff6d8"
+        g.font="94px Caprasimo"
+        g.textAlign="center"
+        g.shadowColor="#b44354"
+        g.shadowOffsetY=6
+        g.fillText("Hi!",160,180)
+        for(const [x,y] of [[56,133],[255,182],[200,61],[113,226]]) {
+          g.save()
+          g.translate(x,y)
+          g.fill(new Path2D($("#star").getAttribute("d")))
+          g.restore()
+        }
+        theirs.srcObject=card.captureStream(1)
+        remoteSharing({audio:true, video:true})
+        await theirs.play()
+    }""")
+    page.evaluate('document.body.classList.add("walking")')
     for name, view in VIEWS.items():
-        error = page.evaluate("""
+        page.evaluate(
+            "hidden => game.hidden=hidden", name in ("river", "front", "coast")
+        )
+        error = page.evaluate(
+            """
           ([walking, [player, guest, cameraPose, clockOffset, t]]) => {
             Date.now = () => start
             offset = clockOffset
@@ -65,8 +122,15 @@ with sync_playwright() as pw:
             renderFrame(t*1000)
             return renderer.getContext().getError()
           }
-        """, [name not in ("front", "river"), view])
+        """,
+            [name not in ("front", "river"), view],
+        )
         assert error == 0 and not errors, (error, errors)
         page.screenshot(path=ROOT / "views" / f"{name}.png", timeout=120000)
+        if name == "day":
+            assert page.is_visible("#theirs")
+            page.evaluate(
+                "theirs.srcObject.getTracks()[0].stop(); clearIncoming();remoteSharing({})"
+            )
         print(f"Rendered {name}")
     browser.close()

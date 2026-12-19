@@ -1,61 +1,170 @@
 # Two real WebRTC endpoints using fake cameras and a local signaling stub.
+import json
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
 from playwright.sync_api import sync_playwright
-from urllib.parse import urlparse, parse_qs
-import json
+
 with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'), args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
-    ctx = b.new_context(viewport={'width': 700, 'height': 430})
+    b = pw.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM"),
+        args=[
+            "--no-sandbox",
+            "--enable-unsafe-swiftshader",
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+        ],
+    )
+    ctx = b.new_context(viewport={"width": 700, "height": 430})
     peers = {}
 
     def route(ws):
-        k = parse_qs(urlparse(ws.url).query)['id'][0]
+        k = parse_qs(urlparse(ws.url).query)["id"][0]
         peers[k] = ws
 
         def relay(msg):
             data = json.loads(msg)
-            if data.get('dst') in peers:
-                data['src'] = k
-                peers[data['dst']].send(json.dumps(data))
+            if data.get("dst") in peers:
+                data["src"] = k
+                peers[data["dst"]].send(json.dumps(data))
+
         ws.on_message(relay)
         ws.send('{"type":"OPEN"}')
-    ctx.route_web_socket('**/*', route)
-    ctx.add_init_script('window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);')
+
+    ctx.route_web_socket("**/*", route)
+    ctx.add_init_script(
+        "window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);"
+    )
     pages = []
-    errors=[]
+    errors = []
     for i in range(2):
         p = ctx.new_page()
-        p.on('pageerror', lambda e: errors.append(str(e)))
-        p.goto((Path(__file__).resolve().parents[1] / 'index.html').as_uri())
-        p.evaluate('renderer.render=()=>{};document.querySelector("#invite").click()')
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        p.goto((Path(__file__).resolve().parents[1] / "index.html").as_uri())
+        p.evaluate("renderer.render=()=>{}")
         pages.append(p)
     a, c = pages
-    a.evaluate('document.querySelector("#pappa").click();document.querySelector("#host").click()')
-    a.wait_for_function('!copy.hidden', timeout=12000)
-    code = a.evaluate('code')
-    c.fill('input', code)
-    c.evaluate('document.querySelector("form").requestSubmit()')
-    assert a.evaluate('me===pappaModel')
-    assert c.evaluate('me===mammaModel')
+    a.keyboard.press("w")
+    assert a.evaluate("!keys.size && !peer && !stream && !other")
+    a.locator("#enter").click()
+    assert a.is_visible("#issue")
+    a.locator(".choice").first.click()
+    a.fill("#name", "    ")
+    a.locator("#enter").click()
+    assert a.is_visible("#issue")
+    a.fill("#name", "Giovanni")
+    a.locator("#enter").click()
+    a.wait_for_function("!copy.disabled", timeout=12000)
+    code = a.evaluate("code")
+    assert a.evaluate("!stream && !other && !game.hidden")
+    c.locator(".choice").first.click()
+    c.fill("#name", "Rosie <3")
+    c.fill("#code", "bad code")
+    c.locator("#enter").click()
+    assert c.is_visible("#issue")
+    c.fill("#code", code)
+    c.locator("#enter").click()
+    assert c.is_visible("#issue") and c.evaluate("!peer")
+    c.locator(".choice").last.click()
+    c.locator("#enter").click()
+    assert a.evaluate("me===pappaModel")
+    assert c.evaluate("me===mammaModel")
     for p in pages:
-        p.wait_for_function('!!other', timeout=20000)
-    a.evaluate('keys.add("KeyW");offset+=900')
-    c.wait_for_function('other.z<12.5&&cycle()>.5')
-    a.evaluate('keys.clear()')
-    print('walk and time synced')
+        p.wait_for_function("!!other && !badge.hidden", timeout=20000)
+        assert p.evaluate("copy.hidden && partner.root.visible")
+    assert a.inner_text("#partner-name") == "Rosie <3"
+    assert c.inner_text("#partner-name") == "Giovanni"
+    print("room flow, name and character checks passed")
     for p in pages:
-        p.evaluate('call.click()')
-    for p in pages:
-        p.wait_for_function('theirs.videoWidth>0', timeout=25000)
-    print('video both ways')
-    a.evaluate('mic.click();cam.click()')
-    assert a.evaluate('stream.getTracks().every(t=>!t.enabled)')
-    a.evaluate('call.click()')
-    c.wait_for_function('!stream', timeout=5000)
-    print('media stopped')
+        p.wait_for_function(
+            "theirs.videoWidth>0 && !locket.hidden && !!source", timeout=25000
+        )
+        assert p.evaluate("""() => document.querySelectorAll('video').length===1 &&
+            theirs.muted && theirs.srcObject!==stream &&
+            source.mediaStream===theirs.srcObject && voice.panningModel==='HRTF' &&
+            context.state==='running' """)
+        assert p.evaluate("""() => {
+          const point = partner.crownAnchor.getWorldPosition(vec()).project(camera)
+          const box = badge.getBoundingClientRect()
+          return Math.abs(box.left + box.width/2 - (point.x+1)*innerWidth/2)<2 &&
+            box.bottom <= (1-point.y)*innerHeight/2 && box.top>=0
+        }""")
+    print("remote-only video and spatial audio both ways")
+    # Feed a known tone through a real WebRTC sender. Measure both stereo
+    # channels downstream of the HRTF, then turn the camera around.
+    a.evaluate("""async () => {
+      const sender = outgoing.peerConnection.getSenders().find(s => s.track.kind==='audio')
+      const osc = context.createOscillator(), input=context.createMediaStreamDestination()
+      osc.frequency.value=1200
+      osc.connect(input)
+      osc.start()
+      await sender.replaceTrack(input.stream.getAudioTracks()[0])
+      window.stopTone=async()=>{
+        await sender.replaceTrack(activeTrack("audio"))
+        osc.stop()
+      }
+    }""")
+    c.evaluate("""() => {
+      const stereo=context.createChannelSplitter(2)
+      voice.connect(stereo)
+      const channels = [0,1].map(i=>{
+        const meter=context.createAnalyser()
+        stereo.connect(meter,i)
+        return meter
+      })
+      const data=new Float32Array(2048)
+      window.rms=ch=>{
+        channels[ch].getFloatTimeDomainData(data)
+        return Math.sqrt(data.reduce((s,n)=>s+n*n,0)/data.length)
+      }
+    }""")
+    c.wait_for_function("rms(0)>.005 && rms(0)>1.3*rms(1)", timeout=10000)
+    c.evaluate("yaw=Math.PI")
+    c.wait_for_function("rms(1)>.005 && rms(1)>1.3*rms(0)", timeout=10000)
+    a.evaluate("stopTone()")
+    c.evaluate("yaw=0")
+    print("stereo signal follows camera reversal")
+    before = c.evaluate("badge.getBoundingClientRect().x")
+    a.evaluate('keys.add("KeyA");offset+=900')
+    c.wait_for_function("other.x < -1.6 && cycle()>.5")
+    a.evaluate("keys.clear()")
+    c.wait_for_function(
+        "Math.abs(voice.positionX.value-other.x)<.12 && Math.abs(context.listener.positionX.value-me.root.position.x)<.05"
+    )
+    assert c.evaluate("badge.getBoundingClientRect().x") < before - 12
+    c.evaluate("yaw=.45")
+    c.wait_for_function("Math.abs(context.listener.forwardX.value + Math.sin(.45))<.04")
+    c.evaluate("yaw=Math.PI; place(other.x,other.z-10)")
+    c.wait_for_function("!badge.hidden")
+    c.evaluate("yaw=0")
+    c.wait_for_function("badge.hidden")
+    c.evaluate("regroup()")
+    c.wait_for_function("!badge.hidden")
+    print(
+        "walking, time, head tracking, voice position, orientation and offscreen behavior passed"
+    )
+    a.evaluate("mic.click()")
+    c.wait_for_function('!$("#quiet").hidden')
+    assert c.is_visible("#quiet")
+    assert a.evaluate('!activeTrack("audio").enabled && activeTrack("video").enabled')
+    a.evaluate("mic.click();cam.click()")
+    c.wait_for_function('locket.hidden && $("#quiet").hidden')
+    assert c.evaluate("!!source && !badge.hidden")
+    a.evaluate("cam.click()")
+    c.wait_for_function("!locket.hidden")
+    a.evaluate("window.saved=stream;stopSharing()")
+    assert a.evaluate('saved.getTracks().every(t=>t.readyState==="ended")')
+    c.wait_for_function("!source && locket.hidden")
+    assert a.evaluate("!!source && !locket.hidden")
+    a.evaluate("mic.click()")
+    c.wait_for_function("!!source && locket.hidden")
+    a.evaluate("cam.click()")
+    c.wait_for_function("!!source && !locket.hidden")
+    print("independent camera and microphone, one-way sharing and restart passed")
     # A straight walk from spawn follows the slanted deck all the way across.
-    result=a.evaluate('''() => {
+    result = a.evaluate("""() => {
       const p=vec(-.85,0,13.8)
       let maxRise=0
       for(let i=0;i<380;i++){
@@ -64,19 +173,53 @@ with sync_playwright() as pw:
         p.copy(next)
       }
       return [p.z,maxRise]
-    }''')
-    assert result[0]<-6 and result[1]<.14,result
-    print('bridge crossing passed')
+    }""")
+    assert result[0] < -6 and result[1] < 0.14, result
+    print("bridge crossing passed")
     # Exercise the slow and recovered frame rates without a real GPU or
     # waiting for a long performance sample. Keep the two peers connected.
-    scales = a.evaluate('''() => {
+    scales = a.evaluate("""() => {
       frameTime = frames = 0
       drawScale = 1
       for (let i=0; i<60; i++) adaptResolution(50)
       const slow = drawScale
       for (let i=0; i<190; i++) adaptResolution(16)
       return [slow, drawScale]
-    }''')
+    }""")
     assert 0.65 <= scales[0] < 1 and scales[1] == 1, scales
-    print('resolution adjustment passed')
-    assert not errors,errors
+    print("resolution adjustment passed")
+    c.evaluate('window.saved=stream;$("#leave").click()')
+    for p in pages:
+        p.wait_for_function(
+            "!stream && !source && !context && !theirs.srcObject && !other && !entrance.hidden"
+        )
+    assert c.evaluate('saved.getTracks().every(t=>t.readyState==="ended")')
+    print("clean disconnect passed")
+    # A guest can join without requesting either device. Simulate a
+    # blocked permission prompt on the host as well.
+    for p in pages:
+        p.evaluate("""() => {
+          window.requests = 0
+          navigator.mediaDevices.getUserMedia = async () => {
+            requests++
+            throw new DOMException('Denied','NotAllowedError')
+          }
+        }""")
+    c.bring_to_front()
+    c.locator("#enter").click()
+    c.wait_for_function("!copy.disabled")
+    a.bring_to_front()
+    a.fill("#code", c.evaluate("code").upper())
+    a.locator("#with-media").uncheck()
+    a.locator("#enter").click()
+    for p in pages:
+        p.wait_for_function("other && !badge.hidden && !requesting")
+        assert p.evaluate('!stream && locket.hidden && context.state!=="closed"')
+    assert a.evaluate("requests===0 && me===pappaModel")
+    assert c.evaluate("requests===1 && me===mammaModel")
+    print("female host, no permission and media opt-out passed")
+    a.evaluate('$("#leave").click()')
+    c.wait_for_function("!peer && !context")
+    assert not errors, errors
+    ctx.close()
+    b.close()

@@ -1,21 +1,25 @@
-# Clover Bay
+# Moomin space
 
-A little 3D walk for Moominmamma and Moominpappa. Explore the meadow, cross the river, or follow the shore toward the lighthouse. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
+A 3D walk for two. Pick Moominpappa in his top hat or Moominmamma in her pink princess dress. Stroll through the wildflowers, cross the river and follow the coast to the lighthouse. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
 
-![Two walkers in the meadow](views/day.png)
+![Choose a character and enter a room in Moomin space](views/entry.png)
 
-[Meet the two walkers](views/front.png) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Follow the moonlit coast](views/coast.png)
+## Enter a room
 
-## Start a walk
+1. On both computers, [download the ZIP](https://github.com/gigagiova/moomin/archive/refs/heads/main.zip), extract the whole folder and open **index.html** in a recent desktop Chrome or Edge with WebGL 2 and hardware acceleration enabled.
+2. Choose **Male** for Moominpappa or **Female** for Moominmamma, then enter your name. Pick different characters.
+3. The first player leaves **Room code** blank and clicks **Enter room**. Click **Copy room code** in the top right and send it privately to your partner.
+4. The second player pastes that code into **Room code** and clicks **Enter room**.
 
-1. On each computer, [download the ZIP](https://github.com/gigagiova/moomin/archive/refs/heads/main.zip), extract the whole folder, and open **index.html** in a recent desktop Chrome or Edge with WebGL 2 and hardware acceleration enabled.
-2. One player selects **Walk together**, chooses a character, and clicks **Create a walk**. Copy the invitation code and send it privately to your partner. You can close the dialog while waiting.
-3. The second player opens **Walk together**, pastes the code into the field, and clicks **Join**. The second player gets the other character.
-4. For a call, each player clicks **Start video** and allows camera and microphone access. Walking works without media permissions. Use headphones to prevent feedback.
+**Join with camera & mic** starts sharing when your partner connects and the browser has permission. Switch it off before entering to start with both devices off. You can still see and hear your partner if they share. Use headphones for the clearest sense of direction.
 
-If your browser restricts local files, run `python3 play.py` or, on Windows, `py play.py` inside the extracted folder. It opens a local address on your own computer. Each person runs their own copy. Close the terminal to stop it.
+While you walk, your partner’s name and video follow their character. Turn to face them and their voice moves toward the center. Walk farther away and it gets quieter. Zooming has no effect on volume. You never see your own video or hear your own microphone in the game.
 
-Try stopping side by side near the birches and dragging the view around to see the two walkers turn toward each other. In daylight, look for bees visiting the daisies. At night, follow the warm glow from the bridge up to the cottage.
+![The partner's video frame over Moominpappa, with a test card in place of a face](views/day.png)
+
+*The “Hi!” card is a simulated camera feed for this screenshot. In your room, the frame shows your partner’s live video. When their camera is off, only their name and mic status remain.*
+
+[Meet the walkers](views/front.png) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Walk after dark](views/night.png) · [Follow the moonlit coast](views/coast.png)
 
 ## Controls
 
@@ -27,16 +31,18 @@ Try stopping side by side near the birches and dragging the view around to see t
 | Zoom | Mouse wheel |
 | Show or hide the control hints | H |
 | Jump ahead 15 minutes | Sun or moon button (host) |
-| Regroup | Together → Find my partner |
-| End the session | Together → Leave walk or close the tab |
-
-![Lanterns after dark](views/night.png)
+| Toggle your camera or microphone | Camera or mic button |
+| Regroup | … → Find my partner |
+| Stop sending media | … → Stop sharing camera & mic |
+| Leave | … → Leave room or close the tab |
 
 ## Connection and privacy
 
-No account, save file, installation of JavaScript packages, or deployment is required. The world runs locally. Internet access is needed for multiplayer. PeerJS Cloud introduces the two browsers, and WebRTC carries movement, clock updates, and optional media. The code grants access to the first guest, so share it only with someone you trust. Peer connections may expose network addresses to the other player. The game does not record calls.
+No account, save file, package installation or deployment is required. The world runs locally. If your browser restricts local files, run `python3 play.py` or, on Windows, `py play.py` inside the extracted folder. It opens a local address on your own computer. Each person runs their own copy. Close the terminal to stop it.
 
-If a connection fails, try a fresh code with both tabs open. Some firewalls, VPNs and restricted networks block WebRTC. This project has no dedicated TURN relay or guaranteed signaling service. Try a different network if direct connections fail.
+Multiplayer requires internet access. PeerJS Cloud introduces the browsers, and WebRTC carries the names, movement, clock updates and optional media. The code grants access to the first guest, so only share it with someone you trust. Peer connections may expose network addresses to the other player. The game does not record calls.
+
+If you lose the connection, create a fresh room. Some firewalls, VPNs and restricted networks block WebRTC. This project has no dedicated TURN relay or guaranteed signaling service. Try a different network if direct connections fail.
 
 ## Development
 
@@ -44,15 +50,17 @@ If a connection fails, try a fresh code with both tabs open. Some firewalls, VPN
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` uses their outlines to draw foam and ripples.
 - `village.js` builds the cottage, bridge and lighthouse.
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
-- `puppets.js` sculpts continuous surfaces for both walkers and animates their skeletons, fur, expressions and accessories.
+- `puppets.js` sculpts continuous surfaces and animates the walkers, their fur, expressions and accessories.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights.
 - `walk.js` moves the walkers, frames the pair and advances the shared sky.
-- `together.js` manages the two-player connection and call controls.
-- `vendor/` includes Three.js 0.180.0 and PeerJS 1.5.5 with their licenses.
+- `together.js` manages the room and the two-player connection.
+- `presence.js` anchors the video frame to the partner’s head and positions the voice using Web Audio.
+- `art/` contains the entrance artwork rendered from the game models and the daisy.
+- `vendor/` includes Three.js 0.180.0, PeerJS 1.5.5 and the Caprasimo and Nunito fonts with their licenses.
 
 The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path.
 
-- `python tests/walk.py` checks walking, time sync, bridge traversal and two-way calls using fake media devices and local signaling. It skips drawing the frames.
-- `python tests/views.py` renders seven in-game screenshots in `views/` with scripted player positions and checks for WebGL errors.
+- `python tests/walk.py` checks room entry, walking, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
+- `python tests/views.py` renders the entrance and seven scripted views in `views/` and checks for WebGL errors.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

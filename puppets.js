@@ -194,6 +194,17 @@ function puppetGeometry(mamma) {
     const foot = smooth((0.54 - y) / 0.283) * smooth((u - 0.018) / 0.124);
     indices.push(0, 1, x < 0 ? 2 : 3, x < 0 ? 4 : 5);
     weights.push(1 - head - arm - foot, head, arm, foot);
+    // Leave room under the fitted bodice for the animated shoulder seam.
+    // Taper the hidden torso only, keeping the sleeves and neck full.
+    if (mamma && y > 0.79 && y < 1.32) {
+      const fit =
+        1 -
+        0.079 *
+          smooth((y - 0.79) / 0.13) *
+          smooth((1.32 - y) / 0.08) *
+          (1 - arm);
+      p.setXYZ(i, x * fit, y, z * fit);
+    }
     // Bake proximity shadows from the sculpt into the surface, even where
     // a camera depth buffer can't see the contact between hand and hip.
     const facing = vec(n.getX(i), n.getY(i), n.getZ(i));
@@ -420,85 +431,199 @@ function feltHat(head) {
   ball(buckle, 0xeca94f, 0, 0.104, 0.323, 0.012, 0.012, 0.01);
   return hat;
 }
-function apron(pelvis) {
-  const cotton = document.createElement("canvas");
-  cotton.width = 1024;
-  cotton.height = 512;
-  const ctx = cotton.getContext("2d");
-  ctx.fillStyle = "#ffefd6";
-  ctx.fillRect(0, 0, 1024, 512);
-  ctx.fillStyle = "#cc302b";
-  for (let x = 0; x < 1024; x += 64) ctx.fillRect(x, 0, 29, 512);
-  // Crossed cotton yarns under the running stitch.
-  ctx.fillStyle = "#fffce924";
-  for (let x = 0; x < 1024; x += 3) ctx.fillRect(x, 0, 1, 512);
-  ctx.fillStyle = "#7626201c";
-  for (let y = 0; y < 512; y += 4) ctx.fillRect(0, y, 1024, 1);
-  ctx.fillStyle = "#852b21aa";
-  ctx.fillRect(0, 493, 1024, 3);
-  ctx.setLineDash([8, 5]);
-  ctx.strokeStyle = "#fffae9b0";
-  ctx.lineWidth = 4;
-  for (let y of [10, 482]) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(1024, y);
-    ctx.stroke();
+// Rose satin, with a folded overskirt and cream petticoat. All three
+// layers share the pleat pattern and sway from the same waist seam.
+function princessDress(pelvis, arms, head) {
+  const rose = velvet(0xe66592),
+    silk = velvet(0xffa4bd),
+    cream = velvet(0xfff0cf),
+    raspberry = velvet(0xbe3360),
+    gold = new T.MeshStandardMaterial({
+      color: 0xffbe48,
+      roughness: 0.32,
+      metalness: 0.1,
+    }),
+    jewel = new T.MeshStandardMaterial({ color: 0xe83161, roughness: 0.18 });
+  function loop(parent, mat, r, w, y, z = 0) {
+    const ring = mesh(parent, new T.TorusGeometry(r, w, 8, 64), mat, 0, y, z);
+    ring.rotation.x = PI / 2;
+    return ring;
   }
-  const map = new T.CanvasTexture(cotton);
-  map.colorSpace = T.SRGBColorSpace;
-  const fabric = velvet(0xffffff);
-  fabric.map = map;
-  fabric.side = T.DoubleSide;
-  // Gather the fabric at the waist, then flare the hem over the belly.
-  const skirt = new T.PlaneGeometry(1, 1, 160, 20);
-  const p = skirt.attributes.position,
-    uv = skirt.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const a = uv.getX(i) * tau,
-      t = 1 - uv.getY(i);
-    const pleat =
-      0.025 * sin(13 * a + 0.75 * t) +
-      0.012 * sin(6 * a - 0.7) +
-      0.008 * sin(19 * a);
-    const r =
-      0.514 +
-      0.051 * t +
-      pleat * (0.16 + 1.23 * t) +
-      0.009 * Math.exp(-(((t - 0.958) / 0.036) ** 2));
-    p.setXYZ(
-      i,
-      r * sin(a),
-      -0.591 * t +
-        t *
-          t *
-          (0.029 * cos(4 * a) +
-            0.019 * sin(7 * a + 0.3) +
-            0.046 * cos(a) +
-            0.082 * Math.exp(-((sin(0.5 * a) * 5) ** 2))),
-      r * cos(a),
+  // The tiara fits between the ears and rides the head bone.
+  const crown = group(head);
+  crown.position.set(0, 0.847, -0.12);
+  crown.rotation.x = 0.16;
+  loop(crown, gold, 0.188, 0.021, 0).scale.y = 0.91;
+  const coronet = new T.PlaneGeometry(1, 1, 112, 8);
+  const rim = coronet.attributes.position;
+  for (let i = 0; i < rim.count; i++) {
+    const a = rim.getX(i) * tau,
+      h = rim.getY(i) + 0.5;
+    const radius = 0.185 + 0.027 * h * h;
+    const tips =
+      0.05 + (0.105 + 0.044 * cos(a)) * ((cos(6 * a) + 1) * 0.5) ** 1.85;
+    rim.setXYZ(i, radius * sin(a), h * tips, -0.92 * radius * cos(a));
+  }
+  coronet.computeVertexNormals();
+  gold.side = T.DoubleSide;
+  mesh(crown, coronet, gold, 0, 0, 0);
+  for (let j = 0; j < 6; j++) {
+    const a = (j * PI) / 3;
+    ball(
+      crown,
+      gold,
+      0.212 * sin(a),
+      0.155 + 0.044 * cos(a),
+      -0.195 * cos(a),
+      0.028,
+      0.028,
+      0.028,
     );
   }
-  skirt.computeVertexNormals();
-  // Pivot at the waistband so the hem swings without pulling through the hip.
-  const cloth = mesh(pelvis, skirt, fabric, 0, 0.887, -0.027);
-  const red = velvet(0xda3429);
-  const belt = lathe(pelvis, red, [
-    [0.483, 0.845],
-    [0.518, 0.85],
-    [0.524, 0.893],
-    [0.488, 0.906],
-  ]);
-  belt.position.z = -0.023;
+  ball(crown, jewel, 0, 0.076, -0.182, 0.041, 0.052, 0.025);
+  ball(crown, cream, 0.012, 0.097, -0.203, 0.01, 0.012, 0.006);
+  // Fit the bodice to the curved chest with a piped neckline and
+  // gathered sleeves, each attached to the corresponding shoulder.
+  lathe(pelvis, rose, [
+    [0.49, 0.852],
+    [0.518, 0.899],
+    [0.506, 0.974],
+    [0.469, 1.095],
+    [0.45, 1.225],
+    [0.423, 1.302],
+    [0.38, 1.305],
+  ]).position.z = -0.022;
+  loop(pelvis, cream, 0.427, 0.031, 1.286, -0.02);
+  loop(pelvis, gold, 0.446, 0.01, 1.255, -0.02);
+  for (const s of [-1, 1]) {
+    const sleeve = group(arms[s < 0 ? 0 : 1]);
+    sleeve.position.set(s * 0.102, -0.043, -0.021);
+    sleeve.rotation.z = s * 0.72;
+    const puff = ball(sleeve, silk, 0, 0, 0, 0.188, 0.18, 0.19);
+    const pleats = (puff.geometry = sphere.clone());
+    const pos = pleats.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        z = pos.getZ(i);
+      const r = 1 + 0.067 * cos(Math.atan2(z, x) * 9);
+      pos.setXYZ(i, x * r, pos.getY(i), z * r);
+    }
+    pleats.computeVertexNormals();
+    loop(sleeve, cream, 0.138, 0.022, -0.119);
+    loop(sleeve, gold, 0.14, 0.009, -0.1);
+  }
+  const bodiceGem = group(pelvis);
+  bodiceGem.position.set(0, 1.132, -0.49);
+  bodiceGem.rotation.x = -0.19;
+  ball(bodiceGem, gold, 0, 0, 0, 0.064, 0.071, 0.036);
+  ball(bodiceGem, jewel, 0, 0, -0.021, 0.049, 0.054, 0.03);
+  const cloth = group(pelvis);
+  cloth.position.set(0, 0.922, -0.026);
+  // Embroider stars, dots and two lines of gold thread into the fabric.
+  const cotton = document.createElement("canvas");
+  cotton.width = 1536;
+  cotton.height = 256;
+  const ctx = cotton.getContext("2d");
+  const wash = ctx.createLinearGradient(0, 0, 0, 256);
+  wash.addColorStop(0, "#df4677");
+  wash.addColorStop(0.71, "#fa8aac");
+  wash.addColorStop(1, "#e35e91");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 1536, 256);
+  ctx.fillStyle = "#fff3c4";
+  for (let i = 0; i < 24; i++) {
+    ctx.save();
+    ctx.translate(32 + i * 64, 163 + 18 * cos(i * PI));
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    for (let j = 0; j < 4; j++) {
+      ctx.quadraticCurveTo(1, -2, j % 2 ? 13 : 9, 0);
+      ctx.rotate(PI / 2);
+    }
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(i * 64, 181 - 14 * cos(i * PI), 3.2, 0, tau);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#ffce72";
+  for (const y of [212, 232]) ctx.fillRect(0, y, 1536, 5);
+  ctx.fillStyle = "#fff3ce";
+  ctx.fillRect(0, 217, 1536, 15);
+  const fabric = velvet(0xffffff);
+  fabric.map = new T.CanvasTexture(cotton);
+  fabric.map.colorSpace = T.SRGBColorSpace;
+  fabric.map.anisotropy = 4;
+  function skirt(mat, layer) {
+    const g = new T.PlaneGeometry(1, 1, 192, 32);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = (p.getX(i) + 0.5) * tau,
+        t = 0.5 - p.getY(i);
+      const petal = (0.5 + 0.5 * cos(8 * a)) ** 0.45;
+      let f = t,
+        extra = 0;
+      if (layer === "lace") {
+        f = 0.85 + t * (0.19 + 0.03 * cos(32 * a));
+        extra = -0.031 + 0.015 * sin(32 * a) + 0.011 * t;
+      } else if (layer === "petals") {
+        f = t * (0.28 + 0.22 * petal);
+        extra = 0.009 + 0.033 * sin(t * PI * 0.74) + 0.008 * cos(16 * a) * t;
+      }
+      const flounce =
+        0.031 * sin(12 * a + 0.5 * f) +
+        0.018 * cos(7 * a) +
+        0.012 * sin(21 * a);
+      const r = 0.507 + 0.185 * sin(f * 1.52) + flounce * (0.1 + f) + extra;
+      const hem =
+        0.023 * cos(6 * a) +
+        0.017 * sin(7 * a) +
+        0.082 * Math.exp(-((sin(0.5 * a) * 5) ** 2));
+      p.setXYZ(i, r * sin(a), -0.617 * f + hem * f * f, r * cos(a));
+    }
+    g.computeVertexNormals();
+    mat.side = T.DoubleSide;
+    mesh(cloth, g, mat, 0, 0, 0);
+    if (layer === "petals") {
+      const edge = [];
+      for (let i = p.count - 193; i < p.count - 1; i++)
+        edge.push(vec().fromBufferAttribute(p, i));
+      mesh(
+        cloth,
+        new T.TubeGeometry(
+          new T.CatmullRomCurve3(edge, true),
+          192,
+          0.012,
+          6,
+          true,
+        ),
+        cream,
+        0,
+        0,
+        0,
+      );
+    }
+  }
+  skirt(cream, "lace");
+  skirt(fabric, "satin");
+  skirt(silk, "petals");
+  lathe(pelvis, raspberry, [
+    [0.497, 0.856],
+    [0.559, 0.865],
+    [0.55, 0.922],
+    [0.514, 0.957],
+    [0.48, 0.955],
+  ]).position.z = -0.024;
+  loop(pelvis, gold, 0.557, 0.009, 0.873, -0.024);
   // A pair of gathered tubular loops and two flexible tails. Weave the
   // cream stripe into the surface, so it follows every twist in the bow.
   const bow = group(pelvis);
-  bow.position.set(0, 0.873, 0.542);
+  bow.position.set(0, 0.907, 0.565);
   const ribbonCanvas = document.createElement("canvas");
   ribbonCanvas.width = 128;
   ribbonCanvas.height = 16;
   const ink = ribbonCanvas.getContext("2d");
-  ink.fillStyle = "#dd392a";
+  ink.fillStyle = "#ca3262";
   ink.fillRect(0, 0, 128, 16);
   ink.fillStyle = "#ffe9c9";
   ink.fillRect(46, 0, 36, 16);
@@ -548,14 +673,14 @@ function apron(pelvis) {
         [
           [0, 0, 0.018],
           [s * 0.068, -0.114, 0.042],
-          [s * 0.133, -0.246, 0.067],
-          [s * 0.196, -0.353 + s * 0.024, 0.099],
+          [s * 0.133, -0.246, 0.127],
+          [s * 0.196, -0.353 + s * 0.024, 0.156],
         ],
         true,
       ),
     );
   }
-  ball(bow, red, 0, 0, 0.076, 0.082, 0.084, 0.057);
+  ball(bow, raspberry, 0, 0, 0.076, 0.082, 0.084, 0.057);
   return function sway(step, t) {
     cloth.rotation.set(-0.023 * abs(step), step * 0.09, 0);
     bow.rotation.z = 0.045 * step;
@@ -708,10 +833,10 @@ function walker(mamma) {
   skin.bind(new T.Skeleton(bones));
   const nap = plushNap(skin);
   const blink = expression(head, mamma);
-  const cloth = mamma ? apron(pelvis) : null,
+  const cloth = mamma ? princessDress(pelvis, arms, head) : null,
     hat = mamma ? null : feltHat(head);
   const tail = group(pelvis);
-  tail.position.set(0, 0.445, 0.235);
+  tail.position.set(0, 0.445, mamma ? 0.39 : 0.235);
   const ivory = velvet(0xfff2de);
   sweep(
     tail,
@@ -753,10 +878,11 @@ function walker(mamma) {
   // Mamma carries her small leather bag on her free arm.
   if (mamma) {
     const bag = group(grips[0]);
-    bag.position.set(-0.048, -0.317, 0);
+    bag.scale.setScalar(0.78);
+    bag.position.set(-0.088, -0.246, -0.017);
     bag.rotation.y = 0.52;
     const hide = new T.MeshStandardMaterial({
-      color: 0x452833,
+      color: 0x923552,
       roughness: 0.55,
     });
     const brass = new T.MeshStandardMaterial({
@@ -774,10 +900,10 @@ function walker(mamma) {
     ]);
     leather.scale.x = 0.56;
     // A soft leather flap, accent piping and a round snap.
-    ball(bag, 0x643a36, -0.093, 0.048, 0, 0.047, 0.108, 0.179);
+    ball(bag, 0xc34c70, -0.093, 0.048, 0, 0.047, 0.108, 0.179);
     sweep(
       bag,
-      0xb87b49,
+      0xfcbb60,
       [
         [-0.092, 0.075, -0.177],
         [-0.117, 0.009, -0.14],
@@ -818,8 +944,12 @@ function walker(mamma) {
   let phase = 0,
     amount = 0,
     glance = 0;
+  const crownAnchor = group(hat || head);
+  crownAnchor.position.y = hat ? 0.54 : 1.12;
   return {
     root,
+    head,
+    crownAnchor,
     soles,
     move(speed, dt, night, t, companion) {
       nap.visible = root.position.distanceToSquared(camera.position) < 70;
