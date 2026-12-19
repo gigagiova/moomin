@@ -137,13 +137,13 @@ function daylight(t) {
     .set(0x9ec5fa)
     .lerp(rgb(0x34407c), night)
     .lerp(rgb(0xffaa87), dusk);
-  sun.color.set(0xffedc9).lerp(rgb(0x99bfff), night).lerp(rgb(0xff9f58), dusk);
-  ambient.color.set(0xd3e6ff).lerp(rgb(0x829ee8), night);
-  ambient.groundColor.set(0xffd5a5).lerp(rgb(0x61518f), night);
-  sun.intensity = 3.47 - night * 2.43;
-  ambient.intensity = 1.05 - night * 0.57;
-  bounce.intensity = 0.56 - night * 0.26;
-  bounce.color.set(0xfffaf0).lerp(rgb(0x89b3ff), night);
+  sun.color.set(0xffebc3).lerp(rgb(0xb2caff), night).lerp(rgb(0xff9b54), dusk);
+  ambient.color.set(0xd4e8ff).lerp(rgb(0x7d93da), night);
+  ambient.groundColor.set(0xffc49d).lerp(rgb(0x694e89), night);
+  sun.intensity = 3.55 - night * 2.19;
+  ambient.intensity = 1.13 - night * 0.58;
+  bounce.intensity = 0.63 - night * 0.34;
+  bounce.color.set(0xfff9f1).lerp(rgb(0x96bdff), night);
   starMat.opacity = night;
   fireMat.opacity = night * (0.82 + 0.18 * sin(3 * t));
   flies.position.set(0.54 * sin(t * 0.4), 0.23 * sin(t), 0.4 * cos(t * 0.57));
@@ -155,10 +155,34 @@ function daylight(t) {
   glow.color.multiplyScalar(1 + night * 2);
   beacon.color.set(0xffe093).multiplyScalar(1 + night * 6);
   sweepLight.rotation.y = 0.5 + 0.76 * sin(t * 0.4);
-  const toggle = $("#time"),
-    label = night > 0.5 ? "☀︎" : "☾";
-  if (toggle.textContent !== label) toggle.textContent = label;
+  document.body.classList.toggle("evening", night > 0.5);
   return night;
+}
+
+// Keep the shadow map lined up with the ground as the camera travels.
+// The light rolls around behind the trees at dusk to give a moonlit rim.
+const rays = vec(),
+  lightRight = vec(),
+  lightUp = vec(),
+  up = vec(0, 1, 0);
+function trackSun(p, night) {
+  rays.set(
+    34 - 23 * night,
+    30 - 8 * night - 10 * twilight.value,
+    -12 - 24 * night,
+  );
+  lightRight.crossVectors(up, rays).normalize();
+  lightUp.crossVectors(rays, lightRight).normalize();
+  const cell = (2 * sun.shadow.camera.right) / sun.shadow.mapSize.x;
+  sun.target.position.copy(p);
+  for (const axis of [lightRight, lightUp]) {
+    const alongAxis = p.dot(axis);
+    sun.target.position.addScaledVector(
+      axis,
+      Math.round(alongAxis / cell) * cell - alongAxis,
+    );
+  }
+  sun.position.copy(sun.target.position).add(rays);
 }
 // Slide along the angled rail when walking straight across the bridge.
 // Projecting the step onto the deck also keeps both feet at plank height.
@@ -177,59 +201,93 @@ function advance(p, step) {
   if (valid(x, next.z)) z = next.z;
   return vec(x, p.y, z);
 }
-let previousDistance = zoom;
+let previousDistance = zoom,
+  framing,
+  lift = 0;
 function follow(p, dt) {
-  // Ease sideways to frame the trail, pulling back to center in tight spaces.
-  const bias = clamp((zoom - 3) * 0.55, 0, 1.14) * min(1, camera.aspect * 0.72);
+  // Place the path in the open part of the frame. Ease toward a portrait
+  // composition when the two get close, on either side of one another.
+  const room = clamp((zoom - 3) * 0.55, 0, 1.14) * min(1, camera.aspect * 0.72);
   const dx = sin(yaw) * cos(pitch),
     dz = cos(yaw) * cos(pitch);
   const rightX = cos(yaw),
     rightZ = -sin(yaw);
+  let bias = room,
+    watchBoth = false;
+  if (other) {
+    const buddy = partner.root.position;
+    const x = buddy.x - p.x,
+      z = buddy.z - p.z;
+    const blend = smooth((3.72 - hypot(x, z)) / 1.76);
+    watchBoth = blend > 0.6;
+    bias +=
+      blend * (clamp((x * rightX + z * rightZ) * 0.5, -1.23, 1.23) - bias);
+  }
+  // Check the whole sight line to each nearby face against tree trunks
+  // and walls. First try moving to the other shoulder, then pull in.
+  function probe(origin, offset) {
+    const u = p.x + zoom * dx + rightX * offset - origin.x;
+    const v = p.z + zoom * dz + rightZ * offset - origin.z;
+    const lengthSq = u * u + v * v;
+    if (lengthSq < 0.0001) return zoom;
+    let limit = 1;
+    for (const [a, b, r] of obstacles) {
+      const x = a - origin.x,
+        z = b - origin.z;
+      const t = (x * u + z * v) / lengthSq;
+      if (t < 0) continue;
+      const radius = r - 0.055;
+      const disc = radius * radius - ((x - u * t) ** 2 + (z - v * t) ** 2);
+      if (disc > 0) limit = min(limit, t - Math.sqrt(disc / lengthSq));
+    }
+    return max(0.72, limit * zoom);
+  }
+  let best = bias,
+    score = -Infinity;
+  for (const candidate of [bias, 0, -0.8, 0.8, -1.34, 1.34]) {
+    const distance = probe(p, candidate);
+    const partnerLoss = watchBoth
+      ? zoom - probe(partner.root.position, candidate)
+      : 0;
+    const value = distance - 0.51 * partnerLoss - 0.39 * abs(candidate - bias);
+    if (value > score) {
+      best = candidate;
+      score = value;
+    }
+    if (value === zoom) break;
+  }
+  if (framing === undefined) framing = best;
+  framing += (best - framing) * (1 - Math.exp(-dt * 5.8));
   const focusY = p.y + 1.51;
-  let distance = zoom,
-    side = bias;
-  function probe(offset) {
-    for (let d = 0.46; d < zoom; d += 0.22) {
-      const x = p.x + d * dx + rightX * offset * min(1, d / zoom);
-      const z = p.z + d * dz + rightZ * offset * min(1, d / zoom);
-      if (
-        ground(x, z) + 0.32 > focusY + d * sin(pitch) ||
-        obstacles.some(
-          ([a, b, r]) =>
-            abs(a - x) < r &&
-            abs(b - z) < r &&
-            (a - x) ** 2 + (b - z) ** 2 < (r - 0.09) ** 2,
-        )
-      )
-        return max(0.72, d - 0.24);
-    }
-    return zoom;
-  }
-  distance = probe(side);
-  if (distance < zoom) {
-    const center = probe(0);
-    if (center > distance + 0.5) {
-      side = 0;
-      distance = center;
-    }
-  }
-  distance = min(distance, previousDistance + dt * 6.4);
+  const distance = min(probe(p, framing), previousDistance + dt * 6.4);
   previousDistance = distance;
-  side *= smooth((distance - 1.48) / 3.18);
+  const side = framing * smooth((distance - 1.48) / 3.18);
   target.set(p.x + rightX * side, focusY, p.z + rightZ * side);
+  // Lift the lens over the uphill side of a riverbank or a meadow full of
+  // tall flowers. Relax back down once past the crest, without a sudden zoom.
+  let clearance = max(0, 2.4 - distance);
+  for (let i = 3; i <= 10; i++) {
+    const f = i * 0.1;
+    const x = p.x + (rightX * side + dx * distance) * f;
+    const z = p.z + (rightZ * side + dz * distance) * f;
+    const height = ground(x, z) + 0.94 + 0.5 * smooth(f);
+    clearance = max(clearance, (height - focusY) / f - sin(pitch) * distance);
+  }
+  lift = max(clearance, lift - dt * 3.1);
   camera.position.set(
     target.x + dx * distance,
-    focusY + sin(pitch) * distance,
+    focusY + sin(pitch) * distance + lift,
     target.z + dz * distance,
   );
   camera.lookAt(target);
-  return distance;
+  return camera.position.distanceTo(target);
 }
 
 let last = performance.now(),
   sendState = () => {},
   target = vec();
 function frame(now) {
+  adaptResolution(now - last);
   const dt = min(0.08, (now - last) / 1000),
     t = now * 0.001;
   last = now;
@@ -261,23 +319,27 @@ function frame(now) {
   }
   sendState(now, p, me.root.rotation.y, v);
   if (other) {
-    let { x, z, r, s } = other,
+    let { x, z, r } = other,
       k = 1 - Math.exp(-dt * 13),
       a = r - partner.root.rotation.y;
     partner.root.position.lerp(vec(x, floor(x, z), z), k);
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
-    partner.move(s, dt, night, t, p);
   }
-  me.move(v, dt, night, t, other && partner.root.position);
   const distance = follow(p, dt);
+  if (other) partner.move(other.s, dt, night, t, p);
+  me.move(v, dt, night, t, other && partner.root.position);
   contact[0].value.copy(p);
   contact[1].value.copy(partner.root.position);
   if (!other) contact[1].value.set(300, 300, 300);
+  for (let i = 0; i < 2; i++) {
+    footfalls.value[i].copy(me.soles[i]);
+    footfalls.value[i + 2].copy(other ? partner.soles[i] : contact[1].value);
+  }
   sky.position.copy(camera.position);
   stars.position.copy(camera.position);
-  sun.position.copy(p).add(vec(36, 24, 6));
-  sun.target.position.copy(p);
+  trackSun(p, night);
   cullMeadow(camera.position);
+  pollinate(t, night, camera.position);
   shoot(scene, distance, night);
   requestAnimationFrame(frame);
 }

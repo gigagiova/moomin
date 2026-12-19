@@ -10,7 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 VIEWS = {
     "day": ((-1.16, 14.4, -.26), (.22, 10.42, -.14), (0, .115, 5.08), 0, 3.48),
     "night": ((-.97, 13.95, -.26), (.49, 10.6, -.15), (0, .115, 5.08), 900, 3.48),
-    "coast": ((16.94, -24.67, -.32), (18.71, -27.6, -.08), (-.148, .114, 5.08), 900, 6.7),
+    "coast": ((16.94, -24.67, -.32), (18.71, -27.6, -.08), (-.19, .092, 5.08), 900, 6.7),
+    "bridge": ((.02, 6.74, -.14), (1.3, 3.15, -.23), (-.093, .128, 5.15), 0, 3.23),
+    "cottage": ((8.54, -10.19, -.26), (10.13, -13.49, -.17), (-.05, -.042, 5.61), 0, 3.51),
+    "river": ((8, 4.7, -.16), (9, 4.76, .13), (0, .22, 5.08), 0, 1.8),
     "front": ((-.18, 13.8, .03), (-1.61, 14.22, -.04), (3.14159, .092, 4.42), 0, 1.8),
 }
 
@@ -41,6 +44,8 @@ with sync_playwright() as pw:
             offset = clockOffset
             ;[yaw, pitch, zoom] = cameraPose
             previousDistance = zoom
+            framing = undefined
+            lift = 0
             place(player[0],player[1])
             me.root.rotation.y = player[2]
             const [x,z,r] = guest
@@ -60,7 +65,7 @@ with sync_playwright() as pw:
             renderFrame(t*1000)
             return renderer.getContext().getError()
           }
-        """, [name != "front", view])
+        """, [name not in ("front", "river"), view])
         assert error == 0 and not errors, (error, errors)
         page.screenshot(path=ROOT / "views" / f"{name}.png", timeout=120000)
         print(f"Rendered {name}")

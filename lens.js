@@ -56,16 +56,25 @@ function makeLens(renderer, camera) {
       float angle=hash(gl_FragCoord.xy)*6.283185;
       vec2 dir=vec2(cos(angle),sin(angle));
       float total=0.;
+      vec2 tint=vec2(0.);
       if(-p.z<26.){
         for(int i=0;i<12;i++){
           dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
           float d=(float(i)+1.)*.0833;
-          vec3 delta=surface(center+(d*d*.50+.021)*dir/(-p.z*scale))-p;
+          vec2 uv=center+(d*d*.54+.021)*dir/(-p.z*scale);
+          vec3 delta=surface(uv)-p;
           float r=length(delta);
-          total+=max(dot(n,delta)/(r+.0001)-.087,0.)*(1.-smoothstep(.07,.82,r));
+          float facing=max(dot(n,delta)/(r+.0001)-.083,0.)*(1.-smoothstep(.09,.86,r));
+          total+=facing;
+          // Carry a little color from nearby surfaces into the folds. Use
+          // red and blue relative to green, so white light stays neutral.
+          if (i<6) {
+            vec3 light=clamp(texture2D(image,uv).rgb,vec3(0.),vec3(1.));
+            tint+=(light.rb-light.gg)*facing;
+          }
         }
       }
-      gl_FragColor=vec4(1.-min(.66,total*.208),min(-p.z*.022,1.),0.,1.);
+      gl_FragColor=vec4(1.-min(.65,total*.19),min(-p.z*.022,1.),.5+.45*tint/(total+.6));
     }`);
   // A low-resolution separable diffusion pass retains the colored halos
   // around the windows, lantern glass and bright edges of clouds.
@@ -97,33 +106,36 @@ function makeLens(renderer, camera) {
   void main(){
     float z=linearZ(coord);
     float coc=clamp((1.-focus/z),-1.6,1.);
-    float radius=.40+smoothstep(.14,1.3,abs(coc))*(.0028/px.y);
+    float radius=.34+smoothstep(.24,1.28,abs(coc))*(.00248/px.y);
     vec3 c=texture2D(image,coord).rgb*2.;
     float weights=2., ao=0.,occW=0.;
+    vec2 bleed=vec2(0.);
     vec2 axis=vec2(.96,.28);
     for(int i=0;i<10;i++){
       axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
       vec2 pt=coord+axis*px*radius*sqrt((float(i)+1.)*.1);
-      vec2 value=texture2D(shade,coord+axis*px*1.35).rg;
+      vec4 value=texture2D(shade,coord+axis*px*1.68);
       float w=1./(1.+230.*abs(value.g-min(1.,z*.022)));
       ao+=value.r*w;
+      bleed+=(value.ba-.5)*w;
       occW+=w;
       c+=texture2D(image,pt).rgb;
       weights+=1.;
     }
     c/=weights;
-    c*=mix(vec3(.89,.94,1.),vec3(1.),smoothstep(0.,.65,c.r));
-    c*=pow(vec3(ao/occW),vec3(.86,1.,1.05));
+    c*=mix(vec3(.95,.955,1.),vec3(1.),smoothstep(0.,.6,c.r));
+    c*=pow(vec3(ao/occW),vec3(.79,.99,1.07));
+    c.rb+=c.rb*bleed*(.72/occW);
     vec3 halation=texture2D(glowMap,coord).rgb;
-    c+=halation*mix(vec3(.117,.109,.098),vec3(.46,.29,.24),night);
+    c+=halation*mix(vec3(.14,.125,.11),vec3(.38,.275,.21),night);
     vec2 uv=coord-.5;
-    c*=1.-.52*dot(uv,uv);
-    c=film(c*mix(.94,1.33,night));
-    c=mix(vec3(dot(c,vec3(.22,.66,.12))),c,1.07);
-    c+=vec3(.005,.007,.012);
+    c*=1.-.6*dot(uv,uv);
+    c=film(c*mix(.95,1.24,night));
+    c=mix(vec3(dot(c,vec3(.22,.66,.12))),c,1.045);
+    c+=mix(vec3(.008,.006,.009),vec3(.004,.006,.014),night);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
-    gl_FragColor.rgb+=.017*(hash(gl_FragCoord.xy)-.5);
+    gl_FragColor.rgb+=.012*(hash(gl_FragCoord.xy)-.5);
   }`);
   function drawPass(material, target) {
     renderer.setRenderTarget(target);

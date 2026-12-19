@@ -66,5 +66,17 @@ with sync_playwright() as pw:
       return [p.z,maxRise]
     }''')
     assert result[0]<-6 and result[1]<.14,result
-    assert not errors,errors
     print('bridge crossing passed')
+    # Exercise the slow and recovered frame rates without a real GPU or
+    # waiting for a long performance sample. Keep the two peers connected.
+    scales = a.evaluate('''() => {
+      frameTime = frames = 0
+      drawScale = 1
+      for (let i=0; i<60; i++) adaptResolution(50)
+      const slow = drawScale
+      for (let i=0; i<190; i++) adaptResolution(16)
+      return [slow, drawScale]
+    }''')
+    assert 0.65 <= scales[0] < 1 and scales[1] == 1, scales
+    print('resolution adjustment passed')
+    assert not errors,errors

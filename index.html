@@ -8,12 +8,32 @@
   <body>
     <header>
       <div class="brand">
-        <svg viewBox="0 0 48 48" width="38" fill="#ffdc82">
-          <path id="petal" d="M24 24C-3 4 22 -6 24 7C29 -7 49 6 24 24" />
-          <use href="#petal" transform="rotate(90 24 24)" />
-          <use href="#petal" transform="rotate(180 24 24)" />
-          <use href="#petal" transform="rotate(270 24 24)" />
-          <circle cx="24" cy="24" r="4" fill="white" /></svg
+        <svg viewBox="0 0 48 48" width="38" aria-hidden="true">
+          <defs>
+            <radialGradient id="silk" cx=".35" cy=".2" r=".7">
+              <stop stop-color="#fffefa" />
+              <stop offset="1" stop-color="#ffdfae" />
+            </radialGradient>
+            <radialGradient id="button" cx=".35" cy=".22" r=".8">
+              <stop stop-color="#ffea8b" />
+              <stop offset="1" stop-color="#f6a521" />
+            </radialGradient>
+          </defs>
+          <g fill="url(#silk)">
+            <path id="petal" d="M24 23C17 23 12 4 22 2C35 -1 33 19 24 23" />
+            <use href="#petal" transform="rotate(60 24 24)" />
+            <use href="#petal" transform="rotate(120 24 24)" />
+            <use href="#petal" transform="rotate(180 24 24)" />
+            <use href="#petal" transform="rotate(240 24 24)" />
+            <use href="#petal" transform="rotate(300 24 24)" />
+          </g>
+          <circle cx="24" cy="24" r="9" fill="url(#button)" />
+          <path
+            d="M21 21l6 6m0-6-6 6"
+            stroke="#fff9d8"
+            stroke-linecap="round"
+            stroke-width="2.4"
+          /></svg
         >Clover Bay
       </div>
       <nav>
@@ -28,7 +48,27 @@
           title="Switch day and night"
           aria-label="Switch day and night"
         >
-          ☾
+          <svg width="26" viewBox="0 0 32 32" aria-hidden="true">
+            <g class="moon-icon">
+              <path
+                d="M19 3a13 13 0 1 0 10 18C17 25 10 11 19 3"
+                fill="#ffe5a0"
+              />
+              <path
+                d="M24 4l1.5 4 3.5 1-3.5 1.5L24 15l-1.6-4.5L19 9l3.4-1z"
+                fill="#fffdf3"
+              />
+            </g>
+            <g class="sun-icon">
+              <circle cx="16" cy="16" r="8" fill="url(#button)" />
+              <path
+                d="M16 1v3m0 24v3M1 16h3m24 0h3M5.5 5.5l2 2m17 17 2 2m-21 0 2-2m17-17 2-2"
+                stroke="#ffd679"
+                stroke-width="2.8"
+                stroke-linecap="round"
+              />
+            </g>
+          </svg>
         </button>
         <button id="invite">
           <svg
@@ -38,8 +78,17 @@
             stroke-width="2"
             width="20"
           >
-            <circle cx="9" cy="7" r="4" />
-            <path d="M2 21v-2q0-6 7-6t7 6v2M19 6v8M15 10h8" /></svg
+            <path
+              d="M12 21C9 18 2 14 2 8.5C2 3 8 1 12 6C16 1 22 3 22 8.5C22 14 15 18 12 21Z"
+              stroke="#be5342"
+              fill="#dd715a"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M5 8Q5 6 7 6"
+              stroke="#ffdbbd"
+              stroke-linecap="round"
+            /></svg
           ><span id="label">Walk together</span>
         </button>
       </nav>
@@ -90,10 +139,16 @@
     <script src="vendor/three.js"></script>
     <script src="vendor/peer.js"></script>
     <script src="world.js"></script>
+    <script src="terrain.js"></script>
+    <script src="weather.js"></script>
     <script src="lens.js"></script>
     <script src="puppets.js"></script>
     <script src="village.js"></script>
+    <script src="meadow.js"></script>
+    <script src="woods.js"></script>
+    <script src="stones.js"></script>
     <script src="garden.js"></script>
+    <script src="bees.js"></script>
     <script src="walk.js"></script>
     <script src="together.js"></script>
   </body>

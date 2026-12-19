@@ -100,23 +100,23 @@ function puppetGeometry(mamma) {
   function field(x, y, z) {
     const u = abs(x);
     let d = egg(x, y - 0.8, z + 0.027, 0.501 * width, 0.525, 0.495 * width);
-    d = join(d, egg(x, y - 1.18, z, 0.396, 0.439, 0.363), 0.199);
+    d = join(d, egg(x, y - 1.18, z, 0.419, 0.465, 0.39), 0.199);
     if (y > 1.16) {
-      d = join(d, egg(x, y - 1.754, z + 0.073, 0.348, 0.51, 0.356), 0.17);
-      d = join(d, egg(x, y - 1.622, z + 0.45, 0.345, 0.317, 0.37), 0.122);
+      d = join(d, egg(x, y - 1.767, z + 0.073, 0.379, 0.529, 0.377), 0.17);
+      d = join(d, egg(x, y - 1.611, z + 0.453, 0.364, 0.329, 0.386), 0.122);
       if (y > 1.94 && mamma) {
-        const h = y - 2.203;
-        const l = u - 0.225 - 0.33 * h;
+        const h = y - 2.238;
+        const l = u - 0.23 - 0.33 * h;
         const ear = egg(
           l,
           h,
           z + 0.017,
-          0.101 - 0.216 * h,
+          0.111 - 0.216 * h,
           0.192,
-          0.094 - 0.135 * h,
+          0.1 - 0.135 * h,
         );
-        const inside = egg(l, h - 0.02, z + 0.092, 0.063, 0.133, 0.05);
-        d = join(d, max(ear, -inside), 0.044);
+        const inside = egg(l, h - 0.034, z + 0.094, 0.065, 0.124, 0.052);
+        d = join(d, -join(-ear, inside, 0.03), 0.044);
       }
     }
     if (y < 0.71) {
@@ -126,7 +126,7 @@ function puppetGeometry(mamma) {
           u - 0.24,
           y - 0.304,
           z,
-          0.162 + 0.098 * (y - 0.21),
+          0.166 + 0.069 * (y - 0.21),
           0.319,
           0.168 + 0.097 * (y - 0.2),
         ),
@@ -134,39 +134,42 @@ function puppetGeometry(mamma) {
       );
       d = join(
         d,
-        egg(u - 0.24, y - 0.099, z + 0.062, 0.155, 0.101, 0.207),
+        egg(u - 0.24, y - 0.099, z + 0.062, 0.161, 0.109, 0.225),
         0.056,
       );
     }
     if (y > 0.44 && y < 1.53 && u > 0.207) {
-      const a = clamp((1.24 - y) / 0.55, 0, 1);
-      const arm = u - 0.385 - 0.261 * a - 0.056 * sin(a * PI);
-      let limb = egg(arm, y - 1.022, z + 0.084 * a, 0.115, 0.325, 0.135);
+      // A plump, bowed upper arm tapers toward the little curled fingers.
+      // Keep the hand clear of the hip, even as the arm swings inwards.
+      const a = clamp((1.26 - y) / 0.55, 0, 1);
+      const arm = u - 0.409 - 0.274 * a - 0.079 * sin(PI * a);
+      let limb = egg(arm, y - 1.024, z + 0.109 * a, 0.122, 0.342, 0.143);
       limb = join(
         limb,
-        egg(u - 0.658, y - 0.76, z + 0.112, 0.109, 0.131, 0.126),
-        0.05,
+        egg(u - 0.681, y - 0.761, z + 0.129, 0.112, 0.131, 0.126),
+        0.062,
       );
       limb = join(
         limb,
-        egg(u - 0.598, y - 0.787, z + 0.211, 0.055, 0.084, 0.066),
-        0.024,
+        egg(u - 0.618, y - 0.781, z + 0.217, 0.07, 0.084, 0.073),
+        0.033,
       );
-      if (y < 0.77)
-        for (let k = -1; k <= 1; k++)
+      if (y < 0.82)
+        for (let k = -1; k <= 1; k++) {
           limb = join(
             limb,
             egg(
-              u - 0.652 + k * 0.041,
-              y - 0.682,
-              z + 0.156,
-              0.041,
-              0.067,
-              0.067,
+              u - 0.684 - 0.049 * k,
+              y - 0.686 - 0.014 * abs(k),
+              z + 0.168,
+              0.047,
+              0.072,
+              0.074,
             ),
-            0.009,
+            0.012,
           );
-      d = join(d, limb, 0.061);
+        }
+      d = join(d, limb, 0.033 + 0.082 * smooth((y - 0.93) / 0.265));
     }
     return d;
   }
@@ -182,12 +185,13 @@ function puppetGeometry(mamma) {
       y = p.getY(i),
       z = p.getZ(i),
       u = abs(x);
-    const head = smooth((y - 1.237) / 0.306);
+    const head = smooth((y - 1.217) / 0.263);
     const arm =
-      smooth((u - 0.34 - 0.134 * smooth((1.31 - y) / 0.49)) / 0.094) *
-      smooth((y - 0.51) / 0.1) *
-      smooth((1.4 - y) / 0.19);
-    const foot = smooth((0.53 - y) / 0.25);
+      smooth((u - 0.35 - 0.174 * smooth((1.28 - y) / 0.37)) / 0.069) *
+      smooth((y - 0.54) / 0.073) *
+      smooth((1.394 - y) / 0.24) *
+      (1 - head);
+    const foot = smooth((0.54 - y) / 0.283) * smooth((u - 0.018) / 0.124);
     indices.push(0, 1, x < 0 ? 2 : 3, x < 0 ? 4 : 5);
     weights.push(1 - head - arm - foot, head, arm, foot);
     // Bake proximity shadows from the sculpt into the surface, even where
@@ -202,12 +206,20 @@ function puppetGeometry(mamma) {
     const band = (k, r) => Math.exp(-(((y - k) / r) ** 2));
     ao -= 0.35 * band(1.34, 0.12) * smooth(-z * 3) - 0.03 * n.getY(i);
     ao -= 0.36 * band(0.01, 0.14);
-    if (!mamma) ao -= 0.42 * band(2.12, 0.114);
+    if (!mamma) ao -= 0.32 * band(2.174, 0.104);
     if (mamma) ao -= 0.23 * band(0.877, 0.085) * smooth((0.55 - u) / 0.053);
     const cheek =
-      smooth((-z - 0.39) * 9) * band(1.716, 0.125) * smooth((u - 0.2) * 8);
-    const pink =
-      cheek * 0.24 + smooth((y - 2.22) * 10) * smooth((-z - 0.02) * 20) * 0.4;
+      Math.exp(-(((z + 0.54) / 0.167) ** 2)) *
+      band(1.763, 0.102) *
+      smooth((u - 0.145) * 6.5);
+    const inner = smooth((y - 2.22) * 11) * smooth((-z - 0.018) * 23);
+    const pink = cheek * 0.49 + inner * 0.56;
+    // A soft recess around the stitched eye, with a warm shadow at the brow.
+    ao -=
+      0.21 *
+      smooth((-z - 0.25) * 9) *
+      band(2.01, 0.108) *
+      Math.exp(-(((u - 0.156) / 0.093) ** 2));
     ao = clamp(ao, 0.08, 1.03);
     shades.push(ao, ao ** 1.25 * (1 - pink), ao ** 1.48 * (1 - pink * 0.8));
   }
@@ -217,13 +229,77 @@ function puppetGeometry(mamma) {
   return geo;
 }
 
+// Each short, tapered tuft is bound to the same joints as its root.
+// A deterministic scatter keeps the silhouette soft as the puppet moves.
+function plushNap(skin) {
+  const { position, normal, skinIndex, skinWeight, color } =
+    skin.geometry.attributes;
+  const p = [],
+    n = [],
+    joints = [],
+    weights = [],
+    shades = [];
+  let state = 17147;
+  const next = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  const v = vec(),
+    N = vec(),
+    strand = vec(),
+    width = vec();
+  for (let i = 0; i < position.count; ++i) {
+    if (next() < 0.29) continue;
+    v.fromBufferAttribute(position, i);
+    N.fromBufferAttribute(normal, i);
+    width
+      .set(next() - 0.5, next() - 0.5, next() - 0.5)
+      .cross(N)
+      .normalize()
+      .multiplyScalar(0.0026 + 0.002 * next());
+    strand.crossVectors(N, width).multiplyScalar(5 * next() - 2.5);
+    strand.y -= 0.004;
+    strand.addScaledVector(N, 0.006 + 0.008 * next());
+    const tint = 0.955 + 0.1 * next();
+    for (let k = -1; k <= 1; k++) {
+      const delta = k ? width : strand,
+        s = k || 1;
+      p.push(v.x + s * delta.x, v.y + s * delta.y, v.z + s * delta.z);
+      n.push(N.x, N.y, N.z);
+      const light = tint * (k ? 1 : 1.13);
+      shades.push(
+        color.getX(i) * light,
+        color.getY(i) * light,
+        color.getZ(i) * light,
+      );
+      for (let b = 0; b < 4; b++) {
+        joints.push(skinIndex.array[i * 4 + b]);
+        weights.push(skinWeight.array[i * 4 + b]);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  geo.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+  geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(joints, 4));
+  geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+  const nap = new T.SkinnedMesh(geo, velvet(0xfff9ef, true, true));
+  nap.frustumCulled = false;
+  nap.receiveShadow = true;
+  // Leave the smooth body depth intact for occlusion and depth of field.
+  nap.material.depthWrite = false;
+  nap.renderOrder = 1;
+  skin.add(nap);
+  nap.bind(skin.skeleton, skin.bindMatrix);
+  return nap;
+}
+
 // A soft grazing light on the nap of the fabric, with fine, surface-locked
 // flecks. The light changes color with the sun and the lanterns.
-function velvet(color, skin = false) {
+function velvet(color, skin = false, nap = false) {
   const mat = new T.MeshStandardMaterial({
     color,
     roughness: 0.92,
     vertexColors: skin,
+    side: nap ? T.DoubleSide : T.FrontSide,
   });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -231,6 +307,11 @@ function velvet(color, skin = false) {
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\n vFiber=position;",
+      );
+    if (nap)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\n normal*=faceDirection;",
       );
     // At a grazing angle MSAA can extrapolate vertex color outside a very
     // thin triangle. Keep that value in range before the sheen square root.
@@ -246,7 +327,7 @@ function velvet(color, skin = false) {
         .replace(
           "#include <opaque_fragment>",
           `
-      vec3 thread=fract(floor(vFiber*420.)*vec3(.1031,.1030,.0973));
+      vec3 thread=fract(floor(vFiber*vec3(295.,191.,297.))*vec3(.1031,.1030,.0973));
       thread+=dot(thread,thread.yzx+33.33);
       float grain=fract((thread.x+thread.y)*thread.z);
       float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.28);
@@ -257,7 +338,7 @@ function velvet(color, skin = false) {
       float transmission=smoothstep(-.93,.91,dot(nw,normalize(vec3(.94,.4,-.33))));
       outgoingLight+=key*transmission*(rim*.23+.042)*diffuseColor.rgb;
       outgoingLight*=.79+.21*smoothstep(-.89,.52,nw.y);
-      outgoingLight*=.96+.08*grain;
+      outgoingLight*=.927+.146*grain;
       outgoingLight+=rim*up*(.33+.38*grain)*skyLight*sqrt(diffuseColor.rgb);
       #include <opaque_fragment>`,
         );
@@ -270,47 +351,73 @@ function sweep(parent, c, points, r, n = 10) {
 }
 function lathe(parent, c, profile) {
   const curve = new T.SplineCurve(profile.map(([r, y]) => new T.Vector2(r, y)));
-  const geo = new T.LatheGeometry(curve.getPoints(profile.length * 5), 80);
+  const geo = new T.LatheGeometry(curve.getPoints(profile.length * 4), 56);
   return mesh(parent, geo, c, 0, 0, 0);
 }
 function feltHat(head) {
   const hat = group(head);
-  hat.position.set(0.007, 0.747, -0.095);
+  hat.position.set(0.007, 0.781, -0.095);
   hat.rotation.set(0.087, 0, -0.055);
-  const felt = velvet(0x302831);
-  lathe(hat, felt, [
+  const felt = velvet(0x302938);
+  const form = lathe(hat, felt, [
     [0.001, -0.034],
-    [0.33, -0.031],
-    [0.405, -0.014],
-    [0.422, 0.009],
-    [0.402, 0.028],
-    [0.312, 0.029],
-    [0.302, 0.086],
-    [0.299, 0.236],
-    [0.321, 0.42],
-    [0.311, 0.445],
-    [0.244, 0.454],
-    [0.001, 0.454],
+    [0.295, -0.037],
+    [0.393, -0.025],
+    [0.43, -0.002],
+    [0.438, 0.025],
+    [0.416, 0.045],
+    [0.328, 0.045],
+    [0.31, 0.102],
+    [0.302, 0.256],
+    [0.325, 0.413],
+    [0.318, 0.445],
+    [0.288, 0.461],
+    [0.001, 0.475],
   ]);
-  lathe(hat, 0x563843, [
-    [0.308, 0.034],
-    [0.315, 0.04],
-    [0.313, 0.094],
-    [0.309, 0.119],
-    [0.299, 0.12],
+  const p = form.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i);
+    p.setY(
+      i,
+      p.getY(i) +
+        0.046 * smooth((abs(x) - 0.27) / 0.17) -
+        0.015 * smooth((abs(z) - 0.31) / 0.11),
+    );
+  }
+  form.geometry.computeVertexNormals();
+  lathe(hat, velvet(0x6d3741), [
+    [0.316, 0.058],
+    [0.325, 0.067],
+    [0.319, 0.136],
+    [0.311, 0.15],
+    [0.304, 0.141],
   ]);
+  // Piped grosgrain ribbon with a tiny brass stud and buckle.
+  const satin = velvet(0xb67853);
+  for (const [r, y] of [
+    [0.324, 0.074],
+    [0.317, 0.138],
+  ])
+    mesh(hat, new T.TorusGeometry(r, 0.004, 6, 64), satin, 0, y, 0).rotation.x =
+      PI / 2;
+  const buckle = group(hat);
+  buckle.rotation.y = 0.79;
   sweep(
-    hat,
-    0x865948,
+    buckle,
+    0xe6a45f,
     [
-      [0.305, 0.047, 0],
-      [0.22, 0.047, 0.22],
-      [0, 0.047, 0.311],
-      [-0.22, 0.047, 0.22],
-      [-0.305, 0.047, 0],
+      [-0.033, 0.067, 0.322],
+      [-0.04, 0.101, 0.322],
+      [-0.033, 0.144, 0.319],
+      [0.033, 0.144, 0.319],
+      [0.04, 0.101, 0.322],
+      [0.033, 0.067, 0.322],
+      [-0.033, 0.067, 0.322],
     ],
-    0.004,
+    0.009,
   );
+  ball(buckle, 0xeca94f, 0, 0.104, 0.323, 0.012, 0.012, 0.01);
   return hat;
 }
 function apron(pelvis) {
@@ -320,13 +427,18 @@ function apron(pelvis) {
   const ctx = cotton.getContext("2d");
   ctx.fillStyle = "#ffefd6";
   ctx.fillRect(0, 0, 1024, 512);
-  ctx.fillStyle = "#c83021";
+  ctx.fillStyle = "#cc302b";
   for (let x = 0; x < 1024; x += 64) ctx.fillRect(x, 0, 29, 512);
-  ctx.fillStyle = "#852b2155";
+  // Crossed cotton yarns under the running stitch.
+  ctx.fillStyle = "#fffce924";
+  for (let x = 0; x < 1024; x += 3) ctx.fillRect(x, 0, 1, 512);
+  ctx.fillStyle = "#7626201c";
+  for (let y = 0; y < 512; y += 4) ctx.fillRect(0, y, 1024, 1);
+  ctx.fillStyle = "#852b21aa";
   ctx.fillRect(0, 493, 1024, 3);
-  ctx.setLineDash([6, 4]);
+  ctx.setLineDash([8, 5]);
   ctx.strokeStyle = "#fffae9b0";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 4;
   for (let y of [10, 482]) {
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -349,22 +461,28 @@ function apron(pelvis) {
       0.025 * sin(13 * a + 0.75 * t) +
       0.012 * sin(6 * a - 0.7) +
       0.008 * sin(19 * a);
-    const r = 0.514 + 0.052 * t + pleat * (0.146 + 0.91 * t);
+    const r =
+      0.514 +
+      0.051 * t +
+      pleat * (0.16 + 1.23 * t) +
+      0.009 * Math.exp(-(((t - 0.958) / 0.036) ** 2));
     p.setXYZ(
       i,
       r * sin(a),
       -0.591 * t +
         t *
           t *
-          (0.029 * cos(4 * a) + 0.019 * sin(7 * a + 0.3) + 0.043 * cos(a)),
+          (0.029 * cos(4 * a) +
+            0.019 * sin(7 * a + 0.3) +
+            0.046 * cos(a) +
+            0.082 * Math.exp(-((sin(0.5 * a) * 5) ** 2))),
       r * cos(a),
     );
   }
   skirt.computeVertexNormals();
   // Pivot at the waistband so the hem swings without pulling through the hip.
   const cloth = mesh(pelvis, skirt, fabric, 0, 0.887, -0.027);
-  const red = velvet(0xe83e2a),
-    flax = velvet(0xffefd7);
+  const red = velvet(0xda3429);
   const belt = lathe(pelvis, red, [
     [0.483, 0.845],
     [0.518, 0.85],
@@ -372,95 +490,138 @@ function apron(pelvis) {
     [0.488, 0.906],
   ]);
   belt.position.z = -0.023;
-  // Two loops and curling tails made from cloth strips with a rolled edge.
-  function ribbon(pts, width) {
-    const g = new T.PlaneGeometry(1, 1, 10, 26),
+  // A pair of gathered tubular loops and two flexible tails. Weave the
+  // cream stripe into the surface, so it follows every twist in the bow.
+  const bow = group(pelvis);
+  bow.position.set(0, 0.873, 0.542);
+  const ribbonCanvas = document.createElement("canvas");
+  ribbonCanvas.width = 128;
+  ribbonCanvas.height = 16;
+  const ink = ribbonCanvas.getContext("2d");
+  ink.fillStyle = "#dd392a";
+  ink.fillRect(0, 0, 128, 16);
+  ink.fillStyle = "#ffe9c9";
+  ink.fillRect(46, 0, 36, 16);
+  ink.fillRect(7, 0, 3, 16);
+  ink.fillRect(118, 0, 3, 16);
+  const satin = velvet(0xffffff);
+  satin.map = new T.CanvasTexture(ribbonCanvas);
+  satin.map.colorSpace = T.SRGBColorSpace;
+  satin.side = T.DoubleSide;
+  function ribbon(points, tail) {
+    const g = new T.PlaneGeometry(1, 1, 16, 36),
       p = g.attributes.position;
-    const curve = new T.CatmullRomCurve3(pts.map((a) => vec(...a)));
-    for (let i = 0; i < p.count; i++) {
+    const curve = new T.CatmullRomCurve3(points.map((q) => vec(...q)));
+    for (let i = 0; i < p.count; ++i) {
       const u = p.getX(i) * 2,
         t = p.getY(i) + 0.5;
       const v = curve.getPoint(t),
         d = curve.getTangent(t);
-      const b = vec(-d.y, d.x, 0).normalize();
-      v.addScaledVector(b, width * u * (0.55 + 0.45 * sin(t * PI)));
-      v.z += 0.016 * (1 - u * u);
+      // The broad face follows the rotation of the ribbon around each loop.
+      const across = tail
+        ? vec(-d.y, d.x, 0).normalize()
+        : vec(0, 1, 0).addScaledVector(d, -d.y).normalize();
+      const w = tail ? 0.076 * (0.54 + 0.53 * t) : 0.039 + 0.059 * sin(t * PI);
+      v.addScaledVector(across, w * u);
+      if (tail) v.y += 0.028 * (1 - abs(u)) * t ** 16;
+      v.z += (1 - u * u) * 0.022 + 0.01 * sin(u * PI) * sin(t * PI * 2);
       p.setXYZ(i, v.x, v.y, v.z);
     }
     g.computeVertexNormals();
-    const stripe = red.clone();
-    stripe.side = T.DoubleSide;
-    mesh(pelvis, g, stripe, 0, 0, 0);
-    const trace = [];
-    for (let i = 2; i < p.count; i += 11)
-      trace.push([p.getX(i), p.getY(i), p.getZ(i) + 0.002]);
-    sweep(pelvis, flax, trace, 0.013);
+    return mesh(bow, g, satin, 0, 0, 0);
   }
-  for (let s of [-1, 1]) {
+  const ends = [];
+  for (const s of [-1, 1]) {
     ribbon(
       [
-        [0, 0.87, 0.511],
-        [s * 0.135, 0.944, 0.51],
-        [s * 0.241, 0.977 + s * 0.02, 0.553],
-        [s * 0.223, 0.892, 0.591],
-        [s * 0.145, 0.845, 0.605],
-        [0, 0.86, 0.56],
+        [0, 0, -0.013],
+        [s * 0.159, 0.058, -0.04],
+        [s * 0.274, 0.077 + s * 0.013, 0.014],
+        [s * 0.232, 0.018, 0.083],
+        [s * 0.127, -0.015, 0.079],
+        [0, 0, 0.057],
       ],
-      0.064,
+      false,
     );
-    ribbon(
-      [
-        [0, 0.868, 0.52],
-        [s * 0.056, 0.773, 0.558],
-        [s * 0.103, 0.635, 0.568],
-        [s * 0.178, 0.55 + 0.036 * s, 0.606],
-      ],
-      0.076,
+    ends.push(
+      ribbon(
+        [
+          [0, 0, 0.018],
+          [s * 0.068, -0.114, 0.042],
+          [s * 0.133, -0.246, 0.067],
+          [s * 0.196, -0.353 + s * 0.024, 0.099],
+        ],
+        true,
+      ),
     );
   }
-  ball(pelvis, red, 0, 0.874, 0.568, 0.063, 0.061, 0.054);
-  return cloth;
+  ball(bow, red, 0, 0, 0.076, 0.082, 0.084, 0.057);
+  return function sway(step, t) {
+    cloth.rotation.set(-0.023 * abs(step), step * 0.09, 0);
+    bow.rotation.z = 0.045 * step;
+    for (let i = 0; i < 2; ++i) {
+      ends[i].rotation.x = -0.04 - 0.048 * sin(t * 3 + i) - 0.13 * abs(step);
+      ends[i].rotation.z = 0.082 * step;
+    }
+  };
 }
 function expression(head, mamma) {
   const eyes = [];
-  const gloss = new T.MeshStandardMaterial({
-    color: mamma ? 0x447256 : 0x775135,
-    roughness: 0.24,
+  const sclera = new T.MeshStandardMaterial({
+    color: 0xfff7e4,
+    roughness: 0.43,
   });
-  const glint = new T.MeshBasicMaterial({ color: 0xffffff });
+  const iris = new T.MeshStandardMaterial({
+    color: mamma ? 0x40795e : 0x85502e,
+    roughness: 0.3,
+  });
+  const pupil = new T.MeshStandardMaterial({ color: 0x2d1f24, roughness: 0.2 });
+  const glint = new T.MeshBasicMaterial({ color: 0xfffaf0 });
+  const brows = velvet(0x563832);
+  // Mount lids and brows on the same ellipsoid as the forehead.
+  const forehead = (x, y) =>
+    -0.073 -
+    0.377 *
+      Math.sqrt(max(0, 1 - (x / 0.379) ** 2 - ((y - 0.355) / 0.529) ** 2));
   for (const s of [-1, 1]) {
     const eye = group(head);
-    eyes.push(eye);
-    eye.position.set(s * 0.147, 0.586, -0.351);
-    eye.rotation.set(-0.34, -s * 0.44, 0);
-    ball(eye, 0xfffcf1, 0, 0, 0, 0.081, 0.093, 0.042);
-    ball(eye, gloss, -s * 0.017, 0, -0.031, 0.046, 0.062, 0.028);
-    ball(eye, 0x271e22, -s * 0.016, -0.005, -0.05, 0.028, 0.041, 0.014);
-    ball(eye, glint, -s * 0.012 + 0.007, 0.024, -0.062, 0.012, 0.014, 0.006);
-    ball(eye, glint, -s * 0.012 - 0.018, 0.001, -0.062, 0.004, 0.004, 0.002);
-    sweep(
-      head,
-      0x533c33,
-      [
-        [s * 0.072, 0.68, -0.337],
-        [s * 0.121, 0.697, -0.314],
-        [s * 0.157, 0.691, -0.302],
-        [s * 0.2, 0.665, -0.281],
-      ],
-      0.011,
-    );
+    const x = s * 0.157,
+      y = 0.59;
+    eye.position.set(x, y, forehead(x, y) + 0.013);
+    eye.rotation.set(0.35, -s * 0.43, 0);
+    ball(eye, sclera, 0, 0, 0, 0.088, 0.097, 0.032);
+    const gaze = group(eye);
+    gaze.position.z = -0.022;
+    ball(gaze, iris, 0, 0, 0, 0.059, 0.071, 0.016);
+    ball(gaze, pupil, 0, 0.005, -0.008, 0.043, 0.053, 0.012);
+    ball(gaze, glint, 0.013, 0.027, -0.019, 0.014, 0.017, 0.006);
+    ball(gaze, glint, -0.022, -0.013, -0.018, 0.006, 0.007, 0.003);
+    const points = [];
+    for (let i = 0; i <= 6; ++i) {
+      const f = i / 6,
+        x = s * (0.084 + f * 0.139),
+        y = 0.7 + 0.026 * sin(f * PI) - 0.015 * f;
+      points.push([x, y, forehead(x, y) - 0.002]);
+    }
+    const brow = sweep(head, brows, points, 0.011);
+    eyes.push({ eye, gaze, s, brow });
   }
-  return function blink(t) {
+  return function blink(t, glance) {
     const phase = (t + (mamma ? 1.57 : 3.1)) % 5.77;
-    for (const eye of eyes)
-      eye.scale.y = 1 - 0.94 * Math.exp(-(((phase - 0.12) / 0.055) ** 2));
+    const blink = Math.exp(-(((phase - 0.12) / 0.063) ** 2));
+    for (const { eye, gaze, s, brow } of eyes) {
+      eye.scale.y = 1 - 0.96 * blink;
+      gaze.position.x = -s * 0.022 - 0.015 * glance + 0.003 * sin(t * 1.52);
+      gaze.position.y = -0.011 + 0.005 * cos(t * 1.3);
+      brow.position.y = -0.006 * blink + 0.003 * sin(t * 2.7 + s);
+    }
   };
 }
 function lantern(hand) {
   const lamp = group(hand);
-  lamp.position.set(0.034, -0.704, -0.146);
-  const brass = 0x9a5520,
-    bronze = 0x3e2726;
+  lamp.position.y = -0.328;
+  const brass = 0xcb7d2f,
+    bronze = 0x5c3626;
   sweep(
     lamp,
     bronze,
@@ -500,6 +661,30 @@ function lantern(hand) {
     const a = (i * PI) / 2 + 0.63;
     tube(lamp, brass, sin(a) * 0.134, 0, cos(a) * 0.134, 0.009, 0.29);
   }
+  for (const s of [-1, 1]) {
+    sweep(
+      lamp,
+      bronze,
+      [
+        [-s * 0.101, -0.129, 0.105],
+        [0, -0.025, 0.148],
+        [s * 0.102, 0.119, 0.099],
+      ],
+      0.009,
+      6,
+    );
+    sweep(
+      lamp,
+      bronze,
+      [
+        [-s * 0.101, -0.129, -0.105],
+        [0, -0.025, -0.148],
+        [s * 0.102, 0.119, -0.099],
+      ],
+      0.009,
+      6,
+    );
+  }
   return { lamp, light };
 }
 function walker(mamma) {
@@ -521,43 +706,57 @@ function walker(mamma) {
   const arms = [-1, 1].map((s) => bone(pelvis, s * 0.389, 1.246, 0));
   const legs = [-1, 1].map((s) => bone(skin, s * 0.235, 0.438, 0));
   skin.bind(new T.Skeleton(bones));
+  const nap = plushNap(skin);
   const blink = expression(head, mamma);
   const cloth = mamma ? apron(pelvis) : null,
     hat = mamma ? null : feltHat(head);
   const tail = group(pelvis);
-  tail.position.set(0, 0.492, 0.296);
+  tail.position.set(0, 0.445, 0.235);
   const ivory = velvet(0xfff2de);
   sweep(
     tail,
     ivory,
     [
       [0, 0, 0],
-      [0, -0.046, 0.205],
-      [0.056, -0.18, 0.349],
-      [0.154, -0.194, 0.47],
+      [0, -0.076, 0.164],
+      [0.027, -0.139, 0.368],
+      [0.079, -0.152, 0.482],
+      [0.158, -0.145, 0.553],
     ],
-    0.021,
+    0.023,
   );
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4;
-    ball(
-      tail,
-      ivory,
-      0.192 + sin(a) * 0.034,
-      -0.181 + cos(a) * 0.039,
-      0.516,
-      0.044,
-      0.047,
-      0.115,
-    ).rotation.set(-0.12 + 0.18 * cos(a), 0.62 + 0.23 * sin(a), 0);
+  // Soft, fluted, tapered tassel swept along the tail's final tangent.
+  const tuft = lathe(tail, ivory, [
+    [0.001, -0.105],
+    [0.055, -0.065],
+    [0.085, 0.019],
+    [0.059, 0.092],
+    [0.001, 0.149],
+  ]);
+  const p = tuft.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i),
+      y = p.getY(i);
+    const w = 1 + 0.061 * sin(Math.atan2(z, x) * 7 - y * 2);
+    p.setXYZ(i, x * w + 0.87 * y * y, y, z * w);
   }
+  tuft.geometry.computeVertexNormals();
+  tuft.position.set(0.198, -0.14, 0.598);
+  tuft.rotation.set(PI / 2, 0.67, 0, "YXZ");
+  // Pin hanging objects to the palm, then counter-rotate around the grip.
+  const grips = arms.map((arm, i) => {
+    const g = group(arm);
+    g.position.set((i ? 1 : -1) * 0.31, -0.508, -0.152);
+    return g;
+  });
   // Mamma carries her small leather bag on her free arm.
-  let bag;
   if (mamma) {
-    bag = group(arms[0]);
-    bag.position.set(-0.315, -0.756, -0.123);
+    const bag = group(grips[0]);
+    bag.position.set(-0.048, -0.317, 0);
+    bag.rotation.y = 0.52;
     const hide = new T.MeshStandardMaterial({
-      color: 0x37252a,
+      color: 0x452833,
       roughness: 0.55,
     });
     const brass = new T.MeshStandardMaterial({
@@ -573,7 +772,22 @@ function walker(mamma) {
       [0.149, 0.161],
       [0.001, 0.162],
     ]);
-    leather.scale.x = 0.51;
+    leather.scale.x = 0.56;
+    // A soft leather flap, accent piping and a round snap.
+    ball(bag, 0x643a36, -0.093, 0.048, 0, 0.047, 0.108, 0.179);
+    sweep(
+      bag,
+      0xb87b49,
+      [
+        [-0.092, 0.075, -0.177],
+        [-0.117, 0.009, -0.14],
+        [-0.13, -0.048, 0],
+        [-0.117, 0.009, 0.14],
+        [-0.092, 0.075, 0.177],
+      ],
+      0.007,
+    );
+    ball(bag, brass, -0.14, -0.014, 0, 0.014, 0.028, 0.028);
     sweep(
       bag,
       hide,
@@ -599,21 +813,27 @@ function walker(mamma) {
     for (const z of [-0.02, 0.02])
       ball(bag, brass, -0.026, 0.176, z, 0.02, 0.025, 0.02);
   }
-  const { lamp, light } = lantern(arms[1]);
+  const { lamp, light } = lantern(grips[1]);
+  const soles = [vec(), vec()];
   let phase = 0,
     amount = 0,
     glance = 0;
   return {
     root,
+    soles,
     move(speed, dt, night, t, companion) {
+      nap.visible = root.position.distanceToSquared(camera.position) < 70;
       const idle = t + (mamma ? 0 : 1.91);
       amount += (min(1, speed * 0.34) - amount) * (1 - Math.exp(-dt * 12));
       phase += dt * min(speed * 3.7, 14);
       const step = sin(phase) * amount,
         rise = (1 + cos(phase * 2)) * 0.5 * amount;
-      pelvis.position.y = 0.045 * rise + 0.008 * sin(idle * 2.4);
-      pelvis.position.x = step * 0.028;
-      pelvis.rotation.z = step * 0.04;
+      // Spring through the weight transfer. Keep the volume and foot contact.
+      const stretch = 0.034 * (rise - 0.5 * amount) + 0.006 * sin(idle * 2.4);
+      pelvis.scale.set(1 - stretch * 0.68, 1 + stretch, 1 - stretch * 0.68);
+      pelvis.position.y = 0.037 * rise - stretch * 0.43;
+      pelvis.position.x = step * 0.038;
+      pelvis.rotation.z = step * 0.044;
       pelvis.rotation.x = -0.028 * amount;
       // When the two stop side by side, turn and lean a little toward
       // each other. Use the actual positions so either can walk on the left.
@@ -625,19 +845,24 @@ function walker(mamma) {
         lean = clamp(side, -1, 1) * smooth((3.45 - hypot(dx, dz)) / 1.8);
       }
       glance += (lean * (1 - amount) - glance) * (1 - Math.exp(-dt * 6));
+      head.scale.set(
+        1 + stretch * 0.56,
+        1 - stretch * 0.86,
+        1 + stretch * 0.56,
+      );
       head.rotation.set(
-        0.025 * cos(phase * 2) * amount + 0.021 * sin(idle * 2.2),
+        0.035 * cos(phase * 2 - 0.53) * amount + 0.021 * sin(idle * 2.2),
         (0.155 - 0.088 * abs(glance)) * sin(idle * 1.41) +
           0.055 * step +
           0.27 * glance,
         -step * 0.047 + 0.025 * cos(idle) + 0.114 * glance,
       );
-      blink(t);
-      if (hat) hat.rotation.x = 0.06 + 0.051 * rise;
-      if (cloth) cloth.rotation.set(-0.023 * abs(step), step * 0.09, 0);
+      blink(t, glance);
+      if (hat) hat.rotation.x = 0.003 + 0.043 * rise;
+      if (cloth) cloth(step, t);
       tail.rotation.set(
-        0.08 * sin(idle * 3) + 0.12 * rise,
-        0.3 * sin(idle * 2.17) + 0.29 * step,
+        0.049 * sin(idle * 3) - 0.047 * rise,
+        0.213 * sin(idle * 2.17) + 0.226 * step,
         0,
       );
       for (let i = 0; i < 2; i++) {
@@ -648,7 +873,7 @@ function walker(mamma) {
           ca = cos(a),
           sa = sin(a);
         const reach = -0.339 * sa - 0.062 * ca;
-        const heel = hypot(0.101 * ca, 0.207 * sa);
+        const heel = hypot(0.109 * ca, 0.225 * sa);
         const pos = root.position,
           rot = root.rotation.y;
         const x = pos.x + s * 0.235 * cos(rot) + reach * sin(rot);
@@ -662,6 +887,11 @@ function walker(mamma) {
           slope -
           0.009 +
           max(0, s * cos(phase)) * amount * 0.11;
+        soles[i].set(
+          x,
+          pos.y + legs[i].position.y - 0.339 * ca + 0.062 * sa - heel,
+          z,
+        );
         arms[i].rotation.x = -s * step * 0.548 * (i && night > 0.3 ? 0.44 : 1);
         arms[i].rotation.z =
           s *
@@ -670,12 +900,12 @@ function walker(mamma) {
             0.066 * rise +
             (i ? 0.34 * night : 0));
       }
-      if (bag) {
-        bag.rotation.z = -arms[0].rotation.z;
-        bag.rotation.x = -arms[0].rotation.x + 0.14 * amount * cos(phase);
+      for (let i = 0; i < 2; i++) {
+        const grip = grips[i];
+        grip.quaternion.copy(arms[i].quaternion).invert();
+        grip.rotateX(0.143 * amount * cos(phase + i * PI));
+        grip.rotateZ(0.036 * sin(idle * 2 + i));
       }
-      lamp.rotation.z = -arms[1].rotation.z;
-      lamp.rotation.x = -arms[1].rotation.x + 0.123 * amount * cos(phase);
       lamp.visible = night > 0.28;
       light.intensity = night * (3.92 + 0.19 * sin(11 * t) + 0.07 * sin(8 * t));
     },

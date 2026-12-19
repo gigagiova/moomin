@@ -1,0 +1,276 @@
+seed = 1642284735;
+// A pinched, slightly leaning oval. Differentiate the same rounded form at
+// both resolutions so the specular highlights stay put through a LOD swap.
+function riverStone(level) {
+  function swell(v) {
+    const { x, y, z } = v.normalize();
+    const r =
+      1 +
+      0.082 * sin(3 * x + 2 * z + y) +
+      0.061 * cos(5 * z - 2 * x) +
+      0.046 * sin(5 * y - 2 * z);
+    return vec(
+      x * r + 0.112 * y - 0.063 * z * z,
+      y *
+        (0.994 + 0.104 * x - 0.128 * z + 0.043 * sin(5 * z + y)) *
+        (1.105 - 0.105 * y * y),
+      z * r * (1.12 - 0.13 * z * z) - 0.083 * x * y,
+    );
+  }
+  const geo = new T.IcosahedronGeometry(1, level);
+  const p = geo.attributes.position,
+    n = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const v = vec().fromBufferAttribute(p, i);
+    const u = vec()
+      .crossVectors(v, abs(v.y) < 0.9 ? vec(0, 1, 0) : vec(1, 0, 0))
+      .normalize();
+    const w = vec().crossVectors(v, u);
+    const tangent = (d) =>
+      swell(v.clone().addScaledVector(d, 0.002)).sub(
+        swell(v.clone().addScaledVector(d, -0.002)),
+      );
+    const normal = tangent(u).cross(tangent(w)).normalize();
+    const q = swell(v);
+    p.setXYZ(i, q.x, q.y, q.z);
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+  return geo;
+}
+const rock = riverStone(1),
+  stone = riverStone(3);
+rock.distant = riverStone(0);
+rock.lodRange = 12;
+stone.distant = riverStone(1);
+stone.lodRange = 23;
+stone.finish = new T.MeshStandardMaterial({ roughness: 0.97 });
+stone.finish.onBeforeCompile = (shader) => {
+  shader.uniforms.grit = { value: grainMap };
+  shader.vertexShader =
+    "varying vec3 granite; varying float height;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+       granite=(instanceMatrix*vec4(position,1.)).xyz;
+       height=position.y;`,
+    );
+  shader.fragmentShader =
+    "varying vec3 granite;varying float height;uniform sampler2D grit;\n" +
+    shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `
+      #include <color_fragment>
+      vec2 uv=granite.xz+granite.y*vec2(.72,-.83);
+      vec3 curl=texture2D(grit,uv*.16).rgb;
+      vec3 fluff=texture2D(grit,uv*.67).rgb;
+      float nap=.74+.25*curl.r+.17*fluff.g+.09*fluff.b;
+      float trim=height+1.1*(curl.r-.48)+.22*(fluff.r-.45);
+      float cap=smoothstep(.35,.47,trim)*smoothstep(.19,.62,granite.y);
+      vec3 sage=mix(vec3(.073,.177,.041),vec3(.47,.601,.12),
+        smoothstep(.49,1.52,trim*.74+.66*curl.g));
+      float bloom=smoothstep(.81,.856,curl.g)*smoothstep(.48,.62,fluff.r);
+      sage+=bloom*vec3(.31,.24,.093);
+      float dry=smoothstep(.0,.54,granite.y+.34*(curl.r-.46));
+      // A soft olive welt under the moss, a wet tidemark at the base.
+      diffuseColor.rgb*=mix(vec3(.55,.53,.69),vec3(1.),dry);
+      diffuseColor.rgb=mix(diffuseColor.rgb,sage,cap);
+      diffuseColor.rgb*=nap*(.46+.54*smoothstep(-.37,.52,height));
+      diffuseColor.rgb*=1.-.24*cap*(1.-smoothstep(.47,.67,trim));
+    `,
+    );
+};
+
+// The beacon sits on a single domed island. A broad flat crown under the
+// tower folds down to a lobed apron of moss and exposed stone.
+function islandGround(x, z) {
+  const u = x - 40,
+    v = z + 59,
+    r = hypot(u, v);
+  const rim =
+    8.95 + 0.68 * sin(u * 0.81 + v * 0.39) + 0.74 * cos(v * 0.83 - u * 0.39);
+  const t = smooth((r - 2.37) / (rim - 2.37));
+  return 2.13 - 3.4 * t + 1.06 * t * (1 - t) * sin(0.61 * u - 0.84 * v);
+}
+function headland() {
+  const turf = new T.PlaneGeometry(22, 22, 55, 55)
+    .rotateX(-PI / 2)
+    .translate(40, 0, -59);
+  const p = turf.attributes.position,
+    tint = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i),
+      h = islandGround(x, z);
+    p.setY(i, h);
+    const n = noise(x * 0.81, z * 0.81);
+    const grass = rgb(0x46813f).lerp(rgb(0xb7c658), n);
+    const color = rgb(0x807980).lerp(grass, smooth((h + 0.53 * n - 1.07) * 2));
+    const d = hypot(x - 40, z + 59);
+    tint.push(
+      ...color
+        .multiplyScalar(
+          (0.39 + 0.6 * smooth((d - 2.33) / 1.52)) * (0.74 + 0.46 * n),
+        )
+        .toArray(),
+    );
+  }
+  turf.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+  turf.computeVertexNormals();
+  mesh(
+    scene,
+    turf,
+    new T.MeshLambertMaterial({ vertexColors: true }),
+    0,
+    0,
+    0,
+  ).castShadow = false;
+}
+headland();
+
+function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
+  stamp(
+    stone,
+    pick([0xa79593, 0xd3b9a2, 0xa6a0a9, 0x948b98, 0xbfb5ac]),
+    x,
+    y,
+    z,
+    r * (1.02 + rand() * 0.31),
+    r * h,
+    r,
+    0,
+    rand() * tau,
+  );
+  pool(x, z, r * 1.72, 0.88);
+}
+for (const [x, z, r] of [
+  [-4, 2.38, 0.93],
+  [6, 4.2, 0.82],
+  [9, 5.04, 0.99],
+  [6, -3.02, 1.1],
+  [12, -2.62, 1.23],
+  [-3.46, 10.43, 0.59],
+  [1.43, 12.76, 0.46],
+])
+  boulder(x, ground(x, z) - 0.06, z, r, 0.79);
+
+// Nest small stones against the larger ones, leaving patches of open bank.
+for (let i = 0; i < 320; i++) {
+  const x = rand() * 54 - 32,
+    z = rand() * 71 - 35,
+    y = ground(x, z);
+  if (y < 0.3 || !plantable(x, y, z) || road(x, z) < 2.33) continue;
+  const r = 0.17 + rand() ** 3 * 0.64;
+  boulder(x, y - 0.14 * r, z, r);
+}
+for (let s of [-1, 1])
+  for (let i = 0; i < 92; i++) {
+    const x = rand() * 58 - 36,
+      z = river(x) + s * (2.63 + rand() * 0.81);
+    if (abs(x - bridgeX(z)) < 2.58) continue;
+    const r = 0.36 + 0.69 * rand();
+    boulder(x, ground(x, z) - 0.02, z, r);
+    if (i % 2 === 0)
+      boulder(x + r * 0.86, ground(x, z) - r * 0.08, z - s * 0.19, r * 0.47);
+  }
+for (let i = 0; i < 194; i++) {
+  const z = rand() * 104 - 56,
+    x = shore(z) - 1.77 + 2.74 * rand();
+  const r = 0.63 + rand() * 1.23;
+  boulder(x, max(-0.49, ground(x, z) - 0.31), z, r);
+}
+for (let z = -55; z < -9; z += 1.36 + rand() * 1.85) {
+  const x = shore(z) - 2.11;
+  const h = ground(x, z);
+  const r = 1.09 + rand() * 0.62;
+  boulder(x, h - 0.16, z, r, 0.86 + rand() * 0.41);
+  boulder(x + 1.41, 0.016, z + r * 0.74, r * 0.89);
+  if (z < -36) {
+    const xl = x - 0.86;
+    boulder(xl, ground(xl, z) - 0.71, z, 1.66 + 0.6 * rand(), 0.89);
+  }
+}
+for (let i = 0; i < 58; i++) {
+  const a = (tau * i) / 58,
+    r = 6.8 + rand() * 2.4;
+  const x = 40 + r * cos(a),
+    z = -59 + r * sin(a);
+  boulder(
+    x,
+    max(-0.32, islandGround(x, z) - 0.14),
+    z,
+    0.61 + rand() ** 2 * 1.49,
+  );
+}
+for (const [x, z, r] of [
+  [30, -54, 0.95],
+  [28, -56, 0.57],
+  [29, -54.4, 0.51],
+  [51, -61, 1.57],
+  [52, -60, 0.77],
+  [54, -61, 0.5],
+]) {
+  boulder(x, -0.15, z, r, 0.76);
+}
+// Moss-covered outcrops in the turf break the circular shoreline.
+for (const a of [-1.4, -0.17, 0.92, 2.13, 3.54, 4.27]) {
+  for (let i = 0; i < 4; i++) {
+    const r = 4.46 + rand() * 1.41,
+      x = 40 + r * cos(a + i * 0.1),
+      z = -59 + r * sin(a + i * 0.1);
+    boulder(x, islandGround(x, z) - 0.22, z, 0.51 + rand() * 0.84);
+  }
+}
+// A row of mossy stones supports each end of the arched plank deck.
+for (const side of [-1, 1])
+  for (let i = -2; i <= 2; i++) {
+    const x = bridgeX(side * 3.48) + i * 0.78,
+      z = side * 3.48 + i * 0.234;
+    boulder(x, 0.12 + 0.07 * cos(i), z, 0.72 + 0.18 * rand(), 0.77);
+  }
+
+// Press smooth crumbs of pale gravel into the trail. Set the tilt from the
+// local gradient, rotating it into each pebble's frame before stamping.
+function gravel(x, z, r) {
+  const y = ground(x, z);
+  if (
+    y < 0.53 ||
+    trailWidth(x, z) > 1.71 ||
+    abs(z) < 5.53 ||
+    hypot(x - 11, z + 22) < 3.54
+  )
+    return;
+  const a = rand() * tau;
+  const dx = (ground(x + 0.09, z) - ground(x - 0.09, z)) / 0.18;
+  const dz = (ground(x, z + 0.09) - ground(x, z - 0.09)) / 0.18;
+  stamp(
+    rock,
+    pick([0xf0c7a2, 0xd6ac91, 0xf5ddb7, 0xc9886a, 0xffddb4]),
+    x,
+    y + 0.003,
+    z,
+    r,
+    r * (0.31 + rand() * 0.17),
+    r * (0.52 + rand() * 0.25),
+    -Math.atan(dx * sin(a) + dz * cos(a)),
+    a,
+    Math.atan(dx * cos(a) - dz * sin(a)),
+  );
+  if (r > 0.043) pool(x, z, r * 1.62, 0.49);
+}
+for (let i = 0; i < 1490; i++) {
+  let z = rand() * 69 - 34.5;
+  const right = rand() < 0.5 ? -1 : 1;
+  let x = path(z) + right * rand() ** 0.48 * 1.62;
+  if (i < 265) {
+    z = -7 - rand() * 27;
+    x = shore(z) - 5.29 - 0.28 * sin(z * 0.53) + right * rand() ** 0.55 * 1.35;
+  } else if (i < 516) {
+    x = rand() * 18 + 1;
+    z =
+      (i % 2 ? -6.6 - 1.7 * sin(x * 0.38) : 20 + 2 * cos(x * 0.29)) +
+      right * rand() ** 0.54 * 1.49;
+  }
+  const r = 0.023 + rand() ** 2 * 0.084;
+  gravel(x, z, r);
+  if (r > 0.072) gravel(x + 0.143 * right, z + 0.088, r * 0.51);
+}

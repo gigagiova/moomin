@@ -1,490 +1,1052 @@
-// Quarter-round edges catch light on timber and trim.
-function bevel(w, h, d, r) {
-  const g = new T.BoxGeometry(w, h, d, 5, 5, 5);
-  const p = g.attributes.position,
-    n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const v = vec().fromBufferAttribute(p, i);
-    const b = vec(
-      Math.sign(v.x) * (w / 2 - r),
-      Math.sign(v.y) * (h / 2 - r),
-      Math.sign(v.z) * (d / 2 - r),
-    );
-    v.set(v.x / w, v.y / h, v.z / d);
-    for (const key of ["x", "y", "z"]) v[key] -= Math.sign(v[key]) * 0.1;
-    v.normalize();
-    n.setXYZ(i, v.x, v.y, v.z);
-    b.addScaledVector(v, r);
-    p.setXYZ(i, b.x, b.y, b.z);
-  }
-  return g;
-}
-function bridge() {
-  const plank = bevel(3.64, 0.173, 0.298, 0.035),
-    post = bevel(0.211, 1.52, 0.211, 0.041);
-  plank.finish = new T.MeshStandardMaterial({ map: plankMap });
-  for (let i = -18; i <= 18; i++) {
-    const z = i * 0.295,
-      x = bridgeX(z),
-      y = span(z);
-    stamp(
-      plank,
-      pick([0xc28b5b, 0xb87e4c, 0xcf945d, 0xc38953]),
-      x,
-      y - 0.091,
-      z,
-      1,
-      1,
-      1,
-      0.31 * sin(0.294 * z),
-      -0.291,
-      0,
-    );
-    if (i % 6 === 0)
-      for (let s of [-1, 1]) {
-        const px = x + s * 1.63,
-          pz = z + s * 0.489;
-        stamp(post, timber, px, y + 0.342, pz, 1, 1, 1, 0, -0.291);
-        stamp(cylinder, 0x542922, px, y + 1.09, pz, 0.152, 0.066, 0.152);
-        if (abs(i) === 18) {
-          tube(scene, 0x5d3530, px, y + 1.27, pz, 0.105, 0.376);
-          tube(scene, glow, px, y + 1.339, pz, 0.13, 0.253);
-          mesh(
-            scene,
-            new T.ConeGeometry(0.204, 0.143, 20),
-            0x6a3b2b,
-            px,
-            y + 1.539,
-            pz,
-          );
-          ball(scene, 0xe7a94d, px, y + 1.639, pz, 0.048, 0.069, 0.048);
-        } else ball(scene, 0xc28b59, px, y + 1.15, pz, 0.105, 0.117, 0.105);
-      }
-  }
-  for (let s of [-1, 1]) {
-    for (let h of [-0.24, 0.42, 0.951]) {
-      const points = [];
-      for (let i = -18; i <= 18; i++) {
-        let z = i * 0.295;
-        points.push([bridgeX(z) + s * 1.63, span(z) + h, z + s * 0.489]);
-      }
-      sweep(
-        scene,
-        h > 0.5 ? 0xaa6843 : timber,
-        points,
-        h < 0 ? 0.195 : h > 0.5 ? 0.097 : 0.054,
-        12,
-      );
-    }
-    for (let i = -8; i <= 8; i++)
-      if (i % 3) {
-        const z = i * 0.59;
-        stamp(
-          cylinder,
-          0x975638,
-          bridgeX(z) + s * 1.63,
-          span(z) + 0.681,
-          z + s * 0.489,
-          0.038,
-          0.49,
-          0.038,
-        );
-      }
-  }
-}
-const plankMap = texture(256, (x, y, p, k) => {
-  const v = noise(x * 0.015625 + noise(x / 64, y / 8, 3) * 0.52, y * 0.5, 3);
-  p[k] = p[k + 1] = p[k + 2] = 185 + v * 60 + rand() * 10;
+// The three landmarks share matte, finely grained paint. They have separate
+// batches, so only the landmarks in view are sent to the GPU.
+const windows = new T.MeshBasicMaterial({
+  color: 0xffe6be,
+  vertexColors: true,
 });
-bridge();
-const bark = new T.CylinderGeometry(0.42, 1, 1, 12);
-const tileGeo = new T.SphereGeometry(1, 8, 5),
-  siding = new T.CylinderGeometry(0.992, 1, 1, 72, 1, true);
-// Radial cedar shingles, weatherboards and a little gabled porch.
-const windows = new T.MeshBasicMaterial({ color: 0xffe6be });
 const beacon = new T.MeshBasicMaterial({ color: 0xffe3aa });
-function lighthouse() {
-  const tower = group(),
-    ivory = 0xfff4db,
-    red = 0xb53533,
-    slate = 0x293540;
-  tower.position.set(40, 2.4, -59);
-  const h = 10.4;
-  for (let i = 0; i < 5; i++) {
-    mesh(
-      tower,
-      new T.CylinderGeometry(2 - (i + 1) * 0.172, 2 - i * 0.172, h / 5, 48),
-      i % 2 ? red : ivory,
-      0,
-      (h * (i + 0.5)) / 5,
-      0,
-    );
-  }
-  for (let i = 0; i < 4; i++) {
-    const f = group(tower);
-    f.rotation.y = (PI / 2) * i;
-    for (let j = 0; j < 3; j++) {
-      const y = ((j * 2 + 0.5) * h) / 5;
-      box(f, slate, 0, y, 2 - 0.082 * y, 0.396, 0.764, 0.094).rotation.x =
-        -0.082;
-      box(f, windows, 0, y, 2.037 - 0.082 * y, 0.282, 0.59, 0.08).rotation.x =
-        -0.082;
-    }
-  }
-  lathe(tower, slate, [
-    [1.093, 9.96],
-    [1.41, 10.36],
-    [1.85, 10.5],
-    [1.85, 10.64],
-    [1.11, 10.68],
-    [1.09, 11.07],
-  ]);
-  for (let j = 0; j < 12; j++) {
-    const a = (tau * j) / 12;
-    tube(tower, slate, sin(a) * 1.69, 11.06, cos(a) * 1.69, 0.035, 0.87);
-    tube(tower, slate, sin(a) * 1.06, 11.91, cos(a) * 1.06, 0.044, 1.94);
-  }
-  mesh(
-    tower,
-    new T.TorusGeometry(1.69, 0.041, 8, 48),
-    slate,
-    0,
-    11.46,
-    0,
-  ).rotation.x = PI / 2;
-  tube(tower, beacon, 0, 11.92, 0, 1.03, 1.77);
-  lathe(tower, red, [
-    [0.01, 12.76],
-    [1.31, 12.84],
-    [1.09, 13.18],
-    [0.56, 13.62],
-    [0.2, 13.7],
-    [0.01, 13.74],
-  ]);
-  tube(tower, slate, 0, 13.99, 0, 0.074, 0.89);
-  ball(tower, 0xefbc58, 0, 14.4, 0, 0.15, 0.15, 0.15);
-  const shaft = new T.CylinderGeometry(3.35, 0.8, 31, 32, 1, true)
-    .rotateZ(PI / 2)
-    .translate(-15.5, 0, 0);
-  const beam = new T.ShaderMaterial({
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    side: T.DoubleSide,
-    uniforms: { night: darkness },
-    vertexShader: `varying vec3 n; varying float reach;
-    void main(){n=normalMatrix*normal;reach=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float night;varying vec3 n;varying float reach;
-    void main(){gl_FragColor=vec4(1.,.68,.32,.182*night*pow(1.-clamp(reach,0.,1.),1.6)*abs(n.z));}`,
+const sweepLight = buildVillage();
+function buildVillage() {
+  const ivory = 0xffefcf,
+    custard = 0xffcf76,
+    gold = 0xe29b38,
+    wine = 0x9f342c,
+    ink = 0x274159,
+    oak = 0xae6741,
+    espresso = 0x703931;
+  const paint = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.89,
   });
-  const cast = mesh(tower, shaft, beam, 0, 11.92, 0);
-  cast.castShadow = false;
-  return cast;
-}
-const sweepLight = lighthouse();
-function detailing(x, y, z, r, h) {
-  const roof = 4.7;
-  const rows = 18;
-  for (let i = 0; i < rows; i++) {
-    const radius = (r + 0.58) * (1 - (i + 0.55) / rows),
-      n = Math.ceil((radius * tau) / 0.48);
-    for (let j = 0; j < n; j++) {
-      let a = ((j + i * 0.5) * tau) / n;
-      stamp(
-        tileGeo,
-        pick([0xc2412d, 0xc8482b, 0xbd3527, 0xa92e23, 0xcb4936]),
-        x + sin(a) * (radius + 0.067),
-        y + h + (roof * (i + 0.48)) / rows,
-        z + cos(a) * (radius + 0.067),
-        (radius * 3.55) / n,
-        0.25,
-        0.066,
-        -Math.atan((r + 0.58) / roof),
-        a,
+  paint.onBeforeCompile = (shader) => {
+    shader.uniforms.pigment = { value: grainMap };
+    Object.assign(shader.uniforms, {
+      foot1: contact[0],
+      foot2: contact[1],
+      footfalls,
+    });
+    shader.vertexShader =
+      "varying vec3 localSurface;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nlocalSurface=position;",
       );
-    }
-  }
-  for (let i = 0; i < 35; i++)
-    stamp(
-      siding,
-      i % 3 ? 0x4186b5 : 0x4b8cb5,
-      x,
-      y + i * 0.218,
-      z,
-      r + 0.047,
-      0.225,
-      r + 0.047,
-    );
-  for (let j = 0; j < 10; j++) {
-    let a = (tau * j) / 10;
-    for (let b of [2.4, 5.6]) {
-      if (!j && b < 3) continue;
-      let R = r + 0.081;
-      for (let [rad, col] of [
-        [0.592, cream],
-        [0.475, windows],
-      ]) {
-        let arch = mesh(
-          scene,
-          new T.CircleGeometry(rad, 32),
-          col,
-          x + R * sin(a),
-          y + b + 0.74,
-          z + R * cos(a),
+    shader.fragmentShader =
+      contactShader +
+      "varying vec3 localSurface;uniform sampler2D pigment;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+    #include <color_fragment>
+    vec2 sampleAt=localSurface.xz+localSurface.y*vec2(.36,1.43);
+    vec3 nap=texture2D(pigment,sampleAt*.22).rgb;
+    float fleck=texture2D(pigment,sampleAt*1.6).b;
+    float grain=texture2D(pigment,vec2(localSurface.x*.039,localSurface.z*.731)+nap.g*.003).r;
+    float wood=step(.16,diffuseColor.r-diffuseColor.b)*step(localSurface.y,3.8);
+    diffuseColor.rgb*=.734+.31*nap.r+.076*nap.g+.13*fleck+wood*.37*(grain-.5);
+    diffuseColor.rgb*=occlusionAt(localSurface);
+    `,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+    float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+    outgoingLight+=edge*edge*.155*hemisphereLights[0].skyColor*sqrt(max(vec3(.0),diffuseColor.rgb));
+    #include <opaque_fragment>`,
         );
-        arch.rotation.y = a;
-        R += 0.025;
+  };
+  const batches = new Map(),
+    plain = new T.Matrix4(),
+    reusable = new Map();
+  const at = (parent, x, y, z, yaw = 0, tilt = 0, roll = 0) => {
+    const m = new T.Matrix4().makeRotationFromEuler(
+      new T.Euler(tilt, yaw, roll, "YXZ"),
+    );
+    return m.setPosition(x, y, z).premultiply(parent);
+  };
+  function unit(key, create) {
+    if (!reusable.has(key)) reusable.set(key, create());
+    return reusable.get(key);
+  }
+  // Far views retain all silhouettes and share exactly the same vertex
+  // buffers. A second index skips subdivisions too small to see at distance.
+  function simplify(g, width, height, dx, dy, faces = 1) {
+    const coarse = [];
+    for (let i = 0; i < faces; i++) {
+      const base = i * (width + 1) * (height + 1);
+      for (let y = 0; y < height; y += dy)
+        for (let x = 0; x < width; x += dx) {
+          const a = base + (width + 1) * y + x,
+            b = a + min(dy, height - y) * (width + 1),
+            span = min(dx, width - x);
+          coarse.push(a, b, a + span, b, b + span, a + span);
+        }
+    }
+    g.userData.distant = coarse;
+    return g;
+  }
+  // Transform each component and accumulate indexed vertices, including
+  // baked tint at creases. Glass and lamp shades keep live color controls.
+  const pos = vec(),
+    normal = vec(),
+    normalMatrix = new T.Matrix3();
+  function put(m, g, c, x = 0, y = 0, z = 0, w = 1, h = 1, d = 1) {
+    const material = c.isMaterial ? c : paint;
+    if (!batches.has(material))
+      batches.set(material, {
+        vertices: [],
+        dirs: [],
+        tints: [],
+        indices: [],
+        distant: [],
+      });
+    const { vertices, dirs, tints, indices, distant } = batches.get(material);
+    const tx = at(m, x, y, z).scale(vec(w, h, d));
+    normalMatrix.getNormalMatrix(tx);
+    const { position: p, normal: n, color: t } = g.attributes;
+    const base = vertices.length / 3,
+      col = c.isMaterial ? rgb(0xffffff) : rgb(c);
+    for (let i = 0; i < p.count; i++) {
+      pos.fromBufferAttribute(p, i).applyMatrix4(tx);
+      normal.fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix);
+      vertices.push(pos.x, pos.y, pos.z);
+      dirs.push(normal.x, normal.y, normal.z);
+      if (t)
+        tints.push(col.r * t.getX(i), col.g * t.getY(i), col.b * t.getZ(i));
+      else tints.push(col.r, col.g, col.b);
+    }
+    const begin = indices.length;
+    for (let i = 0; i < (g.index?.count || p.count); i++)
+      indices.push(base + (g.index ? g.index.getX(i) : i));
+    if (g.userData.distant)
+      for (const k of g.userData.distant) distant.push(k + base);
+    else for (let j = begin; j < indices.length; j++) distant.push(indices[j]);
+  }
+  function finish() {
+    for (const [material, b] of batches) {
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(b.vertices, 3));
+      g.setAttribute("normal", new T.Float32BufferAttribute(b.dirs, 3));
+      if (material.vertexColors)
+        g.setAttribute("color", new T.Float32BufferAttribute(b.tints, 3));
+      g.setIndex(b.indices);
+      const obj = mesh(scene, g, material, 0, 0, 0);
+      obj.castShadow = material === paint;
+      if (b.distant.length < b.indices.length) {
+        const distant = new T.BufferGeometry();
+        for (const [name, attr] of Object.entries(g.attributes))
+          distant.setAttribute(name, attr);
+        distant.setIndex(b.distant);
+        const coarse = mesh(scene, distant, material, 0, 0, 0),
+          lod = new T.LOD();
+        coarse.castShadow = obj.castShadow;
+        scene.add(lod);
+        g.computeBoundingSphere();
+        lod.position.copy(g.boundingSphere.center);
+        obj.position.copy(lod.position).negate();
+        coarse.position.copy(obj.position);
+        lod.addLevel(obj, 0);
+        lod.addLevel(coarse, 18, 0.09);
       }
-      for (let s of [-1, 1])
-        stamp(
-          cube,
-          0x295a65,
-          x + sin(a) * r + s * cos(a) * 0.78,
-          y + b,
-          z + cos(a) * r - s * sin(a) * 0.78,
-          0.286,
-          1.74,
-          0.092,
-          0,
-          a,
+    }
+    batches.clear();
+  }
+  function bevel(w, h, d, r, detail = 3) {
+    return unit([w, h, d, r, detail].join(), () => {
+      // Reserve all subdivisions for the radiused part of a board.
+      const g = new T.BoxGeometry(w, h, d, detail, detail, detail);
+      const p = g.attributes.position,
+        n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) {
+        const v = vec(p.getX(i) / w, p.getY(i) / h, p.getZ(i) / d);
+        const b = vec(
+          Math.sign(v.x) * (w / 2 - r),
+          Math.sign(v.y) * (h / 2 - r),
+          Math.sign(v.z) * (d / 2 - r),
         );
-      stamp(
-        cube,
-        timber,
-        x + sin(a) * 3.38,
-        y + b - 1,
-        z + cos(a) * 3.38,
-        1.22,
-        0.224,
-        0.28,
-        0,
-        a,
-      );
-      for (let i = 0; i < 16; i++) {
-        let t = rand() * 1.08 - 0.54;
-        stamp(
-          tileGeo,
-          i % 3 ? 0x538336 : pick([0xff6183, 0xffe6d9, 0xc92842]),
-          x + sin(a) * 3.48 + cos(a) * t,
-          y + b - 0.92 + rand() * 0.24,
-          z + cos(a) * 3.48 - sin(a) * t,
-          0.099,
-          0.12,
-          0.104,
-        );
+        for (const key of ["x", "y", "z"])
+          v[key] -= (Math.sign(v[key]) * 0.5) / detail;
+        v.normalize();
+        n.setXYZ(i, v.x, v.y, v.z);
+        b.addScaledVector(v, r);
+        p.setXYZ(i, b.x, b.y, b.z);
       }
-    }
+      return simplify(g, detail, detail, detail, detail, 6);
+    });
   }
-  for (let s of [-1, 1]) {
-    stamp(
-      cube,
-      0x9b3728,
-      x + s * 0.633,
-      y + 3.46,
-      z + 3.84,
-      1.52,
-      0.189,
-      2.38,
-      0,
-      0,
-      -s * 0.55,
-    );
-    stamp(
-      cube,
-      cream,
-      x + s * 0.633,
-      y + 3.37,
-      z + 5.034,
-      1.58,
-      0.15,
-      0.13,
-      0,
-      0,
-      -s * 0.55,
-    );
-    for (let b of [3.4, 4.76]) {
-      stamp(cylinder, cream, x + s * 1.06, y + 1.75, z + b, 0.089, 2.78, 0.089);
-      for (let d of [0.65, 2.91])
-        stamp(cylinder, cream, x + s * 1.06, y + d, z + b, 0.139, 0.24, 0.139);
-    }
-    stamp(cube, cream, x + s * 1.08, y + 1.26, z + 4.08, 0.14, 0.12, 1.59);
-    for (let i = 0; i < 6; i++)
-      stamp(
-        cylinder,
-        cream,
-        x + s * 1.08,
-        y + 0.92,
-        z + 3.45 + i * 0.25,
-        0.035,
-        0.68,
-        0.035,
-      );
+  function board(m, c, x, y, z, w, h, d, r) {
+    put(m, bevel(w, h, d, r), c, x, y, z);
   }
-  for (let i = 0; i < 3; i++)
-    stamp(
-      cube,
-      timber,
-      x,
-      y + 0.47 - i * 0.177,
-      z + 4 + i * 0.44,
-      2.57,
-      0.175,
-      2.01,
-    );
-}
-function cottage(x, z) {
-  let g = group();
-  g.position.set(x, ground(x, z) - 0.35, z);
-  let r = 3.1,
-    h = 7.6;
-  obstacles.push([x, z, r + 0.42]);
-  tube(g, 0x4487ae, 0, h / 2, 0, r, h);
-  for (let i = 0; i < 3; i++)
-    tube(g, cream, 0, h * (0.12 + i * 0.42), 0, r + 0.1, 0.17);
-  detailing(x, g.position.y, z, r, h);
-  let roof = 4.7;
-  for (let j = 0; j < 7; j++) {
-    let a = 1 - j / 7;
-    mesh(
-      g,
-      new T.CylinderGeometry(
-        (a - 0.14) * (r + 0.58),
-        a * (r + 0.58) + 0.09,
-        roof / 7 + 0.05,
-        32,
+  const pod = simplify(new T.SphereGeometry(1, 10, 7), 10, 7, 2, 2),
+    bud = simplify(new T.SphereGeometry(1, 8, 5), 8, 5, 2, 2);
+  function oval(m, c, x, y, z, w, h, d) {
+    put(m, pod, c, x, y, z, w, h, d);
+  }
+  function turned(m, c, profile, segments = 16) {
+    const g = unit("lathe" + [segments, ...profile.flat()], () =>
+      simplify(
+        new T.LatheGeometry(
+          profile.map(([r, y]) => new T.Vector2(r, y)),
+          segments,
+        ),
+        profile.length - 1,
+        segments,
+        1,
+        2,
       ),
-      j % 2 ? 0xb93928 : 0xcd4834,
-      0,
-      h + (roof * (j + 0.5)) / 7,
-      0,
+    );
+    put(m, g, c);
+  }
+  function piping(m, c, path, r, steps = 16, sides = 7) {
+    put(
+      m,
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3(path.map((p) => vec(...p))),
+        steps,
+        r,
+        sides,
+      ),
+      c,
     );
   }
-  ball(g, 0xffb644, 0, h + roof, 0, 0.19, 0.28, 0.19);
-  box(g, timber, 1.7, h + 2, 0, 0.69, 3.7, 0.76);
-  box(g, 0x522d2a, 1.7, h + 3.89, 0, 0.818, 0.18, 0.91);
-  mesh(
-    g,
-    new T.TorusGeometry(3.61, 0.112, 10, 80),
-    cream,
-    0,
-    h - 0.039,
-    0,
-  ).rotation.x = PI / 2;
-  // Curved front door, recessed boards, lintel and a bullseye window.
-  const door = group(g);
-  door.position.set(0, 0, r + 0.19);
-  for (let i = -3; i <= 3; i++)
-    mesh(
-      door,
-      bevel(0.133, 2.45, 0.063, 0.029),
-      i % 2 ? 0x9b4729 : 0x904125,
-      0.136 * i,
-      1.567,
-      0,
+  function ring(m, c, x, y, z, r, thick) {
+    put(
+      m,
+      unit("ring" + [r, thick], () => new T.TorusGeometry(r, thick, 7, 24)),
+      c,
+      x,
+      y,
+      z,
     );
-  mesh(door, new T.CircleGeometry(0.227, 32), windows, 0, 2.281, 0.049);
-  mesh(door, new T.TorusGeometry(0.24, 0.041, 8, 36), cream, 0, 2.281, 0.074);
-  box(door, cream, 0, 2.28, 0.092, 0.03, 0.441, 0.03);
-  box(door, cream, 0, 2.28, 0.092, 0.432, 0.03, 0.03);
-  for (let i = 0; i < 4; i++) {
-    const a = PI * 0.25 + i * PI * 0.5;
-    const front = group(g);
-    front.rotation.y = a;
-    const dormer = group(front);
-    dormer.position.set(0, h + 1.23, 2.98);
-    mesh(dormer, new T.CircleGeometry(0.396, 32), windows, 0, 0, 0.029);
-    mesh(dormer, new T.TorusGeometry(0.443, 0.085, 12, 48), cream, 0, 0, 0.035);
-    tube(dormer, 0x80483e, 0, 0, -0.83, 0.488, 1.68).rotation.x = PI / 2;
-    box(dormer, cream, 0, 0, 0.059, 0.067, 0.78, 0.073);
-    box(dormer, cream, 0, 0, 0.059, 0.78, 0.067, 0.073);
   }
-  for (let j = 0; j < 10; j++) {
-    let f = group(g);
-    f.rotation.y = (j * tau) / 10;
-    for (let y of [2.4, 5.6]) {
-      let door = j === 0 && y < 3;
-      box(f, cream, 0, door ? 1.6 : y, r, 1.19, door ? 2.9 : 1.75, 0.17);
-      box(
-        f,
-        door ? timber : windows,
+  function blossom(m, x, y, z, s, c) {
+    const frame = at(m, x, y, z, rand() * 0.45 - 0.23, -0.47, rand());
+    for (let i = 0; i < 5; i++) {
+      const a = (tau * i) / 5;
+      put(
+        at(frame, 0, 0, 0, 0, 0, a),
+        bud,
+        c,
         0,
-        door ? 1.6 : y,
-        r + 0.1,
-        0.97,
-        door ? 2.7 : 1.5,
-        0.1,
+        s * 0.49,
+        0,
+        s * 0.4,
+        s * 0.54,
+        s * 0.27,
       );
-      if (!door) {
-        box(f, cream, 0, y, r + 0.18, 0.075, 1.6, 0.1);
-        box(f, cream, 0, y, r + 0.18, 1, 0.09, 0.1);
-        box(f, cream, 0, y - 0.87, r + 0.18, 1.35, 0.13, 0.35);
-      } else ball(f, 0xffcb50, 0.31, 1.6, r + 0.316, 0.08, 0.08, 0.08);
     }
+    put(frame, bud, custard, 0, 0, s * 0.22, s * 0.37, s * 0.38, s * 0.24);
   }
-}
-
-cottage(11, -22);
-
-pool(11, -22, 7, 0.98);
-
-// Consolidate the static architecture by material. Window glass keeps its
-// own material so its brightness can change throughout the day.
-function bakeVillage() {
-  const groups = new Map();
-  scene.updateMatrixWorld();
-  scene.traverse((m) => {
-    if (
-      !m.isMesh ||
-      (!m.material.isMeshStandardMaterial && !m.material.isMeshBasicMaterial)
-    )
-      return;
-    if (!m.castShadow || m.isInstancedMesh || m.material.map) return;
-    const key = m.material.isMeshStandardMaterial ? "paint" : m.material;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(m);
-  });
-  for (const [key, parts] of groups) {
-    const points = [],
-      normal = [],
-      color = [],
-      tri = [];
-    for (const m of parts) {
-      const offset = points.length / 3;
-      const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
-      const n = g.attributes.position.count;
-      for (let i = 0; i < n; i++) {
-        points.push(
-          g.attributes.position.getX(i),
-          g.attributes.position.getY(i),
-          g.attributes.position.getZ(i),
-        );
-        normal.push(
-          g.attributes.normal.getX(i),
-          g.attributes.normal.getY(i),
-          g.attributes.normal.getZ(i),
-        );
-        if (key === "paint") color.push(...m.material.color.toArray());
-      }
-      for (let i = 0; i < (g.index?.count || n); i++)
-        tri.push(offset + (g.index ? g.index.getX(i) : i));
-      m.removeFromParent();
+  function garland(m, x, y, z, size) {
+    for (let k = 0; k < 8; k++) {
+      const f = at(
+        m,
+        x + (k - 3.5) * 0.136 * size,
+        y,
+        z,
+        0,
+        0.22 - rand() * 0.9,
+        k % 2 ? 0.83 : -0.69,
+      );
+      put(
+        f,
+        bud,
+        k % 3 ? 0x5d963b : 0x9caf3e,
+        0,
+        0.14 * size,
+        0,
+        0.092 * size,
+        0.19 * size,
+        0.06 * size,
+      );
     }
-    const geo = new T.BufferGeometry();
-    geo.setIndex(tri);
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    geo.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
-    if (key === "paint")
-      geo.setAttribute("color", new T.Float32BufferAttribute(color, 3));
-    mesh(
-      scene,
-      geo,
-      key === "paint"
-        ? new T.MeshStandardMaterial({ vertexColors: true })
-        : key,
-      0,
-      0,
-      0,
+    for (let j = 0; j < 4; j++)
+      blossom(
+        m,
+        x + (j - 1.5) * 0.26 * size,
+        y + size * (0.16 + rand() * 0.15),
+        z + 0.087 * size,
+        0.146 * size,
+        [0xf7535a, 0xffb7a3, 0xfff0cf, 0xff5d74][j],
+      );
+  }
+  function acornLamp(m) {
+    turned(
+      m,
+      espresso,
+      [
+        [0, 0],
+        [0.15, 0],
+        [0.184, 0.024],
+        [0.184, 0.064],
+        [0.16, 0.093],
+        [0.139, 0.11],
+      ],
+      20,
     );
+    turned(
+      m,
+      glow,
+      [
+        [0.127, 0.082],
+        [0.174, 0.158],
+        [0.178, 0.264],
+        [0.157, 0.367],
+        [0.117, 0.423],
+      ],
+      22,
+    );
+    turned(
+      m,
+      wine,
+      [
+        [0, 0.393],
+        [0.175, 0.372],
+        [0.225, 0.38],
+        [0.236, 0.401],
+        [0.225, 0.425],
+        [0.187, 0.439],
+        [0.133, 0.51],
+        [0.096, 0.546],
+        [0, 0.58],
+      ],
+      24,
+    );
+    turned(
+      m,
+      gold,
+      [
+        [0.19, 0.392],
+        [0.238, 0.389],
+        [0.245, 0.405],
+        [0.241, 0.417],
+        [0.2, 0.417],
+      ],
+      24,
+    );
+    for (let i = 0; i < 4; i++)
+      piping(
+        at(m, 0, 0, 0, (tau * (i + 0.5)) / 4),
+        espresso,
+        [
+          [0, 0.068, 0.122],
+          [0, 0.155, 0.171],
+          [0, 0.265, 0.178],
+          [0, 0.39, 0.148],
+        ],
+        0.016,
+        6,
+        5,
+      );
+    oval(m, gold, 0, 0.585, 0, 0.064, 0.073, 0.064);
   }
+  function bridge() {
+    const step = 0.295,
+      angle = -Math.atan(0.3);
+    const plank = bevel(3.65, 0.177, 0.318, 0.041, 5);
+    // Follow the same analytical arch used for feet and collision. The
+    // planks have a cushioned edge and a darker inset at each brass stud.
+    for (let i = -18; i <= 18; i++) {
+      const z = i * step;
+      const m = at(
+        plain,
+        bridgeX(z),
+        span(z),
+        z,
+        angle,
+        0.306 * sin(0.294 * z),
+      );
+      put(
+        m,
+        plank,
+        pick([0xe6a66f, 0xdd975d, 0xc58254, 0xd78f55]),
+        0,
+        -0.093,
+        0,
+        0.993 + rand() * 0.02,
+        1,
+        1,
+      );
+      for (const s of [-1, 1]) {
+        put(m, bud, espresso, s * 1.409, -0.007, 0, 0.038, 0.007, 0.038);
+        put(m, bud, 0xc07e39, s * 1.409, -0.004, 0, 0.028, 0.012, 0.028);
+      }
+    }
+    for (const s of [-1, 1]) {
+      const rail = (t, y, side = 0) => [
+        bridgeX(t) + s * (1.63 + side),
+        span(t) + y,
+        t + s * 0.3 * (1.63 + side),
+      ];
+      for (const [y, c, r, d] of [
+        [-0.245, espresso, 0.22, 0],
+        [-0.182, oak, 0.138, 0.136],
+        [0.263, oak, 0.054, 0],
+        [0.934, espresso, 0.111, 0],
+        [0.991, 0xd2894e, 0.113, 0],
+        [1.045, 0xffcb76, 0.04, -0.083],
+      ]) {
+        piping(
+          plain,
+          c,
+          Array.from({ length: 13 }, (_, i) => rail((i - 6) * 0.885, y, d)),
+          r,
+          34,
+          10,
+        );
+      }
+      for (let i = -9; i <= 9; i++) {
+        const z = i * step * 2,
+          m = at(plain, ...rail(z, 0), angle);
+        if (i % 3 === 0) {
+          put(m, bevel(0.29, 1.56, 0.29, 0.069), oak, 0, 0.344, 0);
+          turned(m, espresso, [
+            [0.15, 0.048],
+            [0.19, 0.061],
+            [0.202, 0.127],
+            [0.17, 0.179],
+            [0.15, 0.194],
+          ]);
+          turned(m, espresso, [
+            [0.14, 1.01],
+            [0.212, 1.05],
+            [0.21, 1.09],
+            [0.18, 1.13],
+            [0, 1.17],
+          ]);
+          turned(m, gold, [
+            [0.18, 1.05],
+            [0.221, 1.062],
+            [0.22, 1.086],
+            [0.19, 1.095],
+          ]);
+          oval(m, gold, 0, 0.62, 0.148, 0.053, 0.055, 0.017);
+          if (abs(i) === 9) {
+            acornLamp(at(m, 0, 1.118, 0));
+            const box = at(m, s * 0.345, 0.23, 0, (PI * s) / 2);
+            board(box, espresso, 0, -0.093, -0.061, 0.292, 0.116, 0.451, 0.05);
+            board(box, oak, 0, 0.033, 0, 0.88, 0.25, 0.392, 0.052);
+            board(box, 0xd89051, 0, 0.14, 0, 0.94, 0.085, 0.418, 0.04);
+            garland(box, 0, 0.143, 0.044, 0.85);
+          } else oval(m, 0xe29a58, 0, 1.191, 0, 0.126, 0.136, 0.126);
+        } else {
+          turned(
+            m,
+            oak,
+            [
+              [0.049, 0.244],
+              [0.073, 0.32],
+              [0.052, 0.45],
+              [0.092, 0.53],
+              [0.089, 0.593],
+              [0.048, 0.66],
+              [0.043, 0.76],
+              [0.071, 0.86],
+              [0.055, 0.938],
+            ],
+            10,
+          );
+        }
+      }
+    }
+    finish();
+  }
+  // A single filled silhouette sits inside the moulding. The tint deepens
+  // below the lintel and catches the light on the lower half of the glass.
+  function arch(m, c, r, h, z = 0) {
+    const g = unit("arch" + [r, h, c === windows], () => {
+      const s = new T.Shape();
+      s.moveTo(-r, 0);
+      s.lineTo(r, 0);
+      s.lineTo(r, h);
+      s.absarc(0, h, r, 0, PI, false);
+      s.closePath();
+      if (c !== windows)
+        return new T.ExtrudeGeometry(s, {
+          depth: 0.07,
+          bevelEnabled: false,
+          curveSegments: 9,
+        });
+      const pane = new T.ShapeGeometry(s, 12),
+        color = [];
+      for (let i = 0; i < pane.attributes.position.count; i++) {
+        const t = pane.attributes.position.getY(i) / (h + r);
+        color.push(1.09 - t * 0.4, 1.08 - t * 0.29, 0.97 - t * 0.14);
+      }
+      pane.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+      return pane;
+    });
+    put(m, g, c, 0, 0, z);
+  }
+  function frame(m, c, r, h, z, thickness) {
+    const line = [
+      [-r, 0, z],
+      [-r, h * 0.8, z],
+    ];
+    for (let i = 0; i <= 12; i++)
+      line.push([-r * cos((i * PI) / 12), h + r * sin((i * PI) / 12), z]);
+    line.push([r, h * 0.8, z], [r, 0, z]);
+    piping(m, c, line, thickness, 28, 8);
+  }
+  function porthole(m, r, c = ivory) {
+    put(
+      m,
+      unit("port" + r, () => new T.CircleGeometry(r, 28)),
+      windows,
+    );
+    ring(m, c, 0, 0, 0.026, r, 0.081);
+    const d = r * 1.9;
+    board(m, c, 0, 0, 0.048, d, 0.064, 0.067, 0.027);
+    board(m, c, 0, 0, 0.048, 0.064, d, 0.067, 0.027);
+  }
+  function sash(m) {
+    arch(m, ink, 0.68, 1.33, -0.177);
+    arch(m, ivory, 0.648, 1.301, -0.112);
+    arch(m, windows, 0.56, 1.3, -0.036);
+    frame(m, ivory, 0.609, 1.296, 0.014, 0.078);
+    board(m, ivory, 0, 0.92, 0.026, 0.057, 1.86, 0.066, 0.023);
+    board(m, ivory, 0, 0.814, 0.023, 1.15, 0.064, 0.085, 0.026);
+    for (const s of [-1, 1]) {
+      // Gathered curtains with a fine gold tie. Teal shutters hug
+      // the curve of the clapboards, held open by brass buttons.
+      const edge = at(m, s * 0.535, 0.842, -0.013);
+      oval(edge, 0xe68b67, 0, 0.38, 0, 0.125, 0.437, 0.035);
+      oval(edge, 0xf2ab81, 0, -0.466, 0, 0.164, 0.423, 0.031);
+      board(edge, custard, 0, -0.053, 0.035, 0.15, 0.062, 0.047, 0.02);
+      const shutter = at(m, s * 0.847, 0.767, -0.181, s * 0.31);
+      board(shutter, 0x19526d, 0, 0, 0, 0.367, 1.624, 0.134, 0.063);
+      for (const t of [-1, 1]) {
+        board(shutter, 0x2d7792, t * 0.078, 0, 0.068, 0.142, 1.57, 0.06, 0.03);
+        board(
+          shutter,
+          0x173f56,
+          0,
+          t * 0.53,
+          0.106,
+          0.356,
+          0.089,
+          0.073,
+          0.035,
+        );
+        put(
+          shutter,
+          bud,
+          gold,
+          -0.074 * s,
+          t * 0.53,
+          0.15,
+          0.034,
+          0.034,
+          0.019,
+        );
+      }
+      // A curved brace carries the planter back to the round wall.
+      piping(
+        at(m, s * 0.43, 0, 0),
+        espresso,
+        [
+          [0, -0.55, -0.254],
+          [0, -0.512, -0.11],
+          [0, -0.365, 0.04],
+          [0, -0.26, 0.288],
+        ],
+        0.049,
+        6,
+        6,
+      );
+    }
+    board(m, ivory, 0, -0.027, 0, 1.493, 0.164, 0.61, 0.067);
+    board(m, espresso, 0, -0.187, 0.153, 1.275, 0.221, 0.374, 0.043);
+    board(m, 0xbc6042, 0, -0.117, 0.18, 1.362, 0.137, 0.391, 0.052);
+    garland(m, 0, -0.1, 0.22, 1.164);
+  }
+  function porch(m) {
+    const door = at(m, 0, 0.752, 3.456);
+    arch(door, ink, 1.136, 1.92, -0.251);
+    arch(door, ivory, 1.077, 1.87, -0.164);
+    arch(door, espresso, 0.941, 1.87, -0.089);
+    frame(door, ivory, 1.006, 1.875, -0.028, 0.116);
+    frame(door, custard, 0.911, 1.875, 0.054, 0.03);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 0.194;
+      const h = 1.863 + Math.sqrt(0.908 ** 2 - x * x);
+      board(
+        door,
+        i % 2 ? 0xa73d35 : 0xb94935,
+        x,
+        h * 0.5,
+        0.014,
+        0.194,
+        h,
+        0.075,
+        0.026,
+      );
+    }
+    const glass = at(door, 0, 2.085, 0.102);
+    oval(glass, wine, 0, 0, -0.061, 0.445, 0.445, 0.05);
+    porthole(glass, 0.327);
+    board(door, espresso, 0, 0.75, 0.062, 0.621, 0.193, 0.085, 0.037);
+    board(door, gold, 0, 0.785, 0.101, 0.549, 0.077, 0.068, 0.029);
+    oval(door, espresso, 0.634, 1.253, 0.119, 0.099, 0.206, 0.068);
+    oval(door, gold, 0.634, 1.264, 0.184, 0.119, 0.112, 0.111);
+    // Each wide step has a rounded projecting nose and a shadowed riser.
+    for (let i = 0; i < 4; i++) {
+      const h = 0.71 - 0.159 * i,
+        z = 4.097 + i * 0.379;
+      board(m, espresso, 0, h - 0.23, z, 3.062, 0.423, 1.79, 0.075);
+      board(
+        m,
+        i === 0 ? 0xc17a4c : 0xdb935c,
+        0,
+        h,
+        z,
+        3.171,
+        0.134,
+        1.867,
+        0.062,
+      );
+    }
+    for (const s of [-1, 1]) {
+      const x = 1.348 * s;
+      for (const z of [3.39, 4.87]) {
+        const post = at(m, x, 0, z);
+        turned(post, ivory, [
+          [0.128, 0.706],
+          [0.173, 0.736],
+          [0.172, 0.958],
+          [0.103, 1.08],
+          [0.083, 1.992],
+          [0.096, 2.776],
+          [0.145, 2.966],
+          [0.158, 3.118],
+          [0.137, 3.156],
+        ]);
+        board(post, ivory, 0, 3.184, 0, 0.347, 0.22, 0.35, 0.052);
+        turned(post, custard, [
+          [0.105, 1.04],
+          [0.124, 1.067],
+          [0.123, 1.116],
+          [0.097, 1.137],
+        ]);
+      }
+      board(m, ivory, x, 1.566, 4.128, 0.167, 0.15, 1.548, 0.067);
+      for (let j = 1; j <= 4; j++)
+        turned(
+          at(m, x, 0, 3.39 + j * 0.287),
+          ivory,
+          [
+            [0.06, 0.751],
+            [0.04, 1],
+            [0.076, 1.19],
+            [0.04, 1.373],
+            [0.065, 1.529],
+          ],
+          10,
+        );
+      piping(
+        m,
+        ivory,
+        [
+          [x, 2.608, 4.897],
+          [x, 2.934, 4.819],
+          [x, 3.15, 4.521],
+          [x, 3.19, 3.84],
+        ],
+        0.062,
+      );
+      board(m, ivory, x, 3.234, 4.13, 0.263, 0.173, 1.939, 0.061);
+      const pot = at(m, s * 1.245, 0.32, 5.49);
+      turned(pot, 0xbb5935, [
+        [0.137, 0],
+        [0.202, 0.034],
+        [0.245, 0.321],
+        [0.271, 0.339],
+        [0.272, 0.407],
+        [0.241, 0.436],
+        [0, 0.44],
+      ]);
+      garland(pot, 0, 0.441, 0, 0.59);
+    }
+    // A bent, shingled awning follows the arch of the front door.
+    const hood = (u) => 3.236 + 0.916 * (1 - u * u);
+    for (let i = -9; i <= 9; i++) {
+      const t = i / 9.5;
+      const rib = at(m, t * 1.659, hood(t), 4.197, 0, 0, -Math.atan(t * 1.103));
+      board(rib, espresso, 0, -0.046, 0, 0.254, 0.123, 2.35, 0.043);
+      for (let j = 0; j < 5; j++)
+        board(
+          rib,
+          pick([0xc74838, 0xc43c36, 0xd95136]),
+          0,
+          0.032 + j * 0.014,
+          0.976 - j * 0.461,
+          0.218,
+          0.14,
+          0.56,
+          0.052,
+        );
+      oval(rib, ivory, 0, -0.118, 1.166, 0.139, 0.129, 0.072);
+    }
+    const eave = Array.from({ length: 25 }, (_, i) => {
+      const u = (i - 12) / 12;
+      return [u * 1.68, hood(u), 5.41];
+    });
+    piping(m, ivory, eave, 0.099, 28);
+    for (const s of [-1, 1]) {
+      piping(
+        m,
+        ivory,
+        [
+          [s * 1.357, 2.659, 4.935],
+          [s * 1.13, 3.178, 5.012],
+          [s * 0.73, 3.477, 5.012],
+          [0, 3.63, 5.012],
+        ],
+        0.055,
+      );
+    }
+    ring(m, custard, 0, 3.809, 5.056, 0.184, 0.04);
+    oval(m, wine, 0, 3.815, 5.053, 0.164, 0.162, 0.024);
+    blossom(m, 0, 3.812, 5.089, 0.126, ivory);
+  }
+  // Each shingle follows the changing curvature of the cap. The lower
+  // edge hangs over the previous course with a rolled scallop and a dark lip.
+  function bonnet(m) {
+    const radius = (t) =>
+      4.063 * Math.pow(max(0, 1 - t), 1.125) + 0.076 + 0.124 * sin(2 * PI * t);
+    const under = [
+      [0, -0.116],
+      [3.781, -0.116],
+      [4.015, -0.072],
+    ];
+    for (let i = 0; i <= 20; i++)
+      under.push([radius(i / 20) - 0.049, (4.68 * i) / 20]);
+    turned(m, 0x883331, under, 64);
+    const rows = 15;
+    for (let j = 0; j < rows; j++) {
+      const n = max(6, Math.round((tau * radius(j / rows)) / 0.573));
+      const p = [],
+        tints = [],
+        idx = [];
+      for (let row = 0; row < 5; row++)
+        for (let k = 0; k <= 6; k++) {
+          const u = (k - 3) / 3;
+          const a = ((u * PI) / n) * 1.013;
+          const t =
+            (j +
+              [0, 0.02, 0.146, 0.707, 1.146][row] +
+              0.22 * u * u * (1 - row * 0.25)) /
+            rows;
+          const r =
+            radius(t) +
+            [0.002, 0.066, 0.106, 0.065, 0.012][row] +
+            0.046 * (1 - u * u);
+          p.push(sin(a) * r, t * 4.68, cos(a) * r);
+          const shade = [0.45, 0.77, 1.16, 1, 0.69][row] * (1 - 0.14 * u * u);
+          tints.push(shade, shade, shade);
+          const b = row * 7 + k;
+          if (row && k) idx.push(b - 8, b - 7, b, b - 8, b, b - 1);
+        }
+      const tile = new T.BufferGeometry();
+      tile.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+      tile.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
+      tile.setIndex(idx);
+      tile.computeVertexNormals();
+      for (let i = 0; i < n; i++)
+        put(
+          at(m, 0, 0, 0, (tau * (i + 0.48 * j)) / n),
+          tile,
+          pick([0xc93b35, 0xc3372b, 0xe4563f, 0xcb4935, 0xd73936]),
+        );
+    }
+    turned(
+      m,
+      ivory,
+      [
+        [3.337, -0.337],
+        [3.79, -0.261],
+        [4.02, -0.222],
+        [4.125, -0.15],
+        [4.146, -0.073],
+        [4.11, 0.009],
+        [4.005, 0.046],
+      ],
+      72,
+    );
+    turned(
+      m,
+      gold,
+      [
+        [0.085, 4.37],
+        [0.211, 4.55],
+        [0.226, 4.66],
+        [0.141, 4.724],
+        [0.06, 5.192],
+        [0, 5.25],
+      ],
+      24,
+    );
+    oval(m, custard, 0, 4.86, 0, 0.163, 0.157, 0.163);
+    for (let j = 0; j < 5; j++) {
+      const window = at(at(m, 0, 0, 0, ((j + 0.5) * tau) / 5), 0, 1.17, 3.27);
+      turned(
+        at(window, 0, 0, 0, 0, PI / 2),
+        wine,
+        [
+          [0.638, -1.147],
+          [0.594, -0.043],
+          [0.551, 0.063],
+          [0, 0.069],
+        ],
+        28,
+      );
+      porthole(at(window, 0, 0, 0.08), 0.438);
+    }
+    const chimney = at(m, 1.88, 0, -0.77, 0, 0, -0.037);
+    put(chimney, bevel(0.782, 2.573, 0.801, 0.09), 0xa44b41, 0, 2.639, 0);
+    for (let i = 0; i < 8; i++)
+      board(
+        chimney,
+        i % 2 ? 0xb15b49 : 0x9d4739,
+        0,
+        2.412 + i * 0.197,
+        0,
+        0.808,
+        0.192,
+        0.832,
+        0.035,
+      );
+    board(chimney, espresso, 0, 3.931, 0, 0.957, 0.204, 0.964, 0.07);
+    for (let s of [-1, 1]) {
+      turned(at(chimney, 0.191 * s, 4.013, 0), 0xc05e38, [
+        [0.168, 0],
+        [0.128, 0.245],
+        [0.166, 0.311],
+        [0.168, 0.371],
+        [0.107, 0.388],
+        [0.087, 0.298],
+      ]);
+    }
+  }
+  function cottage(x, z) {
+    const m = at(plain, x, ground(x, z) - 0.39, z);
+    // Keep feet and the camera clear of deep window boxes and the two
+    // outside corners of the porch, while leaving its approach open.
+    obstacles.push([x, z, 4.285], [x, z + 4.41, 1.877]);
+    for (const s of [-1, 1]) {
+      obstacles.push(
+        [x + s * 1.21, z + 4.395, 0.97],
+        [x + s * 1.21, z + 5.416, 0.929],
+      );
+    }
+    pool(x, z, 6.689, 0.975);
+    pool(x, z + 4.6, 2.93, 0.89);
+    const r = (t) => 3.247 + 0.116 * sin(PI * t) - 0.05 * t;
+    const skin = [[3.06, 0]];
+    for (let i = 0; i < 29; i++) {
+      const rad = r(i / 29),
+        y = i * 0.258;
+      skin.push(
+        [rad, y],
+        [rad + 0.037, y + 0.026],
+        [rad + 0.045, y + 0.062],
+        [r((i + 1) / 29), y + 0.251],
+      );
+    }
+    turned(m, 0x428cb7, skin, 72);
+    for (const t of [0.089, 0.515, 0.963]) {
+      const y = t * 7.49,
+        rad = r(t);
+      turned(
+        m,
+        ivory,
+        [
+          [rad - 0.046, y - 0.139],
+          [rad + 0.071, y - 0.121],
+          [rad + 0.121, y - 0.036],
+          [rad + 0.123, y + 0.058],
+          [rad + 0.076, y + 0.104],
+          [rad - 0.019, y + 0.126],
+        ],
+        72,
+      );
+    }
+    for (let j = 0; j < 9; j++) {
+      const f = at(m, 0, 0, 0, (tau * j) / 9);
+      if (j !== 0) sash(at(f, 0, 1.692, 3.492));
+      sash(at(f, 0, 4.698, 3.431));
+    }
+    porch(m);
+    bonnet(at(m, 0, 7.469, 0));
+    finish();
+  }
+  function lighthouse() {
+    const base = at(plain, 40, 2, -59);
+    const red = 0xd33c38;
+    const radius = (y) => 1.311 + 1.064 * Math.pow(max(0, 1 - y / 11.2), 2.1);
+    turned(
+      base,
+      0x6a6271,
+      [
+        [3.28, -1.682],
+        [2.833, -0.08],
+        [2.628, 0.216],
+        [2.32, 0.368],
+        [0, 0.369],
+      ],
+      42,
+    );
+    for (let j = 0; j < 5; j++) {
+      const profile = [];
+      for (let k = 0; k <= 6; k++) {
+        const y = (j + k / 6) * 2.12;
+        profile.push([radius(y) + 0.026 * sin((PI * k) / 6), y]);
+      }
+      turned(base, j % 2 ? red : ivory, profile, 42);
+    }
+    for (let i = 0; i < 5; i++) {
+      const f = at(base, 0, 0, 0, (tau * (i - 0.415)) / 5);
+      for (const y of [1.341, 5.306, 9.474]) {
+        const port = at(f, 0, y, radius(y), 0, -0.179 * (1 - y / 11));
+        turned(
+          at(port, 0, 0, 0, 0, PI / 2),
+          ink,
+          [
+            [0.542, -0.186],
+            [0.535, 0.05],
+            [0.45, 0.12],
+            [0, 0.129],
+          ],
+          20,
+        );
+        porthole(at(port, 0, 0, 0.142), 0.37, gold);
+      }
+    }
+    turned(
+      base,
+      ink,
+      [
+        [1.27, 10.179],
+        [1.488, 10.26],
+        [1.611, 10.56],
+        [2.117, 10.797],
+        [2.171, 10.949],
+        [2.107, 11.115],
+        [0, 11.142],
+      ],
+      40,
+    );
+    turned(
+      base,
+      red,
+      [
+        [1.989, 10.881],
+        [2.192, 10.944],
+        [2.172, 11.061],
+        [2.058, 11.126],
+      ],
+      40,
+    );
+    const lamp = at(base, 0, 12.436, 0);
+    for (let i = 0; i < 14; i++) {
+      const f = at(lamp, 0, 0, 0, (tau * i) / 14);
+      turned(
+        at(f, 0, 0, 1.951),
+        ink,
+        [
+          [0.066, -1.378],
+          [0.064, -0.583],
+          [0.09, -0.477],
+        ],
+        8,
+      );
+      turned(
+        at(f, 0, 0, 1.218),
+        ink,
+        [
+          [0.102, -1.339],
+          [0.089, 1.196],
+        ],
+        8,
+      );
+    }
+    for (let y of [-0.979, -0.548])
+      put(
+        at(lamp, 0, y, 0, 0, PI / 2),
+        new T.TorusGeometry(1.954, 0.066, 7, 48),
+        ink,
+      );
+    turned(
+      lamp,
+      ink,
+      [
+        [1.306, -1.363],
+        [1.414, -1.001],
+        [1.206, -0.819],
+        [0, -0.811],
+      ],
+      40,
+    );
+    turned(
+      lamp,
+      beacon,
+      [
+        [1.148, -0.913],
+        [1.134, 0.868],
+      ],
+      36,
+    );
+    turned(
+      lamp,
+      ink,
+      [
+        [0, 0.841],
+        [1.179, 0.855],
+        [1.633, 0.931],
+        [1.681, 1.123],
+        [1.579, 1.166],
+      ],
+      36,
+    );
+    turned(
+      lamp,
+      red,
+      [
+        [1.61, 1.058],
+        [1.671, 1.183],
+        [1.613, 1.291],
+        [1.406, 1.335],
+        [0.979, 1.793],
+        [0.377, 2.067],
+        [0.119, 2.293],
+        [0.056, 2.835],
+        [0, 2.9],
+      ],
+      44,
+    );
+    oval(lamp, custard, 0, 2.296, 0, 0.181, 0.211, 0.181);
+    finish();
+    // Only the moving light stays out of the static bake.
+    const shaft = new T.CylinderGeometry(3.35, 0.8, 31, 32, 1, true)
+      .rotateZ(PI / 2)
+      .translate(-15.5, 0, 0);
+    const beam = new T.ShaderMaterial({
+      transparent: true,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { night: darkness },
+      vertexShader: `varying vec3 n; varying float reach;
+       void main(){n=normalMatrix*normal;reach=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `uniform float night;varying vec3 n;varying float reach;
+       void main(){gl_FragColor=vec4(1.,.68,.32,.184*night*pow(1.-clamp(reach,0.,1.),1.6)*abs(n.z));}`,
+    });
+    const cast = mesh(scene, shaft, beam, 40, 14.436, -59);
+    cast.castShadow = false;
+    return cast;
+  }
+  bridge();
+  cottage(11, -22);
+  return lighthouse();
 }
-bakeVillage();
