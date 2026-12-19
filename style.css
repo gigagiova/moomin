@@ -726,6 +726,7 @@ dialog small {
 }
 #status {
   overflow-wrap: anywhere;
+  user-select: text;
 }
 #leave {
   color: #a13444;
@@ -752,4 +753,16 @@ dialog small {
   footer span:nth-child(2) {
     display: none;
   }
+}
+.no-graphics :is(.field, .sharing, .check) {
+  display: none;
+}
+.no-graphics .choice {
+  cursor: default;
+}
+.no-graphics #issue {
+  color: var(--evergreen);
+  font-size: 16px;
+  text-align: center;
+  line-height: 1.55;
 }

@@ -12,7 +12,7 @@ const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
   };
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(51.5, 1, 0.08, 350),
-  renderer = new T.WebGLRenderer({ antialias: false });
+  renderer = new T.WebGLRenderer({ canvas: gameCanvas, antialias: false });
 document.body.append(renderer.domElement);
 let drawScale = 1;
 function resize() {

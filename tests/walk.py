@@ -1,4 +1,4 @@
-# Two real WebRTC endpoints using fake cameras and a local signaling stub.
+# Two real WebRTC endpoints using fake cameras and optional live signaling.
 import json
 import os
 from pathlib import Path
@@ -32,17 +32,23 @@ with sync_playwright() as pw:
         ws.on_message(relay)
         ws.send('{"type":"OPEN"}')
 
-    ctx.route_web_socket("**/*", route)
+    # Opt in to a real PeerJS Cloud connection for end-to-end testing.
+    if not os.environ.get("LIVE_SIGNALING"):
+        ctx.route_web_socket("**/*", route)
     ctx.add_init_script(
         "window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);"
     )
     pages = []
     errors = []
+    url = (
+        os.environ.get("GAME_URL")
+        or (Path(__file__).resolve().parents[1] / "index.html").as_uri()
+    )
     for i in range(2):
         p = ctx.new_page()
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        p.goto((Path(__file__).resolve().parents[1] / "index.html").as_uri())
+        p.goto(url, timeout=60000)
         p.evaluate("renderer.render=()=>{}")
         pages.append(p)
     a, c = pages
@@ -57,6 +63,7 @@ with sync_playwright() as pw:
     a.fill("#name", "Giovanni")
     a.locator("#enter").click()
     a.wait_for_function("!copy.disabled", timeout=12000)
+    assert a.evaluate("!!peer && peer.open"), "Room service unavailable"
     code = a.evaluate("code")
     assert a.evaluate("!stream && !other && !game.hidden")
     c.locator(".choice").first.click()
@@ -67,7 +74,26 @@ with sync_playwright() as pw:
     c.fill("#code", code)
     c.locator("#enter").click()
     assert c.is_visible("#issue") and c.evaluate("!peer")
-    c.locator(".choice").last.click()
+    if url.startswith("https://"):
+        a.bring_to_front()
+        a.evaluate(
+            "navigator.clipboard.writeText = async s=>{ window.invitationUrl=s }"
+        )
+        a.locator("#copy").click()
+        invite = a.evaluate("window.invitationUrl")
+        assert invite.endswith("#room=" + code)
+        c.bring_to_front()
+        c.goto("about:blank")
+        c.goto(invite, timeout=60000)
+        c.evaluate("renderer.render=()=>{}")
+        c.wait_for_function(
+            'document.querySelector("#mamma").checked && location.hash===""'
+        )
+        assert c.input_value("#code") == code and c.evaluate("!peer && !stream")
+        c.fill("#name", "Rosie <3")
+        print("private invitation filled the code and available character")
+    else:
+        c.locator(".choice").last.click()
     c.locator("#enter").click()
     assert a.evaluate("me===pappaModel")
     assert c.evaluate("me===mammaModel")

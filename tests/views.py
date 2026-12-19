@@ -53,7 +53,9 @@ with sync_playwright() as pw:
                 ? {...opts, preserveDrawingBuffer: true} : opts)
         }
     """)
-    page.goto((ROOT / "index.html").as_uri())
+    page.goto(
+        os.environ.get("GAME_URL") or (ROOT / "index.html").as_uri(), timeout=60000
+    )
     page.screenshot(path=ROOT / "views" / "entry.png", animations="disabled")
     print("Rendered entry")
     # A local test card keeps faces out of the documentation. It reaches

@@ -7,6 +7,25 @@ const panel = $("#panel"),
   mammaModel = me,
   pappaModel = partner;
 let peer, link, hosting, code, nickname, deadline, copyTimer;
+const webInvite = location.protocol === "https:";
+const inviteLabel = webInvite ? "Copy invite link" : "Copy room code";
+const roomPattern = /^[a-f0-9]{20}$/;
+const hostsPapa = (id) => parseInt(id[0], 16) >= 8;
+
+// Keep the room secret in a fragment, out of server requests and referrers.
+// An invite only pre-fills the lobby. Joining always takes a user gesture.
+function acceptInvite() {
+  const id = new URLSearchParams(location.hash.slice(1)).get("room");
+  if (!id || !roomPattern.test(id) || !webInvite) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (entrance.hidden) return;
+  $("#code").value = id;
+  $(hostsPapa(id) ? "#mamma" : "#pappa").checked = true;
+  $("#name").focus({ preventScroll: true });
+  report("");
+}
+window.addEventListener("hashchange", acceptInvite);
+acceptInvite();
 
 $("#room").onclick = () => {
   keys.clear();
@@ -41,12 +60,15 @@ function invitation(text, disabled = false, copied = false) {
 }
 copy.onclick = async () => {
   if (!peer) return openRoom();
+  const invite = webInvite
+    ? location.origin + location.pathname + "#room=" + code
+    : code;
   try {
-    await navigator.clipboard.writeText(code);
-    invitation("Code copied", false, true);
-    copyTimer = setTimeout(() => invitation("Copy room code"), 1800);
+    await navigator.clipboard.writeText(invite);
+    invitation(webInvite ? "Link copied" : "Code copied", false, true);
+    copyTimer = setTimeout(() => invitation(inviteLabel), 1800);
   } catch {
-    prompt("Share this room code privately", code);
+    prompt("Share this invitation privately", invite);
   }
 };
 
@@ -168,9 +190,9 @@ function openRoom() {
     if (peer !== local) return;
     if (hosting) {
       clearTimeout(deadline);
-      invitation("Copy room code");
+      invitation(inviteLabel);
       statusLine.textContent =
-        "Share your code privately to invite your partner.";
+        "Share your invitation privately. Your room code is " + code;
     } else
       connect(
         local.connect(prefix + code, {
@@ -222,10 +244,10 @@ entry.onsubmit = (e) => {
   const id = $("#code").value.trim().toLowerCase();
   if (!role) return report("Choose Male or Female to pick your character.");
   if (!nickname) return report("Enter your name to start.");
-  if (id && !/^[a-f0-9]{20}$/.test(id))
+  if (id && !roomPattern.test(id))
     return report("Paste the 20-character code from your partner.");
   const pappa = role === "pappa";
-  if (id && parseInt(id[0], 16) >= 8 === pappa)
+  if (id && hostsPapa(id) === pappa)
     return report(
       pappa
         ? "Papa is already here. Choose Female to play as Mama."
