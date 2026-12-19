@@ -2,13 +2,9 @@
 
 [**Play Moomin space online**](https://moomin-space.orange-sole-6240.chatgpt.site/)
 
-A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in her pink princess dress. Walk west from the birthday picnic to find two more bridges. Follow the outer trail through cherry groves and golden woods, or head north past the cottage for a view of the lighthouse. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
+A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in her pink princess dress. Walk west from the starting point to find two more bridges. Follow the outer trail through cherry groves and golden woods, or head north past the cottage for a view of the lighthouse. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
 
 ![Choose a character and enter a room in Moomin space](views/entry.png)
-
-## Andrius’s birthday
-
-[Open the birthday lobby](https://moomin-space.orange-sole-6240.chatgpt.site/?birthday=Andrius). You'll see **Su gimtadieniu, Andriau!** and a strawberry cake with candles and balloons near the starting point. Tap the cake button in the top right to send confetti to the whole room. The greeting also appears when a player named Andrius joins an ordinary room. The birthday link works on any date.
 
 ## Enter a room
 
@@ -66,7 +62,6 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
 - `presence.js` anchors each remote video above the matching character and positions their voice using Web Audio.
-- `birthday.js` builds the cake and balloons, animates the candles and plays the shared confetti effect.
 - `art/` contains the entrance artwork rendered from the game models and the daisy.
 - `vendor/` includes Three.js 0.180.0, PeerJS 1.5.5 and the Caprasimo and Nunito fonts with their licenses.
 
@@ -74,7 +69,7 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
 - `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
-- `python tests/group.py` checks simultaneous arrivals, shared characters, confetti, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
+- `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges.
 - `python tests/views.py` renders the entrance and seven scripted views in `views/` and checks for WebGL errors.
 

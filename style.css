@@ -984,59 +984,6 @@ body:has(aside:not([hidden])) footer {
   }
 }
 
-#celebrate {
-  color: #8f4340;
-  background: #ffe4ad;
-}
-#birthday-wish,
-#confetti {
-  position: fixed;
-  pointer-events: none;
-  z-index: 1;
-}
-#birthday-wish {
-  top: max(12vh, calc(77px + env(safe-area-inset-top, 0px)));
-  left: 50%;
-  transform: translateX(-50%);
-  color: #fff2bd;
-  font: 400 clamp(25px, min(7.5vw, 5.4vh), 62px)/1.05 var(--heading);
-  white-space: nowrap;
-  text-align: center;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 0.14em #28544a;
-  text-shadow:
-    0 0.11em #28544a,
-    0 0.17em 0.2em #26433666;
-}
-#birthday-wish strong {
-  display: block;
-  color: #fff9e0;
-  font-size: 1.43em;
-  font-weight: 400;
-  -webkit-text-stroke: 0.13em #b5405e;
-  text-shadow:
-    0 0.09em #b5405e,
-    0 0.15em 0.16em #68263855;
-}
-#confetti {
-  inset: 0;
-  overflow: hidden;
-}
-#confetti i {
-  position: absolute;
-  width: 9px;
-  height: 13px;
-  border-radius: 2px;
-  top: -18px;
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  #birthday-wish {
-    left: calc(18vw + env(safe-area-inset-left, 0px));
-    top: calc(18px + env(safe-area-inset-top, 0px));
-    font-size: clamp(17px, 3vw, 26px);
-  }
-}
-
 @media (max-width: 600px) {
   #copy.compact:not(.copied) span {
     display: none;

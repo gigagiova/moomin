@@ -17,7 +17,7 @@ const hostsPapa = (id) => parseInt(id[0], 16) >= 8;
 function acceptInvite() {
   const id = new URLSearchParams(location.hash.slice(1)).get("room");
   if (!id || !roomPattern.test(id) || !webInvite) return;
-  history.replaceState(null, "", location.pathname + location.search);
+  history.replaceState(null, "", location.pathname);
   if (entrance.hidden) return;
   $("#code").value = id;
   $(hostsPapa(id) ? "#mamma" : "#pappa").checked = true;
@@ -73,11 +73,7 @@ function invitation(text, disabled = false, copied = false) {
 copy.onclick = async () => {
   if (!peer) return openRoom();
   const invite = webInvite
-    ? location.origin +
-      location.pathname +
-      (celebrating ? "?birthday=Andrius" : "") +
-      "#room=" +
-      code
+    ? location.origin + location.pathname + "#room=" + code
     : code;
   try {
     await navigator.clipboard.writeText(invite);
@@ -102,7 +98,6 @@ function end(message = "") {
   clearTimeout(deadline);
   clearTimeout(copyTimer);
   clearTimeout(toastTimer);
-  partyMode(false);
   resetPresence();
   old?.destroy();
   other = null;
@@ -191,10 +186,6 @@ function addGuest(info) {
   });
   guests.set(id, guest);
   guest.partnerName.textContent = guest.name;
-  if (celebrating || info.birthday === true || birthdayName(name)) {
-    partyMode(true);
-    celebrate();
-  }
   roomLabel();
   if (startSharingOnJoin) {
     startSharingOnJoin = false;
@@ -203,7 +194,7 @@ function addGuest(info) {
   return guest;
 }
 function describe(id = peer.id, name = nickname, mamma = me === mammaModel) {
-  return { kind: "join", id, name, mamma, birthday: celebrating };
+  return { kind: "join", id, name, mamma };
 }
 function onPacket(id, d) {
   const guest = guests.get(id);
@@ -214,10 +205,6 @@ function onPacket(id, d) {
   }
   if (d.kind === "sharing") {
     guest.remoteSharing(d);
-    return;
-  }
-  if (d.kind === "confetti") {
-    celebrate();
     return;
   }
   if (
@@ -285,7 +272,7 @@ function connect(c) {
         sharingControls();
       }
       onPacket(id, d);
-      if (["ready", "sharing", "confetti", undefined].includes(d.kind))
+      if (["ready", "sharing", undefined].includes(d.kind))
         broadcast({ ...d, from: id }, id);
     } else {
       if (d.kind === "welcome" && !guests.size && Array.isArray(d.roster)) {
@@ -436,8 +423,6 @@ entry.onsubmit = (e) => {
   game.hidden = false;
   $("aside").hidden = true;
   showHints();
-  partyMode(birthdayLink || birthdayName(nickname));
-  if (celebrating) celebrate();
   try {
     setupAudio();
   } catch {

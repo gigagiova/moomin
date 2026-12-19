@@ -1,3 +1,8 @@
+// Only the fragment carries an invite. Keep old lobby links and shares clean.
+if (location.protocol === "https:" && location.search) {
+  history.replaceState(history.state, "", location.pathname + location.hash);
+}
+
 // Test the same canvas the renderer will use before loading the 3D scene.
 const gameCanvas = document.createElement("canvas");
 function noGraphics() {
@@ -44,7 +49,6 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "garden",
     "bees",
     "input",
-    "birthday",
     "walk",
     "presence",
     "together",

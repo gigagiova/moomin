@@ -12,7 +12,6 @@ function place(x, z) {
 }
 function valid(x, z) {
   return (
-    (!celebrating || hypot(x - 1.85, z - 9.6) > 1.24) &&
     x * x + z * z < valleyRadius * valleyRadius &&
     x < shore(z) - 4 &&
     floor(x, z) > 0.16 &&
@@ -334,7 +333,6 @@ function frame(now) {
   trackSun(p, night);
   cullMeadow(camera.position);
   pollinate(t, night, camera.position);
-  if (celebrating) feast.update(t);
   shoot(scene, distance, night);
   if (other) updatePresence();
   requestAnimationFrame(frame);

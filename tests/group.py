@@ -1,4 +1,4 @@
-"""Simultaneous birthday guests including repeated characters and direct media."""
+"""Simultaneous guests including repeated characters and direct media."""
 
 import json
 import os
@@ -10,7 +10,6 @@ from playwright.sync_api import sync_playwright
 url = (
     os.getenv("GAME_URL")
     or (Path(__file__).resolve().parents[1] / "index.html").as_uri()
-    + "?birthday=Andrius"
 )
 count = max(3, int(os.getenv("PLAYERS", "4")))
 with sync_playwright() as pw:
@@ -58,7 +57,7 @@ with sync_playwright() as pw:
         p.wait_for_function('typeof openRoom==="function"', timeout=60000)
         p.evaluate("renderer.render=()=>{}")
         p.evaluate(
-            """i=>{$("#name").value=i?"Walker "+i:"Andrius";$(i===2?"#mamma":"#pappa").checked=true}""",
+            """i=>{$("#name").value="Walker "+i;$(i===2?"#mamma":"#pappa").checked=true}""",
             i,
         )
     a.evaluate('$("#enter").click()')
@@ -74,14 +73,10 @@ with sync_playwright() as pw:
             timeout=30000,
         )
         assert p.evaluate(
-            'n=>!copy.hidden && celebrating && document.querySelectorAll("video").length===n && new Set([...guests.values()].map(g=>g.model)).size===n',
+            'n=>!copy.hidden && document.querySelectorAll("video").length===n && new Set([...guests.values()].map(g=>g.model)).size===n',
             count - 1,
         )
-        p.evaluate("lastBurst=-Infinity;greeting.hidden=true")
-    c.evaluate("partyButton.click()")
-    for p in pages:
-        p.wait_for_function("!greeting.hidden", timeout=6000)
-    print(count, "simultaneous players, repeated characters and confetti passed")
+    print(count, "simultaneous players and repeated characters passed")
     d.evaluate("place(-62,73)")
     for p in [a, c]:
         p.wait_for_function(
