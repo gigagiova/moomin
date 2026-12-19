@@ -242,7 +242,8 @@ function puppetGeometry(mamma) {
 
 // Each short, tapered tuft is bound to the same joints as its root.
 // A deterministic scatter keeps the silhouette soft as the puppet moves.
-function plushNap(skin) {
+const coats = new WeakMap();
+function makeCoat(skin) {
   const { position, normal, skinIndex, skinWeight, color } =
     skin.geometry.attributes;
   const p = [],
@@ -292,7 +293,14 @@ function plushNap(skin) {
   geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
   geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(joints, 4));
   geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
-  const nap = new T.SkinnedMesh(geo, velvet(0xfff9ef, true, true));
+  return geo;
+}
+function plushNap(skin) {
+  if (!coats.has(skin.geometry)) coats.set(skin.geometry, makeCoat(skin));
+  const nap = new T.SkinnedMesh(
+    coats.get(skin.geometry),
+    velvet(0xfff9ef, true, true),
+  );
   nap.frustumCulled = false;
   nap.receiveShadow = true;
   // Leave the smooth body depth intact for occlusion and depth of field.
@@ -812,6 +820,7 @@ function lantern(hand) {
   }
   return { lamp, light };
 }
+const skins = new Map();
 function walker(mamma) {
   const root = group(),
     bones = [];
@@ -822,7 +831,8 @@ function walker(mamma) {
     bones.push(b);
     return b;
   }
-  const skin = new T.SkinnedMesh(puppetGeometry(mamma), velvet(0xfff6e8, true));
+  if (!skins.has(mamma)) skins.set(mamma, puppetGeometry(mamma));
+  const skin = new T.SkinnedMesh(skins.get(mamma), velvet(0xfff6e8, true));
   skin.castShadow = skin.receiveShadow = true;
   skin.frustumCulled = false;
   root.add(skin);
@@ -950,6 +960,8 @@ function walker(mamma) {
     root,
     head,
     crownAnchor,
+    mamma,
+    light,
     soles,
     move(speed, dt, night, t, companion) {
       nap.visible = root.position.distanceToSquared(camera.position) < 70;

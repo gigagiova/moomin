@@ -10,143 +10,248 @@ const badge = $("#badge"),
   stop = $("#stop");
 const headPoint = vec(),
   earPoint = vec();
-let context,
-  voice,
-  source,
-  incoming,
-  outgoing,
-  stream,
-  requesting,
-  publishTimer;
-let remoteVideo = false;
-
+let context, stream, requesting;
+const guests = new Map();
+const badgeTemplate = badge.cloneNode(true);
 function setupAudio() {
-  // Start during the Enter room gesture, before asynchronous signaling.
   if (!window.AudioContext || !window.PannerNode) return;
   context = new AudioContext();
-  voice = new PannerNode(context, {
-    panningModel: "HRTF",
-    distanceModel: "inverse",
-    refDistance: 3,
-    rolloffFactor: 0.35,
-    maxDistance: 45,
-  });
-  voice.connect(context.destination);
   context.onstatechange = soundState;
   context.resume().catch(soundState);
 }
 function soundState() {
-  sound.hidden = !source || context.state === "running";
+  sound.hidden =
+    !context ||
+    context.state === "running" ||
+    ![...guests.values()].some((g) => g.source);
 }
 sound.onclick = () =>
-  context
-    ?.resume()
-    .catch(() => notify("Allow sound for this page to hear your partner."));
-
+  context?.resume().catch(() => notify("Allow sound to hear your friends."));
 function updatePresence() {
-  // Listen from the local walker's head, facing along the camera's yaw.
-  // Orbiting changes left and right. Zooming never changes the volume.
-  if (source && context.state === "running") {
+  camera.updateMatrixWorld();
+  if (context?.state === "running") {
     me.head.getWorldPosition(earPoint);
-    partner.head.getWorldPosition(headPoint);
     const listener = context.listener,
       now = context.currentTime;
-    for (const [key, axis] of [
-      ["positionX", "x"],
-      ["positionY", "y"],
-      ["positionZ", "z"],
-    ]) {
-      listener[key].setTargetAtTime(earPoint[axis], now, 0.035);
-      voice[key].setTargetAtTime(headPoint[axis], now, 0.035);
-    }
+    listener.positionX.setTargetAtTime(earPoint.x, now, 0.035);
+    listener.positionY.setTargetAtTime(earPoint.y, now, 0.035);
+    listener.positionZ.setTargetAtTime(earPoint.z, now, 0.035);
     listener.forwardX.setTargetAtTime(-sin(yaw), now, 0.035);
     listener.forwardZ.setTargetAtTime(-cos(yaw), now, 0.035);
   }
-  camera.updateMatrixWorld();
-  const point = partner.crownAnchor.getWorldPosition(headPoint).project(camera);
-  badge.hidden =
-    !partner.root.visible ||
-    !partnerName.textContent ||
-    abs(point.z) > 1 ||
-    abs(point.x) > 1.05 ||
-    point.y < -1 ||
-    point.y > 1.05;
-  if (badge.hidden) return;
-  const x = ((1 + point.x) * innerWidth) / 2,
-    y = ((1 - point.y) * innerHeight) / 2 - 5;
-  const height = badge.offsetHeight;
-  const scale = clamp((y - 10) / height, 0.57, 1);
-  const border = (badge.offsetWidth * scale) / 2 + 8;
-  // When the camera gets right up against a tree or a slope there may
-  // be no headroom. Move the frame beside the hat until it fits again.
-  const shift =
-    y < height * scale
-      ? (x < innerWidth * 0.5 ? 1 : -1) * (border + innerHeight * 0.12)
-      : 0;
-  const left = clamp(x + shift, border, innerWidth - border);
-  const bottom = max(y, height * scale + 6);
-  badge.style.transform =
-    "translate3d(" +
-    left +
-    "px," +
-    bottom +
-    "px,0) translate(-50%,-100%) scale(" +
-    scale +
-    ")";
+  for (const g of guests.values()) if (g.state) g.update();
 }
-
-function showVideo() {
-  locket.hidden = !(
-    remoteVideo &&
-    theirs.srcObject &&
-    theirs.videoWidth &&
-    !theirs.paused
-  );
-}
-theirs.onplaying = showVideo;
-theirs.onresize = showVideo;
-function remoteSharing(d) {
-  remoteVideo = d.video === true;
-  $("#quiet").hidden = d.audio === true;
-  showVideo();
-}
-function clearIncoming() {
-  const old = incoming;
-  incoming = null;
-  old?.close();
-  source?.disconnect();
-  source = null;
-  sound.hidden = locket.hidden = true;
-  theirs.srcObject = null;
-}
-function receive(connection) {
-  clearIncoming();
-  incoming = connection;
-  connection.on("stream", (remote) => {
-    if (incoming !== connection || remote === theirs.srcObject) return;
-    theirs.muted = true;
-    theirs.srcObject = remote;
-    theirs.play().catch(() => {
-      if (connection === incoming) notify("Your browser paused the video.");
+function presence(id, partner, card) {
+  const badge = card,
+    locket = card.querySelector(".locket"),
+    theirs = card.querySelector("video"),
+    partnerName = card.querySelector("bdi"),
+    quiet = card.querySelector(".quiet");
+  let incoming,
+    outgoing,
+    source,
+    publishTimer,
+    remoteVideo = false,
+    ready = false;
+  const voice =
+    context &&
+    new PannerNode(context, {
+      panningModel: "HRTF",
+      distanceModel: "inverse",
+      refDistance: 3,
+      rolloffFactor: 0.35,
+      maxDistance: 45,
     });
-    if (remote.getAudioTracks().length) {
-      if (voice) {
-        source?.disconnect();
-        source = context.createMediaStreamSource(remote);
-        source.connect(voice);
-        soundState();
-      } else notify("This browser needs Web Audio to play voices.");
+  voice?.connect(context.destination);
+  function update() {
+    // Listen from the local walker's head, facing along the camera's yaw.
+    // Orbiting changes left and right. Zooming never changes the volume.
+    if (source && context.state === "running") {
+      partner.head.getWorldPosition(headPoint);
+      const now = context.currentTime;
+      voice.positionX.setTargetAtTime(headPoint.x, now, 0.035);
+      voice.positionY.setTargetAtTime(headPoint.y, now, 0.035);
+      voice.positionZ.setTargetAtTime(headPoint.z, now, 0.035);
     }
-  });
-  for (const event of ["close", "error"])
-    connection.on(event, () => {
-      if (incoming === connection) clearIncoming();
-    });
-  // Independent, one-way calls let either person keep listening even if
-  // their own camera is blocked, switched off, or not connected.
-  connection.answer();
-}
+    const point = partner.crownAnchor
+      .getWorldPosition(headPoint)
+      .project(camera);
+    badge.hidden =
+      !partner.root.visible ||
+      !partnerName.textContent ||
+      abs(point.z) > 1 ||
+      abs(point.x) > 1.05 ||
+      point.y < -1 ||
+      point.y > 1.05;
+    if (badge.hidden) return;
+    const x = ((1 + point.x) * innerWidth) / 2,
+      y = ((1 - point.y) * innerHeight) / 2 - 5;
+    const height = badge.offsetHeight;
+    const scale = clamp((y - 10) / height, 0.57, guests.size > 2 ? 0.76 : 1);
+    const border = (badge.offsetWidth * scale) / 2 + 8;
+    // When the camera gets right up against a tree or a slope there may
+    // be no headroom. Move the frame beside the hat until it fits again.
+    const shift =
+      y < height * scale
+        ? (x < innerWidth * 0.5 ? 1 : -1) * (border + innerHeight * 0.12)
+        : 0;
+    const left = clamp(x + shift, border, innerWidth - border);
+    const bottom = max(y, height * scale + 6);
+    badge.style.transform =
+      "translate3d(" +
+      left +
+      "px," +
+      bottom +
+      "px,0) translate(-50%,-100%) scale(" +
+      scale +
+      ")";
+  }
 
+  function showVideo() {
+    locket.hidden = !(
+      remoteVideo &&
+      theirs.srcObject &&
+      theirs.videoWidth &&
+      !theirs.paused
+    );
+  }
+  theirs.onplaying = showVideo;
+  theirs.onresize = showVideo;
+  function remoteSharing(d) {
+    remoteVideo = d.video === true;
+    quiet.hidden = d.audio === true;
+    showVideo();
+  }
+  function clearIncoming() {
+    const old = incoming;
+    incoming = null;
+    old?.close();
+    source?.disconnect();
+    source = null;
+    locket.hidden = true;
+    soundState();
+    theirs.srcObject = null;
+  }
+  function receive(connection) {
+    clearIncoming();
+    incoming = connection;
+    connection.on("stream", (remote) => {
+      if (incoming !== connection || remote === theirs.srcObject) return;
+      theirs.muted = true;
+      theirs.srcObject = remote;
+      theirs.play().catch(() => {
+        if (connection === incoming) notify("Your browser paused the video.");
+      });
+      if (remote.getAudioTracks().length) {
+        if (voice) {
+          source?.disconnect();
+          source = context.createMediaStreamSource(remote);
+          source.connect(voice);
+          soundState();
+        } else notify("This browser needs Web Audio to play voices.");
+      }
+    });
+    for (const event of ["close", "error"])
+      connection.on(event, () => {
+        if (incoming === connection) clearIncoming();
+      });
+    // Independent, one-way calls let either person keep listening even if
+    // their own camera is blocked, switched off, or not connected.
+    connection.answer();
+  }
+
+  function closeOutgoing() {
+    clearTimeout(publishTimer);
+    const old = outgoing;
+    outgoing = null;
+    old?.close();
+  }
+  // Divide a modest upload budget among video senders as friends arrive.
+  // Browsers without sender parameters can keep their automatic bitrate.
+  async function fitVideo() {
+    const sender = outgoing?.peerConnection
+      ?.getSenders()
+      .find((s) => s.track?.kind === "video");
+    if (!sender?.getParameters || !sender.setParameters) return;
+    const params = sender.getParameters();
+    if (!params.encodings?.length) return;
+    const count = max(1, guests.size);
+    for (const layer of params.encodings) {
+      layer.maxBitrate = clamp(Math.round(1800000 / count), 90000, 650000);
+      layer.maxFramerate = count > 5 ? 12 : count > 2 ? 18 : 24;
+    }
+    try {
+      await sender.setParameters(params);
+    } catch {
+      // The call can end or renegotiate while its constraints are pending.
+    }
+  }
+  function publish() {
+    if (!stream || !ready) return;
+    closeOutgoing();
+    let call;
+    function dropped() {
+      if (outgoing !== call) return;
+      closeOutgoing();
+      if (guests.has(id))
+        notify("Couldn’t send media to " + partnerName.textContent + ".");
+    }
+    try {
+      call = peer.call(id, stream);
+    } catch {
+      call = null;
+    }
+    outgoing = call;
+    if (!call) return dropped();
+    const connection = call.peerConnection;
+    if (connection)
+      connection.addEventListener("connectionstatechange", () => {
+        if (outgoing === call && connection.connectionState === "connected")
+          fitVideo();
+      });
+    call.on("error", dropped);
+    call.on("close", dropped);
+    publishTimer = setTimeout(() => {
+      if (!call.open) dropped();
+    }, 20000);
+  }
+
+  return {
+    badge,
+    partnerName,
+    theirs,
+    locket,
+    receive,
+    remoteSharing,
+    update,
+    publish,
+    fitVideo,
+    closeOutgoing,
+    get source() {
+      return source;
+    },
+    get outgoing() {
+      return outgoing;
+    },
+    voice,
+    start() {
+      if (!ready) {
+        ready = true;
+        publish();
+      }
+    },
+    destroy() {
+      clearIncoming();
+      closeOutgoing();
+      voice?.disconnect();
+      badge.hidden = true;
+      remoteSharing({});
+      partnerName.textContent = "";
+      theirs.onplaying = theirs.onresize = null;
+      if (!badge.id) badge.remove();
+    },
+  };
+}
 const tracks = {
   audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
   video: {
@@ -174,17 +279,11 @@ function sharingControls() {
     button.disabled = !!requesting;
   }
   stop.hidden = !stream && !requesting;
-  if (link?.open) link.send(state);
-}
-function closeOutgoing() {
-  clearTimeout(publishTimer);
-  const old = outgoing;
-  outgoing = null;
-  old?.close();
+  broadcast(state);
 }
 function stopSharing() {
   requesting = null;
-  closeOutgoing();
+  for (const g of guests.values()) g.closeOutgoing();
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   sharingControls();
@@ -193,29 +292,8 @@ stop.onclick = () => {
   stopSharing();
   $("#panel").close();
 };
-function publish() {
-  closeOutgoing();
-  let call;
-  function dropped() {
-    if (outgoing !== call) return;
-    stopSharing();
-    notify("Sharing stopped. Use the mic or camera button to try again.");
-  }
-  try {
-    call = peer.call(link.peer, stream);
-  } catch {
-    call = null;
-  }
-  outgoing = call;
-  if (!call) return dropped();
-  call.on("error", dropped);
-  call.on("close", dropped);
-  publishTimer = setTimeout(() => {
-    if (!call.open) dropped();
-  }, 20000);
-}
 async function requestMedia(audio, video) {
-  if (!link?.open || requesting) return;
+  if (!guests.size || requesting) return;
   const ticket = (requesting = {});
   sharingControls();
   try {
@@ -223,7 +301,7 @@ async function requestMedia(audio, video) {
       audio: audio && tracks.audio,
       video: video && tracks.video,
     });
-    if (requesting !== ticket || !link?.open) {
+    if (requesting !== ticket || !guests.size) {
       local.getTracks().forEach((t) => t.stop());
       return;
     }
@@ -237,7 +315,7 @@ async function requestMedia(audio, video) {
         else sharingControls();
       };
     }
-    publish();
+    for (const g of guests.values()) g.publish();
   } catch {
     if (requesting === ticket)
       notify(
@@ -264,13 +342,10 @@ function toggleTrack(kind) {
 }
 mic.onclick = () => toggleTrack("audio");
 cam.onclick = () => toggleTrack("video");
+
 function resetPresence() {
   stopSharing();
-  clearIncoming();
-  voice?.disconnect();
   context?.close();
-  voice = context = null;
-  badge.hidden = mic.hidden = cam.hidden = true;
-  partnerName.textContent = "";
-  remoteSharing({});
+  context = null;
+  sound.hidden = mic.hidden = cam.hidden = true;
 }

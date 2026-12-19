@@ -66,6 +66,8 @@ with sync_playwright() as pw:
         copy.hidden=true
         cam.hidden=mic.hidden=false
         sharingControls()
+        window.demo=Object.assign(presence("demo",partner,badge),{model:partner});
+        guests.set("demo",demo)
         partnerName.textContent="Alex"
         const card=document.createElement("canvas")
         card.width=card.height=320
@@ -88,7 +90,7 @@ with sync_playwright() as pw:
           g.restore()
         }
         theirs.srcObject=card.captureStream(1)
-        remoteSharing({audio:true, video:true})
+        demo.remoteSharing({audio:true, video:true})
         await theirs.play()
     }""")
     page.evaluate('document.body.classList.add("walking")')
@@ -109,7 +111,7 @@ with sync_playwright() as pw:
             me.root.rotation.y = player[2]
             const [x,z,r] = guest
             const s = walking ? 3 : 0
-            other = {x,z,r,s}
+            other = demo.state = {x,z,r,s}
             partner.root.position.set(x,floor(x,z),z)
             partner.root.rotation.y = r
             partner.root.visible = true
@@ -132,7 +134,7 @@ with sync_playwright() as pw:
         if name == "day":
             assert page.is_visible("#theirs")
             page.evaluate(
-                "theirs.srcObject.getTracks()[0].stop(); clearIncoming();remoteSharing({})"
+                "theirs.srcObject.getTracks()[0].stop(); theirs.srcObject=null;demo.remoteSharing({})"
             )
         print(f"Rendered {name}")
     browser.close()

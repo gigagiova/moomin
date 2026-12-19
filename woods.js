@@ -375,7 +375,18 @@ function woodland() {
       }
       return;
     }
-    const hue = rgb(pick([0x549334, 0x659939, 0x579e58, 0x6da643]));
+    const blossom = z < -42 && x < -8;
+    const autumn = z > 45;
+    const hue = rgb(
+      pick(
+        blossom
+          ? [0xf584aa, 0xe68bb4, 0xffa3ba]
+          : autumn
+            ? [0xdf6538, 0xe9a33b, 0xe98246]
+            : [0x549334, 0x659939, 0x579e58, 0x6da643],
+      ),
+    );
+    const light = rgb(blossom ? 0xffeee0 : autumn ? 0xffdf78 : 0xcad857);
     for (let j = 0; j < 7; j++) {
       const a = twist + j * 2.4;
       const u = 0.204 + j * 0.044;
@@ -387,7 +398,7 @@ function woodland() {
       const px = X + 0.31 * h * depth * sin(a),
         py = y + h * (u + 0.46 * len),
         pz = Z + 0.31 * h * depth * cos(a);
-      const col = hue.clone().lerp(rgb(0xcad857), 0.095 + j * 0.052);
+      const col = hue.clone().lerp(light, 0.095 + j * 0.052);
       const r = h * (0.144 + 0.035 * rand());
       crown(px, py, pz, r, col, false, birch);
       crown(
@@ -405,7 +416,7 @@ function woodland() {
       y + 0.849 * h,
       z + trunkZ(0.84) * h,
       h * 0.194,
-      hue.clone().lerp(rgb(0xcde06a), 0.56),
+      hue.clone().lerp(light, 0.56),
     );
   }
   for (const [x, z, h] of [
@@ -477,7 +488,54 @@ function woodland() {
   for (let i = 0; i < 53; i++) {
     const z = -37 - rand() * 16,
       x = 2 + rand() * 16;
+    if (road(x, z) < 2.75) continue;
     tree(x, z, (3.7 + rand() * 5.6) * (1 - 0.75 * smooth((x - 10) / 8)), true);
+  }
+  // Broad openings separate the glades. The cold north gets cherry
+  // blossom, the south a grove of copper and honey-coloured maples.
+  seed = 739851;
+  for (let i = 0; i < 1650; i++) {
+    const x = -137 + rand() * 155,
+      z = rand() * 270 - 135,
+      r = hypot(x, z);
+    if (
+      !beyond(x, z) ||
+      r > 137 ||
+      ground(x, z) < 1.1 ||
+      road(x, z) < 3.15 ||
+      millSites.some(([a, b]) => hypot(a - x, b - z) < 6)
+    )
+      continue;
+    if (r < 116 && noise(x * 0.061, z * 0.061) < 0.48 && rand() < 0.78)
+      continue;
+    tree(
+      x,
+      z,
+      (3.4 + rand() * 5.6) * (1 + 0.53 * smooth((r - 109) / 18)),
+      rand() < (abs(z) > 42 && r < 116 ? 0.27 : 0.84),
+    );
+  }
+  for (let i = 0; i < 430; i++) {
+    const x = rand() * 136 - 116,
+      z = rand() * 236 - 118,
+      y = ground(x, z);
+    if (
+      !beyond(x, z) ||
+      !plantable(x, y, z) ||
+      road(x, z) < 2.3 ||
+      hypot(x, z) > 125
+    )
+      continue;
+    const r = 0.42 + rand() * 0.84;
+    pool(x, z, r * 1.7, 0.7);
+    crown(
+      x,
+      y + r * 0.24,
+      z,
+      r,
+      rgb(pick([0x779b43, 0x68a451, 0x387652])),
+      true,
+    );
   }
 }
 woodland();

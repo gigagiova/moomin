@@ -486,7 +486,7 @@ h2 {
   }
 }
 /* Only the other walker wears a locket. Its origin is the tip under the name. */
-#badge {
+.walker-badge {
   --size: clamp(78px, min(16vh, 18vw), 158px);
   position: fixed;
   top: 0;
@@ -569,8 +569,8 @@ h2 {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#quiet,
-#quiet .icon {
+.quiet,
+.quiet .icon {
   width: 15px;
   height: 15px;
   color: #ffbeaa;
@@ -1034,5 +1034,21 @@ body:has(aside:not([hidden])) footer {
     left: calc(18vw + env(safe-area-inset-left, 0px));
     top: calc(18px + env(safe-area-inset-top, 0px));
     font-size: clamp(17px, 3vw, 26px);
+  }
+}
+
+@media (max-width: 600px) {
+  #copy.compact:not(.copied) span {
+    display: none;
+  }
+  #copy.compact.copied {
+    padding: 0 10px;
+  }
+  #copy.compact.copied .icon {
+    display: none;
+  }
+  .touch .sharing {
+    font-size: 13px;
+    gap: 6px;
   }
 }

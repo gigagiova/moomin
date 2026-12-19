@@ -173,11 +173,11 @@ scene.add(sky);
 // Shallow ripples in the river give way to a broader swell at sea.
 // Allocate vertices along the shoreline and stretch the last rows to the horizon.
 function waveSurface() {
-  const g = new T.PlaneGeometry(1, 1, 128, 144).rotateX(-PI / 2);
+  const g = new T.PlaneGeometry(1, 1, 210, 264).rotateX(-PI / 2);
   const p = g.attributes.position;
   function stretch(x) {
     const d = max(0, abs(x) - 0.35);
-    return 149 * x + Math.sign(x) * d * d * 9660;
+    return 432 * x + Math.sign(x) * d * d * 9660;
   }
   for (let i = 0; i < p.count; i++) {
     p.setXYZ(i, stretch(p.getX(i)) + 8, 0, stretch(p.getZ(i)) - 9);
@@ -188,13 +188,13 @@ function waveSurface() {
 // At startup, sample the same banks the walkers explore. Boulder footprints
 // are included so that foam curls around the rocks, even on the offshore islet.
 function wetEdges() {
-  const size = 512,
-    step = 120 / size,
+  const size = 1024,
+    step = 320 / size,
     data = new Uint8Array(size * size);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
-      const x = (i + 0.5) * step - 46,
-        z = (j + 0.5) * step - 72;
+      const x = (i + 0.5) * step - 160,
+        z = (j + 0.5) * step - 160;
       // Outside these bands, open water and deep land have no visible edge.
       if (x > 29 && (z > -47 || abs(x - 40) > 12)) continue;
       if (x < 15 && abs(z) > 9) continue;
@@ -208,8 +208,8 @@ function wetEdges() {
       const h = m[k + 13],
         r = hypot(m[k + 4], m[k + 5], m[k + 6]);
       if (abs(h) > r + 0.45) continue;
-      const cx = (m[k + 12] + 46) / step - 0.5,
-        cz = (m[k + 14] + 72) / step - 0.5;
+      const cx = (m[k + 12] + 160) / step - 0.5,
+        cz = (m[k + 14] + 160) / step - 0.5;
       const radius =
         0.56 *
         (hypot(m[k], m[k + 1], m[k + 2]) +
@@ -275,9 +275,9 @@ const waterMat = new T.ShaderMaterial({
     vec3 a=texture2D(noiseMap,uv*vec2(.085,.021)+vec2(-time*.016,.03)).rgb;
     float b=texture2D(noiseMap,uv*vec2(.36,.044)+vec2(time*.017,-time*.011)+.02*a.r).r;
     float crest=.63*a.r+.37*b;
-    vec2 st=(p+vec2(46.,72.))/120.;
+    vec2 st=(p+vec2(160.))/320.;
     float level=texture2D(shoreMap,st).r*(1.-smoothstep(.466,.499,max(abs(st.x-.5),abs(st.y-.5))));
-    float shade=texture2D(shadeMap,.5+p/128.).r;
+    float shade=texture2D(shadeMap,.5+p/320.).r;
     float river=1.-smoothstep(15.,26.,p.x);
     float shallow=clamp(river*.64+level*.9,0.,1.);
     vec3 teal=mix(vec3(.014,.177,.344),vec3(.065,.566,.477),shallow);
@@ -294,7 +294,7 @@ const waterMat = new T.ShaderMaterial({
     float spec=pow(clamp(dot(normalize(dir.xz),normalize(vec2(.43,-.91))),0.,1.),48.);
     c*=.64+.77*peak;
     c+=vec3(.11,.087,.154)*spec*peak;
-    c*=1.-.52*river*exp(-pow(abs(p.x-1.62+p.y*.3),2.)*.104);
+    c*=1.-.52*river*exp(-pow(abs(p.x-1.62+p.y*.3+48.*clamp(floor((1.62-p.x)/48.+.5),0.,2.)),2.)*.104);
     c*=mix(1.,.49+.34*shade,smoothstep(.19,.62,level));
     // Sample ahead along the reflected ray. The silhouette of each bank
     // breaks and sways across the water as the little waves move.

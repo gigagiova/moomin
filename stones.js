@@ -274,3 +274,23 @@ for (let i = 0; i < 1490; i++) {
   gravel(x, z, r);
   if (r > 0.072) gravel(x + 0.143 * right, z + 0.088, r * 0.51);
 }
+
+// Granite at the extended coast and tufts of river stones beneath both new arches.
+seed = 983687;
+for (let i = 0; i < 820; i++) {
+  const waterside = i < 340;
+  const z = waterside
+    ? (i % 2 ? 1 : -1) * (51 + rand() * 83)
+    : rand() * 236 - 118;
+  const x = waterside ? shore(z) - 1.9 + rand() * 2.2 : rand() * 139 - 122;
+  if (!beyond(x, z) || road(x, z) < 2.12 || (abs(z) < 4.6 && !waterside))
+    continue;
+  const r = waterside ? 0.56 + rand() * 1.28 : 0.21 + rand() ** 3 * 1.04;
+  boulder(x, ground(x, z) - 0.13 * r, z, r);
+}
+for (let i = 0; i < 210; i++) {
+  const x = -34 - rand() * 97,
+    z = river(x) + (i % 2 ? 1 : -1) * (2.5 + rand() * 0.88);
+  if (abs(across(x, z)) < 2.69) continue;
+  boulder(x, ground(x, z) - 0.02, z, 0.32 + rand() * 0.72);
+}

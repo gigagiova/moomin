@@ -73,8 +73,6 @@ with sync_playwright() as pw:
     c.locator("#enter").click()
     assert c.is_visible("#issue")
     c.fill("#code", code)
-    c.locator("#enter").click()
-    assert c.is_visible("#issue") and c.evaluate("!peer")
     if url.startswith("https://"):
         a.bring_to_front()
         a.evaluate(
@@ -93,7 +91,7 @@ with sync_playwright() as pw:
         )
         assert c.input_value("#code") == code and c.evaluate("!peer && !stream")
         c.fill("#name", "Rosie <3")
-        print("private invitation filled the code and available character")
+        print("private invitation filled the code and suggested a character")
     else:
         c.locator(".choice").last.click()
     c.locator("#enter").click()
@@ -101,18 +99,28 @@ with sync_playwright() as pw:
     assert c.evaluate("me===mammaModel")
     for p in pages:
         p.wait_for_function("!!other && !badge.hidden", timeout=20000)
-        assert p.evaluate("copy.hidden && partner.root.visible")
+        assert p.evaluate("!copy.hidden && partner.root.visible")
+        p.evaluate("""() => {
+            const guest=[...guests.values()][0]
+            for (const field of ["source","voice","outgoing"]) {
+                Object.defineProperty(window,field,{get:()=>guest[field]})
+            }
+        }""")
         assert not p.is_visible("#stick") and p.is_visible("footer.key-hints")
     assert a.inner_text("#partner-name") == "Rosie <3"
     assert c.inner_text("#partner-name") == "Giovanni"
     print("room flow, name and character checks passed")
     if birthday:
         for p in pages:
-            assert p.evaluate("celebrating && feast.root.visible && !partyButton.hidden")
+            assert p.evaluate(
+                "celebrating && feast.root.visible && !partyButton.hidden"
+            )
             p.evaluate("lastBurst=-Infinity;greeting.hidden=true")
         a.evaluate("partyButton.click()")
         for p in pages:
-            p.wait_for_function("!greeting.hidden && paperShower.childElementCount===96",timeout=5000)
+            p.wait_for_function(
+                "!greeting.hidden && paperShower.childElementCount===96", timeout=5000
+            )
         print("birthday invitation, cake and shared confetti passed")
     else:
         assert all(p.evaluate("!celebrating && partyButton.hidden") for p in pages)
@@ -228,6 +236,8 @@ with sync_playwright() as pw:
     assert 0.65 <= scales[0] < 1 and scales[1] == 1, scales
     print("resolution adjustment passed")
     c.evaluate('window.saved=stream;$("#leave").click()')
+    a.wait_for_function("!guests.size && peer && !other && !stream && !game.hidden")
+    a.evaluate('$("#leave").click()')
     for p in pages:
         p.wait_for_function(
             "!stream && !source && !context && !theirs.srcObject && !other && !entrance.hidden"
@@ -288,6 +298,8 @@ with sync_playwright() as pw:
     a.wait_for_function("other.s===0 && other.z<12", timeout=7000)
     print("touchscreen movement and release received by desktop partner")
     a.evaluate('$("#leave").click()')
+    c.wait_for_function("!guests.size && !stream && !!peer")
+    c.evaluate('$("#leave").click()')
     c.wait_for_function("!peer && !context")
     assert not errors, errors
     ctx.close()

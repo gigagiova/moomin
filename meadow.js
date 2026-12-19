@@ -130,7 +130,7 @@ function botany() {
           cameraPosition.y-instanceMatrix[3].y-.91);
         transformed*=smoothstep(.48,1.42,room);`
         }
-        float ambientShade=texture2D(shadeMap,.5+origin/128.).r;
+        float ambientShade=texture2D(shadeMap,.5+origin/320.).r;
         vColor.rgb*=${hanging ? "1." : ".33+ambientShade*.67"};`,
         );
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -534,4 +534,42 @@ for (let i = 0; i < 40; i++) {
   );
 }
 
+// Group the new pastures into tufts, with the richest growth beside the trails.
+seed = 39134567;
+for (let i = 0; i < 126000; i++) {
+  const x = rand() * 146 - 124,
+    z = rand() * 250 - 125;
+  if (!beyond(x, z) || x * x + z * z > 128 * 128) continue;
+  const y = ground(x, z);
+  if (!plantable(x, y, z)) continue;
+  const trail = road(x, z) < 4.4;
+  if (!trail && noise(x * 0.42, z * 0.42) < 0.32) continue;
+  const size = 0.21 + rand() * 0.25;
+  const c = rgb(0x489359).lerp(
+    rgb(z > 49 ? 0xffc653 : 0xc7d85b),
+    rand() * 0.65 + 0.16,
+  );
+  stamp(grass, c, x, y - 0.02, z, 0.42, size, 0.42, 0, rand() * tau);
+  if (i % 18 === 0)
+    stamp(foliagePlant, 0xe7fff1, x, y, z, size, size, size, 0, rand() * tau);
+  if (i % (trail ? 12 : 46) === 0)
+    flowerPatch(
+      x,
+      z,
+      trail ? 10 : 6,
+      pick(
+        z < -45
+          ? [spike, spike, poppy, daisy]
+          : z > 46
+            ? [gold, gold, poppy, daisy]
+            : palette,
+      ),
+      1.25,
+    );
+  if (i % 413 === 0) {
+    const s = 0.68 + rand() * 1.14;
+    stamp(mushroom, 0xffffff, x, y, z, s, s, s, 0, z, rand() * 0.26 - 0.13);
+    pool(x, z, 0.37 * s, 0.52);
+  }
+}
 flowerCells.clear();

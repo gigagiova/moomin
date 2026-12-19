@@ -1,0 +1,48 @@
+"""Measure reachable ground from spawn on a half-unit grid, plus exact bridge walks."""
+
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+url = os.getenv("GAME_URL") or (root / "index.html").as_uri()
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
+    )
+    page = browser.new_page()
+    page.goto(url, timeout=60000)
+    result = page.evaluate("""()=>{
+        const edge=501,area=edge*edge,visited=new Uint8Array(area)
+        const i=(x,z)=>Math.round(x*2+250)+edge*Math.round(z*2+250)
+        const queue=[i(-.85,13.8)]
+        visited[queue[0]]=2
+        for(let k=0;k<queue.length;k++){
+          for(let offset of [-1,1,-edge,edge]){
+            let u=queue[k]+offset
+            if(visited[u])continue
+            const x=((u%edge)-250)/2,z=(Math.floor(u/edge)-250)/2
+            visited[u]=1
+            if(valid(x,z)){queue.push(u);visited[u]=2}
+          }
+        }
+        let crossings=[]
+        for(const dx of (typeof bridgeOffsets==="undefined"?[0]:bridgeOffsets)){
+          let p=vec(dx+bridgeX(6),0,6),rise=0
+          for(let j=0;j<250;j++){
+            const q=advance(p,vec(.015,0,-.05))
+            rise=max(rise,abs(floor(p.x,p.z)-floor(q.x,q.z)))
+            p=q
+          }
+          crossings.push([dx,visited[i(dx+1.62,0)]===2,p.z,rise])
+        }
+        return {area:queue.length/4,crossings}
+    }""")
+    print(result)
+    if not os.getenv("BASELINE"):
+        assert result["area"] > 25000
+        assert len(result["crossings"]) == 3
+        for dx, reached, z, slope in result["crossings"]:
+            assert reached and z < -6 and slope < 0.18, (dx, reached, z, slope)
+    browser.close()

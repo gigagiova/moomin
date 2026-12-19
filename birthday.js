@@ -92,7 +92,7 @@ function celebrate() {
 }
 partyButton.onclick = () => {
   celebrate();
-  if (link?.open) link.send({ kind: "confetti" });
+  broadcast({ kind: "confetti" });
 };
 
 // A scalloped strawberry shortcake and a bunch of bobbing balloons beside the path.

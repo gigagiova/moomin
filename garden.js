@@ -5,11 +5,16 @@ for (let [geo, all] of batches) {
   const chunks = new Map();
   for (const entry of all) {
     const m = entry[0].elements;
-    const size = geo.blades || geo === rock ? 8 : 22;
+    const size =
+      geo.blades || geo === rock ? (beyond(m[12], m[14]) ? 12 : 8) : 22;
     const key =
       !geo.distant && all.length < 500
         ? "one"
-        : Math.floor(m[12] / size) + "," + Math.floor(m[14] / size);
+        : size +
+          ":" +
+          Math.floor(m[12] / size) +
+          "," +
+          Math.floor(m[14] / size);
     if (!chunks.has(key)) chunks.set(key, []);
     chunks.get(key).push(entry);
   }
@@ -35,7 +40,9 @@ function cullMeadow(eye) {
   for (const item of nearby) {
     const bounds = item.boundingSphere;
     const d = bounds.center.distanceTo(eye);
-    item.visible = !item.full.blades || d < bounds.radius + 34;
+    const range = item.full.blades ? 34 : item.full === stone ? 57 : 116;
+    item.visible = d < bounds.radius + range;
+    if (!item.visible) continue;
     item.geometry =
       d < (item.full.lodRange || (item.full.blades ? 11 : 21))
         ? item.full

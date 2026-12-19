@@ -13,8 +13,7 @@ function place(x, z) {
 function valid(x, z) {
   return (
     (!celebrating || hypot(x - 1.85, z - 9.6) > 1.24) &&
-    abs(z) < 35 &&
-    x > -32 &&
+    x * x + z * z < valleyRadius * valleyRadius &&
     x < shore(z) - 4 &&
     floor(x, z) > 0.16 &&
     !(
@@ -22,7 +21,7 @@ function valid(x, z) {
       abs(across(x, z)) > 1.19 &&
       abs(across(x, z)) < 1.98
     ) &&
-    !obstacles.some(([a, b, r]) => hypot(a - x, b - z) < r)
+    !obstacles.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r)
   );
 }
 let toastTimer;
@@ -53,6 +52,10 @@ function dots(n, mat, stars) {
   for (let i = 0; i < n; i++) {
     let x = rand() * 50 - 25,
       z = rand() * 60 - 30;
+    if (!stars && i >= 620) {
+      x = rand() * 143 - 123;
+      z = rand() * 244 - 122;
+    }
     if (stars)
       arr.push(
         ...vec(x, rand() * 25, z)
@@ -104,7 +107,7 @@ starMat.map = new T.CanvasTexture(fl);
 starMat.depthWrite = false;
 starMat.size = 0.68;
 let stars = dots(2700, starMat, true),
-  flies = dots(620, fireMat, false);
+  flies = dots(2950, fireMat, false);
 function daylight(t) {
   let a = sin(cycle() * tau),
     night = 1 - smooth((a + 0.28) / 0.56),
@@ -133,6 +136,9 @@ function daylight(t) {
     .multiplyScalar(0.69 + night * 1.18);
   glow.color.multiplyScalar(1 + night * 2);
   beacon.color.set(0xffe093).multiplyScalar(1 + night * 6);
+  rotors.forEach(
+    (hub, i) => (hub.rotation.z = cycle() * tau * (44 + i * 4) + i),
+  );
   sweepLight.rotation.y = 0.5 + 0.76 * sin(t * 0.4);
   document.body.classList.toggle("evening", night > 0.5);
   return night;
@@ -212,6 +218,7 @@ function follow(p, dt) {
     if (lengthSq < 0.0001) return zoom;
     let limit = 1;
     for (const [a, b, r] of obstacles) {
+      if (abs(a - origin.x) > 16 || abs(b - origin.z) > 16) continue;
       const x = a - origin.x,
         z = b - origin.z;
       const t = (x * u + z * v) / lengthSq;
@@ -298,15 +305,22 @@ function frame(now) {
     me.root.rotation.y += Math.atan2(sin(a), cos(a)) * min(1, dt * 14);
   }
   sendState(now, p, me.root.rotation.y, v);
-  if (other) {
-    let { x, z, r } = other,
+  for (const guest of guests.values()) {
+    if (!guest.state) continue;
+    const partner = guest.model;
+    let { x, z, r } = guest.state,
       k = 1 - Math.exp(-dt * 13),
       a = r - partner.root.rotation.y;
     partner.root.position.lerp(vec(x, floor(x, z), z), k);
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
   }
   const distance = follow(p, dt);
-  if (other) partner.move(other.s, dt, night, t, p);
+  for (const g of guests.values())
+    if (g.state) {
+      g.model.light.visible = g.model === partner;
+      g.model.move(g.state.s, dt, night, t, p);
+    }
+
   me.move(v, dt, night, t, other && partner.root.position);
   contact[0].value.copy(p);
   contact[1].value.copy(partner.root.position);

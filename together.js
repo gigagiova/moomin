@@ -36,13 +36,23 @@ $("#leave").onclick = () => {
   $("#code").value = "";
   end();
 };
-function regroup() {
-  if (other) {
-    for (const dx of [1.64, -1.64, 1, -1, 0.5, -0.5, 0]) {
-      if (valid(other.x + dx, other.z)) {
-        place(other.x + dx, other.z);
-        break;
-      }
+
+function regroup(slot = 1) {
+  if (!other) return;
+  for (let i = 0; i < 64; i++) {
+    const n = (slot + i - 1) % 64;
+    const angle = n * 2.4,
+      r = 1.64 + 0.57 * Math.sqrt(n);
+    const x = other.x + r * cos(angle),
+      z = other.z + r * sin(angle);
+    if (
+      valid(x, z) &&
+      ![...guests.values()].some(
+        (g) => g.state && hypot(x - g.state.x, z - g.state.z) < 1.32,
+      )
+    ) {
+      place(x, z);
+      break;
     }
   }
 }
@@ -56,6 +66,8 @@ function invitation(text, disabled = false, copied = false) {
   copy.disabled = disabled;
   copy.classList.toggle("copied", copied);
   $("#copy span").textContent = text;
+  copy.setAttribute("aria-label", text);
+  copy.title = text;
   $("#copy use").setAttribute("href", copied ? "#tick" : "#copy-icon");
 }
 copy.onclick = async () => {
@@ -82,8 +94,10 @@ function report(message) {
 }
 function end(message = "") {
   const old = peer;
-  if (partnerName.textContent) $("#code").value = "";
+  if (guests.size) $("#code").value = "";
   peer = link = null;
+  connections.clear();
+  for (const id of [...guests.keys()]) removeGuest(id);
   sendState = () => {};
   clearTimeout(deadline);
   clearTimeout(copyTimer);
@@ -99,98 +113,251 @@ function end(message = "") {
   entrance.hidden = false;
   report(message);
 }
+
+const connections = new Map(),
+  poolOfWalkers = [mammaModel, pappaModel];
+let startSharingOnJoin = false;
+// A connecting browser must finish its hello before receiving any room traffic.
+// This keeps simultaneous joins from arriving out of order ahead of the roster.
+function broadcast(message, except) {
+  for (const c of connections.values())
+    if (c.open && c.peer !== except && guests.has(c.peer)) c.send(message);
+}
+function roomLabel() {
+  const n = guests.size;
+  for (const g of guests.values()) g.fitVideo();
+  copy.classList.toggle("compact", n > 0);
+  statusLine.textContent =
+    (n ? n + 1 + " people here. " : "") + "Room code " + code;
+  $("#meet").hidden = !n;
+  mic.hidden = cam.hidden = !n;
+}
+function focusGuest() {
+  let first;
+  for (const g of guests.values())
+    if (g.state) {
+      first = g;
+      break;
+    }
+  other = first?.state || null;
+  if (first) partner = first.model;
+}
+function removeGuest(id) {
+  const g = guests.get(id);
+  if (!g) return;
+  guests.delete(id);
+  g.destroy();
+  g.model.root.visible = false;
+  if (hosting) broadcast({ kind: "left", id });
+  focusGuest();
+  roomLabel();
+  if (!guests.size) stopSharing();
+}
+function addGuest(info) {
+  const { id, name, mamma } = info;
+  if (
+    typeof id !== "string" ||
+    id === peer.id ||
+    guests.has(id) ||
+    typeof name !== "string" ||
+    !name.trim()
+  )
+    return;
+  let model = poolOfWalkers.find(
+    (m) =>
+      m !== me &&
+      !m.root.visible &&
+      m.mamma === mamma &&
+      ![...guests.values()].some((g) => g.model === m),
+  );
+  if (!model) {
+    model = walker(mamma === true);
+    model.root.visible = false;
+    poolOfWalkers.push(model);
+  }
+  let card = badge;
+  if ([...guests.values()].some((g) => g.badge === badge)) {
+    card = badgeTemplate.cloneNode(true);
+    card.removeAttribute("id");
+    card.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    badge.after(card);
+  }
+  const guest = Object.assign(presence(id, model, card), {
+    id,
+    name: name.trim().slice(0, 24),
+    mamma,
+    model,
+    state: null,
+  });
+  guests.set(id, guest);
+  guest.partnerName.textContent = guest.name;
+  if (celebrating || info.birthday === true || birthdayName(name)) {
+    partyMode(true);
+    celebrate();
+  }
+  roomLabel();
+  if (startSharingOnJoin) {
+    startSharingOnJoin = false;
+    requestMedia(true, true);
+  }
+  return guest;
+}
+function describe(id = peer.id, name = nickname, mamma = me === mammaModel) {
+  return { kind: "join", id, name, mamma, birthday: celebrating };
+}
+function onPacket(id, d) {
+  const guest = guests.get(id);
+  if (!guest) return;
+  if (d.kind === "ready") {
+    guest.start();
+    return;
+  }
+  if (d.kind === "sharing") {
+    guest.remoteSharing(d);
+    return;
+  }
+  if (d.kind === "confetti") {
+    celebrate();
+    return;
+  }
+  if (
+    ![d.x, d.z, d.r, d.s, d.time].every(Number.isFinite) ||
+    d.x * d.x + d.z * d.z > (valleyRadius + 1) ** 2 ||
+    d.s < 0 ||
+    d.s > 6.01
+  )
+    return;
+  if (!hosting && id === link.peer)
+    offset = d.time * 1800 - 370 - (Date.now() - start) / 1000;
+  if (!guest.state) {
+    guest.model.root.visible = true;
+    guest.model.root.position.set(d.x, floor(d.x, d.z), d.z);
+    guest.model.root.rotation.y = d.r;
+  }
+  guest.state = d;
+  focusGuest();
+  if (!hosting && id === link.peer && arrivalSlot) {
+    regroup(arrivalSlot);
+    arrivalSlot = 0;
+  }
+}
+let arrivalSlot = 0;
 function connect(c) {
-  link = c;
-  for (const event of ["error", "close"])
-    c.on(event, () => {
-      if (c === link)
-        end("Your partner disconnected. Enter again to start a new room.");
-    });
+  const id = c.peer;
+  if (connections.has(id)) return c.close();
+  connections.set(id, c);
+  if (!hosting) link = c;
+  function lost() {
+    if (connections.get(id) !== c) return;
+    connections.delete(id);
+    if (!hosting) return end("The host left. Enter again to start a new room.");
+    removeGuest(id);
+  }
+  for (const event of ["close", "error"]) c.on(event, lost);
   c.on("open", () => {
-    if (link !== c) return c.close();
-    c.send({ kind: "hello", name: nickname, birthday: celebrating });
+    if (connections.get(id) !== c) return c.close();
+    if (!hosting) c.send({ ...describe(), kind: "hello" });
   });
   c.on("data", (d) => {
-    if (c !== link || !d) return;
-    if (d.kind === "hello") {
-      if (
-        partnerName.textContent ||
-        typeof d.name !== "string" ||
-        !d.name.trim()
-      )
+    if (connections.get(id) !== c || !d || typeof d !== "object") return;
+    if (hosting) {
+      if (d.kind === "hello") {
+        if (guests.has(id) || typeof d.mamma !== "boolean") return;
+        const roster = [
+          describe(),
+          ...[...guests.values()].map((g) => describe(g.id, g.name, g.mamma)),
+        ];
+        const g = addGuest({ ...d, id });
+        if (!g) return;
+        c.send({ kind: "welcome", roster });
+        broadcast(describe(id, g.name, g.mamma), id);
         return;
-      clearTimeout(deadline);
-      partnerName.textContent = d.name.trim().slice(0, 24);
-      if (
-        celebrating ||
-        d.birthday === true ||
-        birthdayName(partnerName.textContent)
-      ) {
-        partyMode(true);
-        celebrate();
       }
-      statusLine.textContent = "Walking with " + partnerName.textContent;
-      copy.hidden = true;
-      $("#meet").hidden = mic.hidden = cam.hidden = false;
-      sharingControls();
-      if ($("#with-media").checked) requestMedia(true, true);
-      let lastSent = -1000;
-      sendState = (now, p, r, s) => {
-        if (c.open && now - lastSent >= 50) {
-          lastSent = now;
-          c.send({ x: p.x, z: p.z, r, s, time: cycle() });
+      if (!guests.has(id)) return;
+      if (d.kind === "ready") {
+        if (d.to) {
+          const recipient = connections.get(d.to);
+          if (recipient?.open && guests.has(d.to))
+            recipient.send({ kind: "ready", from: id });
+          return;
         }
-      };
-      return;
-    }
-    if (!partnerName.textContent) return;
-    if (d.kind === "confetti") return celebrate();
-    if (d.kind === "sharing") return remoteSharing(d);
-    if (
-      ![d.x, d.z, d.r, d.s, d.time].every(Number.isFinite) ||
-      abs(d.x) > 40 ||
-      abs(d.z) > 40 ||
-      d.s < 0 ||
-      d.s > 6.01
-    )
-      return;
-    if (!hosting) offset = d.time * 1800 - 370 - (Date.now() - start) / 1000;
-    const arriving = !other;
-    other = d;
-    if (arriving) {
-      partner.root.visible = true;
-      partner.root.position.set(d.x, floor(d.x, d.z), d.z);
-      partner.root.rotation.y = d.r;
-      if (!hosting) regroup();
+        c.send({ kind: "ready" });
+        sharingControls();
+      }
+      onPacket(id, d);
+      if (["ready", "sharing", "confetti", undefined].includes(d.kind))
+        broadcast({ ...d, from: id }, id);
+    } else {
+      if (d.kind === "welcome" && !guests.size && Array.isArray(d.roster)) {
+        clearTimeout(deadline);
+        arrivalSlot = d.roster.length;
+        // Data and media use separate transports. Start calls only after
+        // both ends have installed the other player's locket and audio node.
+        d.roster.forEach(addGuest);
+        invitation(inviteLabel);
+        c.send({ kind: "ready" });
+        sharingControls();
+        return;
+      }
+      if (d.kind === "join") {
+        if (addGuest(d)) {
+          c.send({ kind: "ready", to: d.id });
+          sharingControls();
+        }
+        return;
+      }
+      if (d.kind === "left") return removeGuest(d.id);
+      onPacket(d.from || id, d);
     }
   });
 }
-
-// Keep one bit for the host's character so both choices are explicit
-// and a guest can fix a duplicate choice before a connection is opened.
 function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(10));
   bytes[0] = (bytes[0] & 127) | (me === pappaModel ? 128 : 0);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 function unavailable(message) {
-  if (!hosting || link) return end(message);
+  if (!hosting) return end(message);
+  if (guests.size) return;
   const old = peer;
   peer = null;
   clearTimeout(deadline);
   old?.destroy();
   invitation("Reconnect");
-  statusLine.textContent = "Offline. Reconnect to invite your partner.";
-  notify("You can still walk. Reconnect to invite your partner.");
+  statusLine.textContent = "Offline. Reconnect to invite your friends.";
+  notify("You can still walk. Reconnect to invite your friends.");
 }
 function openRoom() {
+  // Idle walkers only need an occasional clock and position update. Send
+  // immediately on a group change, a clock jump, or coming to a stop.
+  let lastSent = -1000,
+    previous;
+  sendState = (now, p, r, s) => {
+    if (!guests.size || now - lastSent < 50) return;
+    const time = cycle();
+    if (
+      !s &&
+      previous &&
+      !previous.s &&
+      previous.x === p.x &&
+      previous.z === p.z &&
+      previous.r === r &&
+      previous.size === guests.size &&
+      abs(previous.time - time) < 0.01 &&
+      now - lastSent < 700
+    )
+      return;
+    lastSent = now;
+    previous = { x: p.x, z: p.z, r, s, time, size: guests.size };
+    broadcast({ x: p.x, z: p.z, r, s, time });
+  };
   copy.hidden = false;
   $("#meet").hidden = true;
   $("#time").hidden = !hosting;
   invitation(hosting ? "Creating room…" : "Joining room…", true);
   statusLine.textContent = hosting
     ? "Creating your room…"
-    : "Joining your partner…";
+    : "Joining your friends…";
   const prefix = "moomin-space-";
   const local = new Peer(prefix + (hosting ? code : crypto.randomUUID()), {
     secure: true,
@@ -216,36 +383,25 @@ function openRoom() {
       );
   });
   local.on("connection", (c) => {
-    const allowed = me === mammaModel ? "pappa" : "mamma";
-    if (
-      peer !== local ||
-      !hosting ||
-      link ||
-      c.metadata?.character !== allowed
-    ) {
-      c.on("open", () => c.close());
-      return;
-    }
-    deadline = setTimeout(
-      () => end("Your partner couldn’t connect. Try again."),
-      25000,
-    );
+    if (peer !== local || !hosting) return c.close();
     connect(c);
   });
   local.on("call", (m) => {
-    if (peer === local && link?.open && m.peer === link.peer) receive(m);
-    else m.close();
+    const g = guests.get(m.peer);
+    if (peer !== local || !g) return m.close();
+    g.receive(m);
+    g.start();
   });
   local.on("error", (e) => {
-    if (peer === local && !link?.open)
+    if (peer === local && !guests.size)
       unavailable(
         e.type === "peer-unavailable"
-          ? "Room not found. Check the code with your partner."
+          ? "Room not found. Check the code with your friends."
           : "The room service is unavailable. Try again.",
       );
   });
   local.on("disconnected", () => {
-    if (peer === local && !link?.open)
+    if (peer === local && !guests.size)
       unavailable("Connection lost. Try again.");
   });
 }
@@ -259,17 +415,13 @@ entry.onsubmit = (e) => {
   if (!role) return report("Choose Male or Female to pick your character.");
   if (!nickname) return report("Enter your name to start.");
   if (id && !roomPattern.test(id))
-    return report("Paste the 20-character code from your partner.");
+    return report("Paste the 20-character code from your friends.");
   const pappa = role === "pappa";
-  if (id && hostsPapa(id) === pappa)
-    return report(
-      pappa
-        ? "Papa is already here. Choose Female to play as Mama."
-        : "Mama is already here. Choose Male to play as Papa.",
-    );
   hosting = !id;
+  startSharingOnJoin = $("#with-media").checked;
   me = pappa ? pappaModel : mammaModel;
   partner = pappa ? mammaModel : pappaModel;
+  me.light.visible = true;
   me.root.visible = true;
   partner.root.visible = false;
   me.root.rotation.y = yaw = lift = 0;

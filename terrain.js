@@ -1,6 +1,43 @@
 const shore = (z) =>
   24 + 1.48 * sin(0.205 * z) + 0.61 * cos(0.36 * z) - 1.9 * smooth(-z / 16);
-const river = (x) => 1.9 * sin((x - 2) * 0.26) * smooth(abs(x - 2) / 10);
+// Every bridge uses the same local arch and landing profile.
+const valleyRadius = 124;
+const bridgeOffsets = [0, -48, -96];
+const nearestBridge = (x) =>
+  bridgeOffsets[clamp(Math.round((1.62 - x) / 48), 0, 2)];
+const river = (x) =>
+  1.9 *
+  sin((x - 2) * 0.26) *
+  smooth((abs(x - nearestBridge(x) - 1.62) - 3.4) / 6.6);
+const ringTrail = (x, z) => hypot(x, z) - 98 - 3 * sin(x * 0.11 + z * 0.073);
+const millSites = [
+  [-53, 59],
+  [-73, -42],
+  [5, -91],
+];
+const beyond = (x, z) => x < -31 || abs(z) > 35;
+const westLane = (z) =>
+  -46.38 -
+  0.3 * clamp(z, -7, 7) +
+  4 * sin(0.108 * z) * smooth((abs(z) - 7) / 12);
+const riverside = (x) => 14 + 2.6 * sin(0.12 * x) + sin(x * 0.26);
+const northLane = (z) =>
+  10.5 -
+  6.2 * smooth((-z - 14) / 6) +
+  6.2 * smooth((-z - 24) / 10) +
+  1.4 * sin(z * 0.13);
+const hillRoad = (x, z) =>
+  min(
+    abs(ringTrail(x, z)),
+    x < 2 ? abs(abs(z) - riverside(x)) : 99,
+    abs(x - westLane(z)) + 3 * smooth((abs(z) - 84) / 5),
+    abs(x + 94.38 + 0.3 * clamp(z, -7, 7)) + 3 * smooth((abs(z) - 15) / 5),
+    x < 15
+      ? abs(abs(z) - 58 - 3.8 * sin(x * 0.103) - 1.9 * cos(x * 0.21)) +
+          3 * smooth((-x - 79) / 6)
+      : 99,
+    z < -13 ? abs(x - northLane(z)) : 99,
+  );
 const bridgeX = (z) => 1.62 - 0.3 * z;
 const path = (z) =>
   z > 5
@@ -10,6 +47,7 @@ const path = (z) =>
       : bridgeX(z);
 const road = (x, z) =>
   min(
+    hillRoad(x, z),
     abs(x - path(z)) * (z < -6 ? 0.83 : 1),
     x > 2 ? abs(z + 6.6 + 1.7 * sin(x * 0.38)) : 99,
     z < -6 ? abs(x - shore(z) + 5.24 + 0.28 * sin(z * 0.53)) + 0.31 : 99,
@@ -23,7 +61,7 @@ function trailWidth(x, z) {
     road(x, z) +
       2.12 * smooth((5.06 - abs(z)) / 1.49) +
       2.4 * smooth((4.92 - shore(z) + x) / 2.26) +
-      2.8 * smooth((abs(z) - 33.2) / 4.7),
+      2.8 * smooth((hypot(x, z) - 112) / 5),
   );
 }
 const ridge = (x, z) => smooth((hypot(x, z) - 28) / 30);
@@ -49,6 +87,28 @@ function ground(x, z) {
     hills +
     rocky +
     ridge(x, z) * (2.4 + 5.9 * noise(0.073 * x, 0.073 * z));
+  // Beyond the village, soft folds lead to an outer ring of high pasture.
+  const radius = hypot(x, z);
+  if (radius > 28) {
+    const dunes =
+      3.12 +
+      1.54 * sin(x * 0.097 + z * 0.054) +
+      1.06 * cos(z * 0.121 - x * 0.075) +
+      2.64 * noise(x * 0.051, z * 0.051);
+    const wild =
+      1.18 +
+      smooth((abs(z) - 6) / 10) * (dunes + 6.6 * smooth((radius - 113) / 15));
+    y += (wild - y) * smooth((radius - 28) / 21);
+    for (const [u, v] of millSites)
+      y += (5.2 - y) * (1 - smooth((hypot(x - u, z - v) - 3) / 6));
+  }
+  // Match the western planks where their decks meet the gently rolling banks.
+  if (x < -30 && abs(z) < 10) {
+    const landing =
+      (1 - smooth((abs(x - nearestBridge(x) - 1.62) - 3.4) / 3.2)) *
+      (1 - smooth((abs(z) - 6) / 4));
+    y += (1.18 - y) * landing;
+  }
   // Flat ledge under the house. The rest of the trail follows the ground.
   y += (3.3 - y) * (1 - smooth((hypot(x - 11, z + 22) - 3.8) / 4));
   y = -1.42 + bank * (1.42 + y) * smooth(d / 4.2);
@@ -73,8 +133,8 @@ function ground(x, z) {
   return y;
 }
 const span = (z) => 1.235 + 1.12 * cos(z * 0.294);
-const along = (x, z) => z - ((x - bridgeX(z)) * 0.3) / 1.09;
-const across = (x, z) => (x - bridgeX(z)) / Math.sqrt(1.09);
+const along = (x, z) => z - ((x - nearestBridge(x) - bridgeX(z)) * 0.3) / 1.09;
+const across = (x, z) => (x - nearestBridge(x) - bridgeX(z)) / Math.sqrt(1.09);
 const floor = (x, z) =>
   abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47
     ? span(along(x, z))
@@ -102,9 +162,9 @@ function hills() {
   copse.computeVertexNormals();
   copse.spray = new T.MeshLambertMaterial();
   for (const [radius, rise, width, foot, crown] of [
-    [62, 16, 20, 0x367450, 0x9cc661],
-    [83, 22, 24, 0x286463, 0x6ab492],
-    [112, 33, 35, 0x346386, 0x95c6d5],
+    [149, 27, 24, 0x367450, 0x9cc661],
+    [170, 35, 29, 0x286463, 0x6ab492],
+    [202, 49, 40, 0x346386, 0x95c6d5],
   ]) {
     for (let i = 0; i <= columns; i++) {
       const a = (i * tau) / columns;
@@ -125,7 +185,7 @@ function hills() {
         const cushion = 1 - smooth(abs(t));
         const y = -3 + (3 + h * saddle) * end * cushion * (0.92 + 0.19 * fold);
         if (
-          radius === 62 &&
+          radius === 149 &&
           i < columns &&
           j >= 7 &&
           j <= 10 &&
@@ -177,7 +237,7 @@ function hills() {
 }
 hills();
 // All objects in contact with the earth contribute a penumbra to this map.
-const shadeSize = 1024,
+const shadeSize = 2048,
   shadeData = new Uint8Array(shadeSize * shadeSize).fill(255);
 const groundShade = new T.DataTexture(
   shadeData,
@@ -188,13 +248,17 @@ const groundShade = new T.DataTexture(
 groundShade.magFilter = groundShade.minFilter = T.LinearFilter;
 groundShade.needsUpdate = true;
 function pool(x, z, r, density = 0.5) {
-  const a = 512 + x * 8,
-    b = 512 + z * 8,
-    R = max(1, r * 8);
-  for (let j = max(0, Math.floor(b - R)); j <= min(1023, b + R); j++)
-    for (let i = max(0, Math.floor(a - R)); i <= min(1023, a + R); i++) {
+  const a = shadeSize / 2 + x * 6.4,
+    b = shadeSize / 2 + z * 6.4,
+    R = max(1, r * 6.4);
+  for (let j = max(0, Math.floor(b - R)); j <= min(shadeSize - 1, b + R); j++)
+    for (
+      let i = max(0, Math.floor(a - R));
+      i <= min(shadeSize - 1, a + R);
+      i++
+    ) {
       const ds = ((i - a) ** 2 + (j - b) ** 2) / (R * R);
-      if (ds < 1) shadeData[i + 1024 * j] *= 1 - density * (1 - ds) ** 2;
+      if (ds < 1) shadeData[i + shadeSize * j] *= 1 - density * (1 - ds) ** 2;
     }
 }
 const contact = [{ value: vec() }, { value: vec(300, 300, 300) }];
@@ -218,16 +282,16 @@ const contactShader = `
   }
 `;
 function soil() {
-  const terrain = new T.PlaneGeometry(94, 118, 203, 255)
+  const terrain = new T.PlaneGeometry(192, 320, 384, 640)
     .rotateX(-PI / 2)
-    .translate(-14, 0, 0);
+    .translate(-64, 0, 0);
   const p = terrain.attributes.position,
     cols = [];
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i),
       z = p.getZ(i),
       y = ground(x, z);
-    p.setY(i, y);
+    p.setY(i, y - 16 * smooth((hypot(x, z) - 139) / 19));
     cols.push(
       trailWidth(x, z),
       noise(x * 0.17, z * 0.17),
@@ -273,11 +337,14 @@ function soil() {
       float shoulder=smoothstep(.72,1.23,edge)*(1.-turf);
       float tuft=smoothstep(.35,.8,broad.r*.52+vColor.g*.36+nap.r*.26);
       vec3 grass=mix(vec3(.073,.21,.046),vec3(.412,.588,.105),tuft);
+      // Heather beyond the north fields and warm, honey-coloured southern downs.
+      grass=mix(grass,vec3(.46,.29,.51)*(.5+tuft*.94),.56*smoothstep(43.,80.,-location.z)*smoothstep(.2,.8,broad.r));
+      grass=mix(grass,vec3(.74,.49,.114)*(.52+tuft*.8),.54*smoothstep(43.,78.,location.z));
       vec3 sand=mix(vec3(.47,.223,.126),vec3(.92,.637,.386),
           smoothstep(.16,.76,.61*broad.r+.32*nap.r+.1*nap.g));
       sand*=1.-.16*shoulder;
       grass+=vec3(.125,.111,.008)*(1.-smoothstep(1.38,1.77,edge));
-      float shade=texture2D(shadeMap,.5+location.xz/128.).r;
+      float shade=texture2D(shadeMap,.5+location.xz/320.).r;
       float fleck=.67*nap.g+.33*fuzz.g;
       float value=.735+.182*nap.r+.131*fleck+.108*fuzz.b+.089*broad.g;
       // Wet umber at the water, pale moss at the high tide mark.
@@ -302,6 +369,6 @@ function plantable(x, y, z) {
     y > 0.46 &&
     road(x, z) > border(x, z) &&
     hypot(x - 11, z + 22) > 3.4 &&
-    !(abs(z) < 5.65 && abs(x - bridgeX(z)) < 1.96)
+    !(abs(z) < 5.65 && abs(across(x, z)) < 1.96)
   );
 }

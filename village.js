@@ -5,6 +5,7 @@ const windows = new T.MeshBasicMaterial({
   vertexColors: true,
 });
 const beacon = new T.MeshBasicMaterial({ color: 0xffe3aa });
+const rotors = [];
 const sweepLight = buildVillage();
 function buildVillage() {
   const ivory = 0xffefcf,
@@ -29,7 +30,7 @@ function buildVillage() {
       "varying vec3 localSurface;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nlocalSurface=position;",
+        "#include <begin_vertex>\nlocalSurface=(modelMatrix*vec4(position,1.)).xyz;",
       );
     shader.fragmentShader =
       contactShader +
@@ -1046,7 +1047,176 @@ function buildVillage() {
     cast.castShadow = false;
     return cast;
   }
+  // Painted windmills mark the three outer pastures. Keep the moving
+  // sails in local space so the hub, cloth and ribs share a single pivot.
+  function windmill(x, z, yaw, roof, plaster) {
+    const y = ground(x, z);
+    const m = at(plain, x, y, z, yaw);
+    obstacles.push([x, z, 2.77]);
+    pool(x, z, 4.35, 0.8);
+    turned(
+      m,
+      plaster,
+      [
+        [2.28, -0.48],
+        [2.43, 0.14],
+        [2.31, 0.61],
+        [2.11, 2.8],
+        [1.84, 4.9],
+        [1.74, 7.56],
+        [0, 7.58],
+      ],
+      44,
+    );
+    turned(
+      m,
+      espresso,
+      [
+        [2.46, -0.3],
+        [2.49, 0.22],
+        [2.41, 0.4],
+        [2.32, 0.48],
+      ],
+      44,
+    );
+    for (const [h, r, c] of [
+      [0.46, 2.39, custard],
+      [3.3, 2.16, oak],
+      [3.51, 2.11, ivory],
+      [6.76, 1.96, espresso],
+      [6.99, 2.04, custard],
+    ]) {
+      turned(
+        m,
+        c,
+        [
+          [r - 0.25, h - 0.085],
+          [r - 0.02, h - 0.075],
+          [r, h],
+          [r - 0.025, h + 0.075],
+          [r - 0.28, h + 0.095],
+        ],
+        44,
+      );
+    }
+    turned(
+      m,
+      roof,
+      [
+        [0, 7.08],
+        [2.37, 7.08],
+        [2.49, 7.18],
+        [2.52, 7.32],
+        [2.37, 7.48],
+        [2.1, 7.55],
+        [1.86, 8.05],
+        [1.5, 8.76],
+        [1, 9.21],
+        [0.35, 9.46],
+        [0.14, 9.81],
+        [0, 9.85],
+      ],
+      52,
+    );
+    oval(m, gold, 0, 9.92, 0, 0.24, 0.31, 0.24);
+    for (let i = 0; i < 20; i++) {
+      const seam = at(m, 0, 0, 0, (i * tau) / 20);
+      piping(
+        seam,
+        roof,
+        [
+          [0, 9.44, 0.36],
+          [0, 9.18, 1.07],
+          [0, 8.71, 1.54],
+          [0, 8.02, 1.9],
+          [0, 7.56, 2.11],
+        ],
+        0.045,
+        11,
+        5,
+      );
+      oval(seam, ivory, 0, 7.07, 2.24, 0.39, 0.128, 0.16);
+    }
+    const door = at(m, 0, 0.15, 2.4, 0, -0.091);
+    arch(door, ink, 0.94, 1.82, -0.075);
+    arch(door, roof, 0.79, 1.82, 0.01);
+    frame(door, ivory, 0.87, 1.82, 0.07, 0.124);
+    frame(door, gold, 0.735, 1.82, 0.114, 0.033);
+    oval(door, gold, 0.46, 0.91, 0.118, 0.083, 0.086, 0.084);
+    porthole(at(door, 0, 1.8, 0.12), 0.327);
+    board(m, oak, 0, 0.095, 2.42, 2.24, 0.24, 0.82, 0.106);
+    for (let i = 1; i < 6; i++) {
+      const wall = at(m, 0, 0, 0, (i * tau) / 6);
+      sash(at(wall, 0, 1.13, 2.36, 0, -0.108));
+    }
+    for (let i = 0; i < 6; i++) {
+      const wall = at(m, 0, 0, 0, ((i + 0.5) * tau) / 6);
+      porthole(at(wall, 0, 5.25, 1.92, 0, -0.055), 0.46);
+    }
+    for (const sign of [-1, 1]) {
+      const light = at(m, 1.41 * sign, 0, 2.34);
+      turned(light, oak, [
+        [0.146, -0.18],
+        [0.16, 0.11],
+        [0.099, 0.28],
+        [0.09, 1.2],
+        [0.16, 1.25],
+        [0.16, 1.32],
+      ]);
+      acornLamp(at(light, 0, 1.31, 0));
+    }
+    finish();
+
+    const start = scene.children.length;
+    for (let i = 0; i < 4; i++) {
+      const arm = at(plain, 0, 0, 0, 0, 0, (i * PI) / 2);
+      board(arm, espresso, 0.04, 2.07, 0, 0.172, 4.69, 0.184, 0.078);
+      board(arm, oak, 0.04, 2.13, 0.089, 0.092, 4.49, 0.047, 0.021);
+      board(arm, oak, -0.89, 2.85, 0, 0.081, 3.06, 0.094, 0.035);
+      for (let j = 0; j < 7; j++) {
+        const h = 1.48 + 0.447 * j;
+        board(
+          arm,
+          j === 6 ? custard : ivory,
+          -0.422,
+          h,
+          -0.052,
+          0.88,
+          0.455,
+          0.079,
+          0.038,
+        );
+        board(arm, oak, -0.417, h + 0.196, 0.007, 1.02, 0.051, 0.097, 0.022);
+        oval(arm, gold, 0.047, h + 0.19, 0.12, 0.038, 0.038, 0.025);
+      }
+    }
+    oval(plain, espresso, 0, 0, -0.56, 0.316, 0.316, 0.94);
+    oval(plain, roof, 0, 0, 0.056, 0.473, 0.473, 0.285);
+    oval(plain, custard, 0, 0, 0.274, 0.312, 0.312, 0.151);
+    oval(plain, gold, 0, 0, 0.423, 0.153, 0.153, 0.085);
+    finish();
+    const parts = scene.children.slice(start);
+    const hub = group();
+    hub.position.set(x + sin(yaw) * 2.91, y + 7.82, z + cos(yaw) * 2.91);
+    hub.rotation.y = yaw;
+    hub.add(...parts);
+    rotors.push(hub);
+  }
+
+  const firstBridge = scene.children.length;
   bridge();
+  // Share the original detailed woodwork and lights across the three crossings.
+  for (const part of scene.children.slice(firstBridge)) {
+    for (const dx of bridgeOffsets.slice(1)) {
+      const copy = part.clone();
+      copy.position.x += dx;
+      scene.add(copy);
+    }
+  }
   cottage(11, -22);
-  return lighthouse();
+  const beam = lighthouse();
+  windmill(...millSites[0], 0.77, 0x297e83, 0xffd692);
+  windmill(...millSites[1], 1.16, 0xa14057, 0xffdbcd);
+  windmill(...millSites[2], 0.24, 0xcb5540, 0xa6d7dc);
+  return beam;
 }

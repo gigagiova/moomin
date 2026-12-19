@@ -5,7 +5,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
   />
-  <title>Moomin space • A walk for two</title>
+  <title>Moomin space • A walk with friends</title>
   <link rel="icon" href="art/daisy.svg" />
   <link rel="preload" href="art/welcome.webp" as="image" />
   <link rel="stylesheet" href="style.css" />
@@ -177,7 +177,7 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <use href="#camera-icon" />
             </svg>
-            Join with camera &amp; mic
+            Share camera &amp; mic with room
             <input id="with-media" type="checkbox" role="switch" checked />
           </label>
           <p role="alert" id="issue" hidden></p>
@@ -196,7 +196,7 @@
       </div>
     </main>
     <div id="game" hidden>
-      <div id="badge" hidden>
+      <div id="badge" class="walker-badge" hidden>
         <div class="locket" hidden>
           <video
             autoplay
@@ -209,7 +209,7 @@
         </div>
         <div class="tag">
           <bdi id="partner-name"></bdi>
-          <span id="quiet" aria-label="Muted" hidden
+          <span id="quiet" class="quiet" aria-label="Muted" hidden
             ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <use href="#mic-icon" />
               <use href="#slash" /></svg
@@ -325,7 +325,7 @@
         </button>
         <h2 id="room-title">Your room</h2>
         <p id="status"></p>
-        <button id="meet" class="primary" hidden>Find my partner</button>
+        <button id="meet" class="primary" hidden>Find my friends</button>
         <button id="stop" hidden>Stop sharing camera &amp; mic</button>
         <button id="leave">Leave room</button>
         <small class="key-hints"

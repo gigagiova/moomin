@@ -121,7 +121,8 @@ with sync_playwright() as pw:
         place(-.85,13.8);me.root.rotation.y=0
         other={x:.79,z:13.8,s:0,r:0}
         partner.root.visible=true;partner.root.position.set(other.x,floor(other.x,other.z),other.z)
-        partnerName.textContent="Alex";copy.hidden=true;cam.hidden=mic.hidden=false;sharingControls()
+        guests.set("demo",Object.assign(presence("demo",partner,badge),{model:partner,state:other}))
+        partnerName.textContent="Alex";roomLabel();sharingControls()
         $("#meet").hidden=false;statusLine.textContent="Walking with Alex"
         step(12)
     }""")
