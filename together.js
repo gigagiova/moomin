@@ -23,7 +23,7 @@ $("#close").onclick = () => panel.close();
 $("#leave").onclick = () => location.reload();
 $("#meet").onclick = () => {
   if (other) {
-    for (let dx of [1, -1, 0.5, -0.5, 0])
+    for (let dx of [1.64, -1.64, 1, -1, 0.5, -0.5, 0])
       if (valid(other.x + dx, other.z)) {
         place(other.x + dx, other.z);
         break;

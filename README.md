@@ -4,6 +4,8 @@ A little 3D walk for Moominmamma and Moominpappa. Explore the meadow, cross the 
 
 ![Two walkers in the meadow](views/day.png)
 
+[Meet the two walkers](views/front.png) · [Visit the coast by moonlight](views/coast.png)
+
 ## Start a walk
 
 1. On each computer, [download the ZIP](https://github.com/gigagiova/moomin/archive/refs/heads/main.zip), extract the whole folder, and open **index.html** in a recent desktop Chrome or Edge with WebGL 2 and hardware acceleration enabled.
@@ -11,7 +13,7 @@ A little 3D walk for Moominmamma and Moominpappa. Explore the meadow, cross the 
 3. The second player opens **Walk together**, pastes the code into the field, and clicks **Join**. The second player gets the other character.
 4. For a call, each player clicks **Start video** and allows camera and microphone access. Walking works without media permissions. Use headphones to prevent feedback.
 
-If your browser restricts local files, run `python3 play.py` (Windows: `py play.py`) inside the extracted folder. It opens a local address on your own computer. Each person runs their own copy. Close the terminal to stop it.
+If your browser restricts local files, run `python3 play.py` or, on Windows, `py play.py` inside the extracted folder. It opens a local address on your own computer. Each person runs their own copy. Close the terminal to stop it.
 
 ## Controls
 
@@ -21,6 +23,7 @@ If your browser restricts local files, run `python3 play.py` (Windows: `py play.
 | Run | Hold left Shift while walking |
 | Turn the camera | Drag or use left/right arrows |
 | Zoom | Mouse wheel |
+| Show or hide the control hints | H |
 | Jump ahead 15 minutes | Sun or moon button (host) |
 | Regroup | Together → Find my partner |
 | End the session | Together → Leave walk or close the tab |
@@ -35,10 +38,17 @@ If a connection fails, try a fresh code with both tabs open. Some firewalls, VPN
 
 ## Development
 
-- `world.js` builds deterministic terrain, buildings, foliage and lighting.
-- `walk.js` sculpts and animates the characters, moves the camera and advances the shared sky.
+- `world.js` builds the rolling terrain, winding river, sky and light sources.
+- `village.js` builds the cottage, bridge and lighthouse. `garden.js` fills the valley with trees, rocks and wildflowers.
+- `puppets.js` sculpts continuous surfaces for both walkers and animates their skeletons, expressions and accessories.
+- `lens.js` uses the camera depth buffer to soften distant scenery and shade small creases. It also adds a glow around bright lights.
+- `walk.js` moves the walkers and camera and advances the shared sky.
 - `together.js` manages the two-player connection and call controls.
 - `vendor/` includes Three.js 0.180.0 and PeerJS 1.5.5 with their licenses.
-- `python tests/walk.py` uses Python Playwright and Chromium with fake media devices and a local signaling stub. Install the Playwright Python package and its Chromium browser first. Set CHROMIUM to override the browser path.
+
+The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path.
+
+- `python tests/walk.py` checks walking, time sync, bridge traversal and two-way calls using fake media devices and local signaling. It skips drawing the frames.
+- `python tests/views.py` renders four in-game screenshots in `views/` with scripted player positions and checks for WebGL errors.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

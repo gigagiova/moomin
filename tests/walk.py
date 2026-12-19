@@ -23,9 +23,10 @@ with sync_playwright() as pw:
     ctx.route_web_socket('**/*', route)
     ctx.add_init_script('window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);')
     pages = []
+    errors=[]
     for i in range(2):
         p = ctx.new_page()
-        p.on('pageerror', lambda e: print('ERROR', e))
+        p.on('pageerror', lambda e: errors.append(str(e)))
         p.goto((Path(__file__).resolve().parents[1] / 'index.html').as_uri())
         p.evaluate('renderer.render=()=>{};document.querySelector("#invite").click()')
         pages.append(p)
@@ -40,7 +41,7 @@ with sync_playwright() as pw:
     for p in pages:
         p.wait_for_function('!!other', timeout=20000)
     a.evaluate('keys.add("KeyW");offset+=900')
-    c.wait_for_function('other.z<14&&cycle()>.5')
+    c.wait_for_function('other.z<12.5&&cycle()>.5')
     a.evaluate('keys.clear()')
     print('walk and time synced')
     for p in pages:
@@ -53,3 +54,17 @@ with sync_playwright() as pw:
     a.evaluate('call.click()')
     c.wait_for_function('!stream', timeout=5000)
     print('media stopped')
+    # A straight walk from spawn follows the slanted deck all the way across.
+    result=a.evaluate('''() => {
+      const p=vec(-.85,0,13.8)
+      let maxRise=0
+      for(let i=0;i<380;i++){
+        const next=advance(p,vec(0,0,-.06))
+        maxRise=Math.max(maxRise,Math.abs(floor(p.x,p.z)-floor(next.x,next.z)))
+        p.copy(next)
+      }
+      return [p.z,maxRise]
+    }''')
+    assert result[0]<-6 and result[1]<.14,result
+    assert not errors,errors
+    print('bridge crossing passed')

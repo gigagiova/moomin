@@ -32,8 +32,8 @@ header {
   position: absolute;
   inset: 0 0 auto;
   justify-content: space-between;
-  padding: 24px 3vw 60px;
-  background: linear-gradient(#132e4d59, transparent);
+  padding: 18px 2.45vw 48px;
+  background: linear-gradient(#1b29432e, transparent);
   pointer-events: none;
 }
 nav {
@@ -45,8 +45,18 @@ h1 {
   letter-spacing: -1.6px;
 }
 .brand {
-  text-shadow: 0 2px 6px #25466960;
+  font-size: clamp(21px, 2.4vw, 32px);
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 6px #17384080;
   font-style: italic;
+}
+.brand svg {
+  width: 1.04em;
+}
+nav button {
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 14px;
 }
 button,
 footer,
@@ -75,6 +85,12 @@ button:hover {
   width: 46px;
   padding: 0;
 }
+#time {
+  width: 40px;
+  color: #ffefb3;
+  background: #152b40ab;
+  backdrop-filter: blur(8px);
+}
 #invite {
   background: #fff8df;
   color: #213e37;
@@ -90,16 +106,25 @@ main {
   pointer-events: none;
 }
 footer {
-  font-size: 13px;
-  padding: 11px 20px;
-  gap: 22px;
+  transition:
+    opacity 0.45s,
+    transform 0.45s;
+  background: #122832b5;
+  padding: 8px 17px;
+  font-size: 12px;
+  gap: 15px;
+  bottom: 18px;
   backdrop-filter: blur(8px);
+}
+.walking footer {
+  opacity: 0;
+  transform: translate(-50%, 8px);
 }
 kbd {
   border: 1px solid #fff5;
   border-radius: 6px;
-  padding: 4px 6px;
-  font: 600 12px system-ui;
+  padding: 3px 5px;
+  font: 600 11px system-ui;
   color: #ffdf91;
 }
 aside {
@@ -180,15 +205,18 @@ video {
   display: none !important;
 }
 @media (max-width: 850px) {
+  header {
+    padding-top: 12px;
+  }
   .brand {
-    font-size: 22px;
+    gap: 4px;
   }
   nav {
     flex-wrap: wrap;
     justify-content: end;
     max-width: 65%;
   }
-  button {
+  nav button {
     font-size: 12px;
     padding: 0 10px;
   }
@@ -196,7 +224,7 @@ video {
     gap: 10px;
     font-size: 11px;
   }
-  footer span:last-child {
+  footer span:nth-last-child(-n + 2) {
     display: none;
   }
   video {
