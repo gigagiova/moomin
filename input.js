@@ -139,7 +139,9 @@ canvas.onpointermove = (e) => {
     zoom = clamp((zoom * span(last)) / span(e), view.closest, view.farthest);
   } else {
     const sensitivity =
-      e.pointerType === "touch" ? clamp(4 / innerWidth, 0.006, 0.011) : 0.006;
+      e.pointerType === "touch"
+        ? clamp(4 / viewport.width, 0.006, 0.011)
+        : 0.006;
     turnView((last.clientX - e.clientX) * sensitivity);
     pitch = clamp(pitch + (e.clientY - last.clientY) * 0.005, -0.24, 1.12);
   }

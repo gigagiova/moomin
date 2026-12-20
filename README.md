@@ -114,6 +114,7 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 - `python tests/wildlife.py` checks butterfly landings, the sheep's rainbow, the squirrel's perch, frog audio and instance limits.
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
 - `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
+- `python tests/viewport.py` checks the lobby, canvas, joystick and video positioning when an installed iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.

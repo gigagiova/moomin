@@ -20,32 +20,70 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(51.5, 1, 0.08, 350),
   renderer = new T.WebGLRenderer({ canvas: gameCanvas, antialias: false });
 document.body.append(renderer.domElement);
-const safeArea = {};
+const safeArea = {},
+  viewport = { width: 0, height: 0 };
 let drawScale = 1;
 function resize() {
-  // Only the floating video frames need insets. Keep the 3D view edge to edge.
-  const layout = getComputedStyle(document.documentElement);
+  const root = document.documentElement;
+  const layout = getComputedStyle(root);
   for (const edge of ["top", "right", "bottom", "left"])
     safeArea[edge] = parseFloat(layout.getPropertyValue("--safe-" + edge)) || 0;
-  camera.aspect = innerWidth / innerHeight;
+
+  // An iPhone Home Screen app can start behind the status bar while
+  // excluding it from the reported height. Only reclaim missing insets
+  // when the app spans the width of the display.
+  let minimum = "";
+  if (navigator.standalone) {
+    const w = root.clientWidth;
+    // Some iOS versions keep screen.width in portrait on rotation.
+    let fullHeight = 0;
+    if (w === screen.width) fullHeight = screen.height;
+    else if (w === screen.height) fullHeight = screen.width;
+    const gap = fullHeight - root.clientHeight;
+    if (gap >= 0 && gap <= safeArea.top + safeArea.bottom + 1)
+      minimum = fullHeight + "px";
+  }
+  if (document.body.style.minHeight !== minimum)
+    document.body.style.minHeight = minimum;
+
+  // CSS owns the canvas size. Match the camera and WebGL buffer to the
+  // actual box without writing window.innerHeight back as an inline style.
+  const width = gameCanvas.clientWidth,
+    height = gameCanvas.clientHeight;
+  if (!width || !height) return;
+  const density =
+    drawScale *
+    min(
+      devicePixelRatio,
+      1.5,
+      1920 / width,
+      Math.sqrt(2200000 / (width * height)),
+    );
+  if (
+    viewport.width === width &&
+    viewport.height === height &&
+    renderer.getPixelRatio() === density
+  )
+    return;
+  viewport.width = width;
+  viewport.height = height;
+  camera.aspect = width / height;
   // Give the pair enough horizontal space even on a tall phone.
   const portrait = clamp(0.82 / camera.aspect, 1, 1.72);
   camera.fov = T.MathUtils.radToDeg(
     2 * Math.atan(Math.tan(T.MathUtils.degToRad(51.5) / 2) * portrait),
   );
   camera.updateProjectionMatrix();
-  const pixels = innerWidth * innerHeight;
-  const density = min(
-    devicePixelRatio,
-    1.5,
-    1920 / innerWidth,
-    Math.sqrt(2200000 / pixels),
-  );
-  renderer.setPixelRatio(density * drawScale);
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setDrawingBufferSize(width, height, density);
 }
 resize();
-window.onresize = resize;
+new ResizeObserver(resize).observe(gameCanvas);
+window.addEventListener("resize", resize);
+window.addEventListener("pageshow", resize);
+window.visualViewport?.addEventListener("resize", resize);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) resize();
+});
 // Protect motion and video on slower laptops. Ignore isolated stalls and
 // background tabs. Only resize after a sustained change in frame times.
 let frameTime = 0,

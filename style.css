@@ -27,7 +27,13 @@
     system-ui,
     sans-serif;
 }
+/* The canvas, lobby and controls share one rectangle, even when WebKit
+   reports a shorter viewport for the installed app. */
 body {
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
   background: #85bdec;
@@ -85,7 +91,7 @@ button:focus-visible,
   stroke-linejoin: round;
 }
 #entrance {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 2;
   overflow: auto;
@@ -504,7 +510,7 @@ h2 {
 /* Only the other walker wears a locket. Its origin is the tip under the name. */
 .walker-badge {
   --size: clamp(78px, min(16vh, 18vw), 158px);
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   z-index: 1;
@@ -592,8 +598,10 @@ h2 {
   color: #ffbeaa;
 }
 canvas {
-  position: fixed;
+  position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
   touch-action: none;
   cursor: grab;
@@ -611,7 +619,7 @@ footer span {
   gap: 9px;
 }
 nav {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   right: 18px;
   top: 16px;
@@ -669,7 +677,7 @@ nav button:enabled:hover,
 }
 footer,
 aside {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   left: 50%;
   bottom: 18px;
@@ -836,7 +844,7 @@ body:not(.touch) .touch-only,
   -webkit-user-select: text;
 }
 #stick {
-  position: fixed;
+  position: absolute;
   z-index: 1;
   right: var(--pad-x);
   bottom: var(--pad-y);
