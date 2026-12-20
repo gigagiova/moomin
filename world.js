@@ -20,8 +20,13 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(51.5, 1, 0.08, 350),
   renderer = new T.WebGLRenderer({ canvas: gameCanvas, antialias: false });
 document.body.append(renderer.domElement);
+const safeArea = {};
 let drawScale = 1;
 function resize() {
+  // Only the floating video frames need insets. Keep the 3D view edge to edge.
+  const layout = getComputedStyle(document.documentElement);
+  for (const edge of ["top", "right", "bottom", "left"])
+    safeArea[edge] = parseFloat(layout.getPropertyValue("--safe-" + edge)) || 0;
   camera.aspect = innerWidth / innerHeight;
   // Give the pair enough horizontal space even on a tall phone.
   const portrait = clamp(0.82 / camera.aspect, 1, 1.72);

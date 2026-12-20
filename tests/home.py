@@ -10,6 +10,17 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 url = os.getenv("GAME_URL") or (root / "index.html").as_uri()
 hosted = url.startswith("https:")
+
+
+def check_iphone_metadata(page):
+    def content(name):
+        return page.locator(f'meta[name="{name}"]').get_attribute("content")
+
+    assert "viewport-fit=cover" in content("viewport")
+    assert content("apple-mobile-web-app-capable") == "yes"
+    assert content("apple-mobile-web-app-status-bar-style") == "black-translucent"
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=os.environ.get("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
@@ -25,6 +36,7 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script("window.requestAnimationFrame = f => { window.tick = f }")
     page.goto(url, timeout=60000)
+    check_iphone_metadata(page)
     saved = "JSON.parse(localStorage.getItem('moomin-space.profile'))"
     assert page.locator('#entry input[type="text"]').count() == 2
     assert not page.locator("#name").count() and not page.is_visible("#forget")
@@ -97,6 +109,12 @@ with sync_playwright() as pw:
         and not page.locator(".choice :checked").count()
     )
     assert not page.is_visible("#forget") and page.evaluate(saved) is None
+    if hosted:
+        ctx.set_offline(True)
+        page.reload()
+        assert page.get_by_text("Try again").is_visible()
+        check_iphone_metadata(page)
+        print("iPhone full viewport metadata verified online and offline")
     assert not errors, errors
     print(
         "Username-only entry, media opt-out, relaunch and forgetting the profile passed"

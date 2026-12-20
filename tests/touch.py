@@ -21,11 +21,16 @@ with sync_playwright() as pw:
     )
     ctx.route_web_socket("**/*", lambda sock: sock.send('{"type":"OPEN"}'))
     page = ctx.new_page()
+    touch = ctx.new_cdp_session(page)
+    portrait = dict(top=59, right=0, bottom=34, left=0)
+    landscape = dict(top=0, right=59, bottom=21, left=59)
+    touch.send("Emulation.setSafeAreaInsetsOverride", {"insets": portrait})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     # Advance the real movement loop deterministically and only draw for captures.
     page.add_init_script("""
+        Object.defineProperty(navigator, "standalone", {value: true})
         window.requestAnimationFrame = f => { window.renderFrame = f }
         const original = HTMLCanvasElement.prototype.getContext
         HTMLCanvasElement.prototype.getContext = function(name, opts) {
@@ -44,7 +49,47 @@ with sync_playwright() as pw:
           return me.root.position.toArray()
         }
     }""")
-    touch = ctx.new_cdp_session(page)
+
+    def screen(insets, lobby=False):
+        w, h = page.viewport_size["width"], page.viewport_size["height"]
+        art = page.locator(".postcard" if lobby else "canvas").bounding_box()
+        assert art["x"] == art["y"] == 0, art
+        assert art["width"] == w and art["height"] >= h, art
+        for el in ["#entry", "#enter"] if lobby else ["nav", "#stick"]:
+            rect = page.locator(el).bounding_box()
+            assert rect, el
+            assert insets["left"] <= rect["x"] <= w - insets["right"] - rect["width"], (
+                el,
+                rect,
+            )
+            assert (
+                insets["top"] <= rect["y"] <= h - insets["bottom"] - rect["height"]
+            ), (el, rect)
+
+    def video_edges(insets):
+        # Pin the partner's hat near each edge, including behind the camera cutout.
+        bounds = page.evaluate("""() => {
+            const anchor = partner.crownAnchor, saved = anchor.getWorldPosition
+            const friend = guests.get("demo")
+            locket.hidden = false
+            const frames = [[0,.98],[-1,0],[1,0],[0,-.99]].map(([x,y]) => {
+                anchor.getWorldPosition = v => v.set(x, y, 0).unproject(camera)
+                friend.update()
+                return badge.getBoundingClientRect().toJSON()
+            })
+            anchor.getWorldPosition = saved
+            locket.hidden = true
+            friend.update()
+            return frames
+        }""")
+        w, h = page.viewport_size["width"], page.viewport_size["height"]
+        for frame in bounds:
+            assert frame["height"] > 40 and frame["top"] >= insets["top"], frame
+            assert frame["bottom"] <= h - insets["bottom"], frame
+            assert (
+                frame["left"] >= insets["left"]
+                and frame["right"] <= w - insets["right"]
+            ), frame
 
     def gesture(kind, *points):
         touch.send(
@@ -75,6 +120,7 @@ with sync_playwright() as pw:
         assert 0 < hints["x"] < hints["x"] + hints["width"] < x
         return round(x + r), round(y + r)
 
+    screen(portrait, lobby=True)
     capture("entry")
     page.locator(".choice").last.tap()
     page.fill("#username", "Fern")
@@ -83,6 +129,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!copy.disabled", polling=50)
     assert page.is_visible("#stick") and page.is_visible("footer.touch-only")
     assert not page.is_visible("footer.key-hints")
+    screen(portrait)
     x, y = centre()
     capture("portrait")
     initial = page.evaluate("step()")
@@ -130,9 +177,13 @@ with sync_playwright() as pw:
     assert page.evaluate(
         """[me,partner].every(w=>Math.abs(w.crownAnchor.getWorldPosition(vec()).project(camera).x)<.65)"""
     )
+    video_edges(portrait)
     gesture("Start", (x, y - 36))
+    touch.send("Emulation.setSafeAreaInsetsOverride", {"insets": landscape})
     page.set_viewport_size({"width": 844, "height": 390})
     page.wait_for_function("!steering && camera.aspect>2", polling=50, timeout=3000)
+    screen(landscape)
+    video_edges(landscape)
     x, y = centre()
     capture("landscape")
     gesture("End")
@@ -152,6 +203,7 @@ with sync_playwright() as pw:
     )
     page.locator("#leave").tap()
     page.locator("#stick").wait_for(state="hidden", timeout=2500)
+    screen(landscape, lobby=True)
     capture("entry-wide")
     assert not errors, errors
     print("side-by-side framing, orientation change, landscape walk and menu passed")

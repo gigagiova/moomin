@@ -10,6 +10,8 @@ A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in
 
 Open the [game link](https://moomin-space.orange-sole-6240.chatgpt.site/) on each phone. In Safari on iPhone, tap **Share → Add to Home Screen → Add**. In Chrome on Android, tap **Add to Home Screen** in the lobby and follow the prompt or the instructions. Launch the new icon and enter a room once. Some phones keep app and browser data separate.
 
+On iPhone, leave **Open as Web App** on if Safari shows that option. The lobby and valley extend behind the clock and battery icons, which iOS keeps visible. If an older installation still shows a solid strip, close the app from the app switcher and reopen it from the Home Screen.
+
 The lobby remembers your username, character and camera/mic switch locally when you enter. You can edit them next time or select **Forget profile**. Usernames are visible to your room and can be shared by multiple players. They are not verified accounts. The game never saves your room code or starts a call on launch. Internet access is required for the hosted game.
 
 ## Enter a room
@@ -108,7 +110,7 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 - `python tests/sounds.py` renders footsteps from the real walk cycle and checks stereo, muting, call volume and delays between sound cues offline.
 - `python tests/wildlife.py` checks butterfly landings, the sheep's rainbow, the squirrel's perch, frog audio and instance limits.
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
-- `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
+- `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.

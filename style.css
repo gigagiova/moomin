@@ -17,6 +17,10 @@
   --moss: #367663;
   --parchment: #fff7e0;
   --heading: Caprasimo, Georgia, serif;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   color: var(--evergreen);
   font:
     800 16px/1.3 Nunito,
@@ -28,6 +32,18 @@ body {
   overflow: hidden;
   background: #85bdec;
   user-select: none;
+}
+/* The artwork fills the screen. Give iOS's white icons contrast over the sky. */
+@media (display-mode: standalone) {
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: calc(var(--safe-top) * 1.6);
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(#142b397a, transparent);
+  }
 }
 [hidden] {
   display: none !important;
@@ -576,6 +592,8 @@ h2 {
   color: #ffbeaa;
 }
 canvas {
+  position: fixed;
+  inset: 0;
   display: block;
   touch-action: none;
   cursor: grab;
@@ -790,12 +808,13 @@ body:not(.touch) .touch-only,
 .touch {
   --pad: clamp(110px, 31vmin, 148px);
   --edge: clamp(16px, 5vmin, 34px);
-  --pad-x: calc(var(--edge) + env(safe-area-inset-right, 0px));
-  --pad-y: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+  --pad-x: calc(var(--edge) + var(--safe-right));
+  --pad-y: calc(var(--edge) + var(--safe-bottom));
 }
 .touch nav {
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  right: calc(10px + env(safe-area-inset-right, 0px));
+  top: calc(10px + var(--safe-top));
+  right: calc(10px + var(--safe-right));
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
 }
 .touch .tools button,
 .touch #close {
@@ -810,8 +829,8 @@ body:not(.touch) .touch-only,
   font-size: 16px;
 }
 .touch .postcard {
-  padding-top: max(31px, env(safe-area-inset-top, 0px));
-  padding-bottom: max(28px, env(safe-area-inset-bottom, 0px));
+  padding-top: max(31px, var(--safe-top));
+  padding-bottom: max(28px, var(--safe-bottom));
 }
 .touch #status {
   -webkit-user-select: text;
@@ -894,9 +913,7 @@ footer.touch-only {
   border-radius: 18px;
   white-space: normal;
   width: max-content;
-  max-width: calc(
-    100vw - var(--pad-x) - var(--pad) - 22px - env(safe-area-inset-left, 0px)
-  );
+  max-width: calc(100vw - var(--pad-x) - var(--pad) - 22px - var(--safe-left));
 }
 footer.touch-only strong {
   display: block;
@@ -930,15 +947,12 @@ body:has(aside:not([hidden])) footer {
     height: 44px;
   }
   .touch .postcard {
-    --form-width: min(
-      600px,
-      94vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
-    );
+    --form-width: min(600px, 94vw - var(--safe-left) - var(--safe-right));
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 7px;
-    padding-block: 9px max(16px, env(safe-area-inset-bottom, 0px));
+    padding-block: max(9px, var(--safe-top)) max(16px, var(--safe-bottom));
     background-position: 70% center;
   }
   .touch h1 {

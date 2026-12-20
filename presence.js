@@ -87,16 +87,29 @@ function presence(id, partner, card) {
     const x = ((1 + point.x) * innerWidth) / 2,
       y = ((1 - point.y) * innerHeight) / 2 - 5;
     const height = badge.offsetHeight;
-    const scale = clamp((y - 10) / height, 0.57, guests.size > 2 ? 0.76 : 1);
+    const headroom = y - safeArea.top;
+    const scale = clamp(
+      (headroom - 10) / height,
+      0.57,
+      guests.size > 2 ? 0.76 : 1,
+    );
     const border = (badge.offsetWidth * scale) / 2 + 8;
     // When the camera gets right up against a tree or a slope there may
     // be no headroom. Move the frame beside the hat until it fits again.
     const shift =
-      y < height * scale
+      headroom < height * scale
         ? (x < innerWidth * 0.5 ? 1 : -1) * (border + innerHeight * 0.12)
         : 0;
-    const left = clamp(x + shift, border, innerWidth - border);
-    const bottom = max(y, height * scale + 6);
+    const left = clamp(
+      x + shift,
+      safeArea.left + border,
+      innerWidth - safeArea.right - border,
+    );
+    const bottom = clamp(
+      y,
+      safeArea.top + height * scale + 6,
+      innerHeight - safeArea.bottom,
+    );
     badge.style.transform =
       "translate3d(" +
       left +
