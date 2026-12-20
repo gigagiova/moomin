@@ -25,9 +25,11 @@ While you walk, each friend’s name and video follow their character. Turn to f
 
 [Meet the walkers](views/front.png) · [See Moominmamma’s dress in motion](views/dress.webp) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Walk after dark](views/night.png) · [Follow the moonlit coast](views/coast.png)
 
-[Cross the western bridge](views/west.png) · [Visit the windmill at night](views/windmill.png)
+[Catch the sunlight in the flowers](views/sunshine.png) · [Watch the lanterns come on](views/dusk.png) · [Cross the western bridge](views/west.png) · [Visit the windmill at night](views/windmill.png)
 
 ## Controls
+
+The camera eases behind you as you walk. Hold a direction to keep going straight even as the view turns. Release and start again to walk relative to the new view. If you look around while walking, the camera gives you a moment before following again. Stop walking and it stays where you left it.
 
 **On a phone or tablet**, drag the [flower in the lower right](views/mobile.png) in the direction you want to go. Push it toward the rim to run. Lift your thumb to stop. Swipe the scenery with your other thumb to turn the camera, or pinch with two fingers on the scenery to zoom. Tap **…** to see the controls again.
 
@@ -54,11 +56,11 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 ## Development
 
 - `start.js` checks WebGL 2 availability before loading the game. `world.js` creates the renderer, shared textures and lights. If the frame rate stays low, the game reduces the drawing resolution and restores it when there is enough headroom.
-- `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` uses their outlines to draw foam and ripples.
+- `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` draws the sky, drifting pollen and reflections on the water.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse.
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
 - `puppets.js` sculpts and animates the walkers. Moominmamma’s skirt has two rings of spring-driven folds. The scallops respond first, then the heavier satin and lace follow.
-- `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights.
+- `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights. It samples the sun’s shadow map to draw shafts of light through the trees and matching patches of light on the path.
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
 - `presence.js` anchors each remote video above the matching character and positions their voice using Web Audio.
@@ -69,9 +71,10 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
 - `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
+- `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.
-- `python tests/views.py` renders the entrance and nine scripted views in `views/` and checks for WebGL errors.
+- `python tests/views.py` renders the entrance and eleven scenes in `views/`. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

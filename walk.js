@@ -126,9 +126,11 @@ function daylight(t) {
   ambient.groundColor.set(0xffc49d).lerp(rgb(0x694e89), night);
   sun.intensity = 3.55 - night * 2.19;
   ambient.intensity = 1.13 - night * 0.58;
-  bounce.intensity = 0.63 - night * 0.34;
+  bounce.intensity = 0.76 - night * 0.47;
   bounce.color.set(0xfff9f1).lerp(rgb(0x96bdff), night);
   starMat.opacity = night;
+  pollen.visible = night < 1;
+  stars.visible = flies.visible = night > 0;
   fireMat.opacity = night * (0.82 + 0.18 * sin(3 * t));
   flies.position.set(0.54 * sin(t * 0.4), 0.23 * sin(t), 0.4 * cos(t * 0.57));
   glow.color.set(0xffefba).lerp(rgb(0xffb83d), night);
@@ -154,10 +156,11 @@ const rays = vec(),
   up = vec(0, 1, 0);
 function trackSun(p, night) {
   rays.set(
-    34 - 23 * night,
-    30 - 8 * night - 10 * twilight.value,
-    -12 - 24 * night,
+    27 - 16 * night,
+    17.5 + 4.5 * night - 7 * twilight.value,
+    -38 + 2 * night,
   );
+  sunDirection.value.copy(rays).normalize();
   lightRight.crossVectors(up, rays).normalize();
   lightUp.crossVectors(rays, lightRight).normalize();
   const cell = (2 * sun.shadow.camera.right) / sun.shadow.mapSize.x;
@@ -187,6 +190,21 @@ function advance(p, step) {
   if (valid(next.x, z)) x = next.x;
   if (valid(x, next.z)) z = next.z;
   return vec(x, p.y, z);
+}
+// Automatic turns rotate only the camera, following the walker's
+// actual path around obstacles.
+function followHeading(heading, speed, dt) {
+  // Give a drag, pinch or arrow-key turn time to settle. Stay put at rest,
+  // and ease in on a sustained walk so a tiny correction won't swing the view.
+  followTime = pointers.size ? -lookPause : followTime + dt;
+  if (!speed) followTime = min(followTime, 0);
+  if (followTime <= 0.08) return;
+  const step =
+    dt * smooth((followTime - 0.08) / 0.26) * min(1, speed / walkSpeed);
+  const delta = heading - yaw;
+  const angle = Math.atan2(sin(delta), cos(delta));
+  const limit = 2.35 * step;
+  yaw += clamp(angle * (1 - Math.exp(-4.5 * step)), -limit, limit);
 }
 let previousDistance = zoom,
   framing,
@@ -325,7 +343,8 @@ function frame(now) {
     t = now * 0.001;
   last = now;
   let night = daylight(t);
-  yaw += (down("ArrowLeft") - down("ArrowRight")) * dt * 2;
+  const turn = down("ArrowLeft") - down("ArrowRight");
+  if (turn) turnView(turn * dt * 2);
   const move = walkingVelocity();
   const p = me.root.position;
   let v = move.length();
@@ -344,6 +363,7 @@ function frame(now) {
     }
     me.root.rotation.y += Math.atan2(sin(a), cos(a)) * min(1, dt * 14);
   }
+  followHeading(me.root.rotation.y, v, dt);
   sendState(now, p, me.root.rotation.y, v);
   for (const guest of guests.values()) {
     if (!guest.state) continue;

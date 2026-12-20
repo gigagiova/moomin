@@ -107,6 +107,7 @@ const sky = new T.Mesh(
       haze: { value: scene.fog.color },
       night: darkness,
       dusk: twilight,
+      toSun: sunDirection,
       pattern: { value: grainMap },
       clouds: { value: cloudBanks() },
       time: clockTime,
@@ -119,7 +120,7 @@ const sky = new T.Mesh(
    gl_Position.z=gl_Position.w;
  }`,
     fragmentShader: `
- uniform vec3 haze;
+ uniform vec3 haze,toSun;
  uniform float night,dusk,time;
  uniform sampler2D pattern, clouds;
  varying vec3 v;
@@ -131,9 +132,9 @@ const sky = new T.Mesh(
    c+=vec3(.17,.18,.09)*(1.-night)*exp(-9.*y);
    c+=night*vec3(.098,.024,.041)*exp(-pow(abs(y-.08)*14.,2.));
    c=mix(c,vec3(1.,.51,.34),.75*dusk*exp(-y*6.));
-   vec3 ray=normalize(vec3(.73,.41,-.49));
-   float sunGap=distance(d,ray);
-   c+=vec3(1.,.84,.5)*(1.-night)*(.57*exp(-sunGap*2.3)+4.*exp(-sunGap*16.));
+   float sunGap=distance(d,toSun);
+   float shine=(1.-night)*(.29*exp(-sunGap*4.4)+2.3*exp(-sunGap*15.));
+   c+=vec3(1.,.78,.44)*shine;
 
    // The pearl disk scatters a warm veil across the nearer cloud rims.
    vec3 moon=normalize(vec3(.008,.22,-1.));
@@ -161,6 +162,11 @@ const sky = new T.Mesh(
    float coverage=cloud.a*smoothstep(.003,.109,y)*(.72+.28*cloud.b);
    coverage*=1.-night*(.23+.72*(1.-smoothstep(.05,.101,m)));
    c=mix(c,bank,coverage);
+   c+=vec3(1.,.72,.41)*shine*(.4+coverage*(.2+.65*cloud.g));
+   // A narrow apricot and opal halo breaks up behind the passing clouds.
+   vec3 bands=(sunGap-vec3(.265,.279,.293))*29.;
+   c+=vec3(.23,.18,.27)*exp(-bands*bands)*(1.-coverage)*(1.-night);
+   c+=vec3(3.9,3.47,1.9)*(1.-night)*(1.-.7*coverage)*(1.-smoothstep(.049,.054,sunGap));
    gl_FragColor=vec4(c,1.);
  }`,
   }),
@@ -169,6 +175,63 @@ const sky = new T.Mesh(
 // can skip cloud and wave shading behind the opaque scenery.
 sky.renderOrder = 0.5;
 scene.add(sky);
+
+// Drift through a repeating volume of pollen. Fade before the edges of
+// the volume so each mote stays put in the world as we turn or walk past.
+function pollenField() {
+  const state = seed;
+  seed = 8723;
+  const points = [];
+  for (let i = 0; i < 640; i++)
+    points.push(rand() * 26, rand() * 8, rand() * 26);
+  seed = state;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  const height = { value: 1 };
+  const mat = new T.ShaderMaterial({
+    uniforms: { seconds: clockTime, night: darkness, height },
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    vertexShader: `
+      uniform float seconds,night,height;
+      varying float glint, alpha;
+      void main(){
+        vec3 halfSize=vec3(13.,4.,13.);
+        float phase=position.x*5.2+position.z;
+        float t=seconds*.73+phase;
+        vec3 wind=vec3(seconds*.073+.29*sin(t),.2*sin(1.37*t),.23*cos(.81*t));
+        vec3 d=mod(position+wind-cameraPosition+halfSize,2.*halfSize)-halfSize;
+        float r=length(d);
+        float fade=smoothstep(1.2,2.7,r)*(1.-smoothstep(8.,13.,r));
+        fade*=1.-smoothstep(2.5,4.,abs(d.y));
+        glint=pow(max(0.,cos(2.16*t)),8.);
+        alpha=fade*(1.-night)*(.52+.28*sin(.7*t)+.85*glint);
+        vec4 v=viewMatrix*vec4(cameraPosition+d,1.);
+        gl_Position=projectionMatrix*v;
+        float diameter=.108+.034*cos(phase)+.22*glint;
+        gl_PointSize=clamp(height*projectionMatrix[1][1]*.5*diameter/max(.1,-v.z),2.,56.);
+      }`,
+    fragmentShader: `
+      varying float glint,alpha;
+      void main(){
+        vec2 p=abs(gl_PointCoord*2.-1.);
+        float r=length(p);
+        float halo=max(0.,1.-r);
+        float spark=glint*halo*exp(-56.*p.x*p.y);
+        float core=1.-smoothstep(.045,.31-.16*glint,r);
+        vec3 golden=vec3(1.,.56,.105)*halo*halo*.48;
+        vec3 pearl=vec3(1.7,1.24,.47)*(core+spark);
+        gl_FragColor=vec4(golden+pearl,alpha);
+      }`,
+  });
+  const pollen = new T.Points(geo, mat);
+  pollen.frustumCulled = false;
+  pollen.onBeforeRender = () => (height.value = renderer.domElement.height);
+  scene.add(pollen);
+  return pollen;
+}
+const pollen = pollenField();
 
 // Shallow ripples in the river give way to a broader swell at sea.
 // Allocate vertices along the shoreline and stretch the last rows to the horizon.
@@ -241,6 +304,7 @@ const waterMat = new T.ShaderMaterial({
     time: clockTime,
     night: darkness,
     dusk: twilight,
+    toSun: sunDirection,
     noiseMap: { value: grainMap },
     fog: { value: scene.fog.color },
     shoreMap: { value: null },
@@ -266,7 +330,7 @@ const waterMat = new T.ShaderMaterial({
   varying float slope;
   uniform float time,night,dusk;
   uniform sampler2D noiseMap,shoreMap,shadeMap;
-  uniform vec3 fog;
+  uniform vec3 fog,toSun;
   void main(){
     vec3 dir=normalize(point-cameraPosition);
     float dist=length(point-cameraPosition);
@@ -291,7 +355,8 @@ const waterMat = new T.ShaderMaterial({
     float wave=texture2D(noiseMap,ripple*vec2(.012,.065)+wind+.018*a.r,-1.7).g;
     float chop=texture2D(noiseMap,ripple*vec2(.024,.121)-wind+.034*b,-1.65).r;
     float peak=.48*wave+.34*chop+.18*crest;
-    float spec=pow(clamp(dot(normalize(dir.xz),normalize(vec2(.43,-.91))),0.,1.),48.);
+    vec2 shineDir=mix(normalize(toSun.xz),normalize(vec2(.43,-.91)),night);
+    float spec=pow(clamp(dot(normalize(dir.xz),shineDir),0.,1.),48.);
     c*=.64+.77*peak;
     c+=vec3(.11,.087,.154)*spec*peak;
     c*=1.-.52*river*exp(-pow(abs(p.x-1.62+p.y*.3+48.*clamp(floor((1.62-p.x)/48.+.5),0.,2.)),2.)*.104);
@@ -311,6 +376,7 @@ const waterMat = new T.ShaderMaterial({
     float white=smoothstep(.676-.103*spec,.779-.076*spec,peak);
     c+=mix(vec3(1.5,2.,2.2),vec3(1.,.76,.81),night)*white*(.28+2.4*spec);
     c+=vec3(.68,.75,1.)*pow(a.g,7.)*spec;
+    c+=vec3(2.4,1.63,.65)*(1.-night)*spec*smoothstep(.57,.72,peak);
     // Small scalloped lap lines dissolve as ripples race along the bank.
     float depth=level+.29*(crest-.5)+.047*slope;
     float rim=1.-smoothstep(.016,.11,abs(depth-.56));

@@ -24,9 +24,12 @@ onkeyup = (e) => keys.delete(e.code);
 const down = (k) => (keys.has(k) ? 1 : 0);
 const stick = $("#stick"),
   thumb = $("#thumb");
-const stickVelocity = vec(),
+const keyDirection = vec(),
+  stickVelocity = vec(),
   pointers = new Map();
-let steering = null;
+let steering = null,
+  followTime = 0,
+  movementYaw;
 const touchScreen =
   navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
 if (touchScreen) document.body.classList.add("touch");
@@ -43,9 +46,30 @@ function walkingVelocity() {
     0,
     down("KeyS") - down("KeyW") + down("ArrowDown") - down("ArrowUp"),
   );
+  // A new key direction or thumb push starts relative to the current view.
+  // Keep that reference while held so the following camera can't steer us
+  // into a circle. Changes in stick angle still steer within the same push.
+  if (!move.equals(keyDirection)) {
+    keyDirection.copy(move);
+    movementYaw = undefined;
+  }
   if (move.lengthSq()) move.setLength(down("ShiftLeft") ? runSpeed : walkSpeed);
   else move.copy(stickVelocity);
-  return move.applyAxisAngle(up, yaw);
+  if (!move.lengthSq()) {
+    movementYaw = undefined;
+    return move;
+  }
+  movementYaw ??= yaw;
+  return move.applyAxisAngle(up, movementYaw);
+}
+
+// A manual turn steers both the view and the held direction. Give the
+// player time to look around before the camera starts following again.
+const lookPause = 0.9;
+function turnView(delta) {
+  yaw += delta;
+  if (movementYaw !== undefined) movementYaw += delta;
+  followTime = -lookPause;
 }
 
 // Only the first finger on the flower steers. Keep its capture even
@@ -64,6 +88,7 @@ function steer(e) {
     walkSpeed * clamp((reach - 0.11) / 0.41, 0, 1) +
     (runSpeed - walkSpeed) * smooth((reach - 0.7) / 0.34);
   stickVelocity.set(dx, 0, dz).setLength(speed);
+  if (!speed && !keyDirection.lengthSq()) movementYaw = undefined;
   stick.classList.toggle("running", speed > walkSpeed);
 }
 stick.onpointerdown = (e) => {
@@ -82,6 +107,7 @@ stick.onpointerdown = (e) => {
 stick.onpointermove = steer;
 function releaseStick() {
   steering = null;
+  if (!keyDirection.lengthSq()) movementYaw = undefined;
   stickVelocity.set(0, 0, 0);
   thumb.style.transform = "";
   stick.classList.remove("active", "running");
@@ -114,7 +140,7 @@ canvas.onpointermove = (e) => {
   } else {
     const sensitivity =
       e.pointerType === "touch" ? clamp(4 / innerWidth, 0.006, 0.011) : 0.006;
-    yaw -= (e.clientX - last.clientX) * sensitivity;
+    turnView((last.clientX - e.clientX) * sensitivity);
     pitch = clamp(pitch + (e.clientY - last.clientY) * 0.005, -0.24, 1.12);
   }
 };
@@ -138,6 +164,8 @@ for (const surface of [stick, canvas])
 function resetInput() {
   keys.clear();
   pointers.clear();
+  keyDirection.set(0, 0, 0);
+  followTime = 0;
   releaseStick();
 }
 window.addEventListener("blur", resetInput);

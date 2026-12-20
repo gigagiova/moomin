@@ -9,6 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 # Player, partner, camera (yaw, pitch, distance) or default, clock offset, time.
 VIEWS = {
     "day": ((-1.16, 14.4, -0.26), (-0.01, 11.92, -0.14), None, 0, 3.48),
+    "sunshine": (
+        (-4.1, 13.2, -0.28),
+        (-3.04, 10.48, -0.35),
+        (-0.35, -0.11, 3.55),
+        0,
+        3.7,
+    ),
+    "dusk": ((-1.16, 14.4, -0.26), (-0.01, 11.92, -0.14), None, 512, 3.48),
     "night": ((-0.97, 13.95, -0.26), (0.26, 11.41, -0.15), None, 900, 3.48),
     "coast": (
         (16.94, -24.67, -0.32),
@@ -105,7 +113,7 @@ with sync_playwright() as pw:
     for name, view in VIEWS.items():
         page.evaluate(
             "hidden => game.hidden=hidden",
-            name in ("river", "front", "coast", "west", "windmill"),
+            name in ("sunshine", "dusk", "river", "front", "coast", "west", "windmill"),
         )
         error = page.evaluate(
             """
@@ -125,14 +133,17 @@ with sync_playwright() as pw:
             partner.root.rotation.y = r
             partner.root.visible = true
             const dt = 1/16
-            keys.clear()
+            resetInput()
             if(walking) keys.add("KeyW")
+            const night = daylight(t)
             for (let i=6; i>0; --i) {
-              me.move(s,dt,clockOffset/900,t-i*dt,partner.root.position)
-              partner.move(s,dt,clockOffset/900,t-i*dt,me.root.position)
+              me.move(s,dt,night,t-i*dt,partner.root.position)
+              partner.move(s,dt,night,t-i*dt,me.root.position)
             }
             last = (t-dt)*1000
             renderFrame(t*1000)
+            if (pollen.visible !== (night < 1) || flies.visible !== (night > 0))
+              throw new Error("Daylight and fireflies are out of sync")
             return renderer.getContext().getError()
           }
         """,

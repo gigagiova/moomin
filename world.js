@@ -113,6 +113,7 @@ sun.shadow.normalBias = 0.024;
 sun.shadow.radius = 2.45;
 sun.shadow.bias = -0.00026;
 const clockTime = { value: 0 },
+  sunDirection = { value: vec() },
   darkness = { value: 0 },
   twilight = { value: 0 };
 const glow = new T.MeshBasicMaterial({ color: 0xffe6be }),

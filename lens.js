@@ -24,6 +24,14 @@ function makeLens(renderer, camera) {
     scale: { value: new T.Vector2() },
     focus: { value: 5 },
     night: { value: 0 },
+    eye: { value: camera.matrixWorld },
+    inverseLens: { value: camera.projectionMatrixInverse },
+    lightSpace: { value: sun.shadow.matrix },
+    shadows: { value: null },
+    canopy: { value: grainMap },
+    toSun: sunDirection,
+    seconds: clockTime,
+    dusk: twilight,
   };
   function pass(src) {
     return new T.ShaderMaterial({
@@ -76,9 +84,59 @@ function makeLens(renderer, camera) {
       }
       gl_FragColor=vec4(1.-min(.65,total*.19),min(-p.z*.022,1.),.5+.45*tint/(total+.6));
     }`);
+  // Sample shafts and pools of sunlight in the same plane, perpendicular
+  // to the sun. Keep the pattern anchored to the valley as the camera turns.
+  const sunlight = `
+    #include <packing>
+    uniform mat4 eye, inverseLens, lightSpace;
+    uniform vec3 toSun;
+    uniform sampler2D shadows, canopy;
+    uniform float seconds,dusk;
+    vec3 sightLine(){
+      return mat3(eye)*(inverseLens*vec4(coord*2.-1.,1.,1.)).xyz;
+    }
+    vec2 breeze(){
+      return vec2(.003*sin(seconds*.41),.004*cos(seconds*.28)) +
+             vec2(.0013,-.00056)*seconds;
+    }
+    float sunlit(vec3 p){
+      float blocker=unpackRGBAToDepth(texture2D(shadows,p.xy));
+      return smoothstep(-.0014,0.,blocker-p.z);
+    }
+    float opening(vec2 p){
+      return smoothstep(.52,.675,textureLod(canopy,p,1.3).r);
+    }
+  `;
   // A low-resolution separable diffusion pass retains the colored halos
-  // around the windows, lantern glass and bright edges of clouds.
-  const scatter = pass(`void main(){
+  // around the windows, lantern glass and bright edges of clouds. Use its
+  // spare alpha channel to integrate shafts up to the nearest visible object.
+  const scatter = pass(
+    sunlight +
+      `
+  float shafts(){
+    if(night>=1.) return 0.;
+    vec3 ray=sightLine();
+    vec3 start=(lightSpace*eye[3]).xyz;
+    vec3 stepRay=mat3(lightSpace)*ray;
+    vec2 offset=breeze()-lightSpace[3].xy*2.7;
+    float span=min(21.,linearZ(coord));
+    float jitter=hash(gl_FragCoord.xy), total=0.;
+    for(int i=0;i<16;++i){
+      float t=(float(i)+jitter)*(span/16.);
+      vec3 p=start+stepRay*t;
+      total+=sunlit(p)*opening(p.xy*2.7+offset)*(1.-.036*t);
+    }
+    float facing=max(0.,dot(normalize(ray),toSun));
+    // Let well-defined beams shine through without bleaching the view
+    // between them, especially near the horizon.
+    float beam=total*(span/16.);
+    // Narrow fans around the sun, softened by windblown cloud edges.
+    vec2 radial=stepRay.xy/max(.0005,length(stepRay.xy));
+    float fan=opening(radial*.91+breeze()*.38);
+    float gilded=.022+facing*facing*(.048+.205*fan);
+    return beam*smoothstep(.3,3.8,beam)*gilded*(1.-night);
+  }
+  void main(){
     vec3 c=vec3(0.);
     for(int i=-5;i<=5;i++){
       float r=float(i);
@@ -86,17 +144,33 @@ function makeLens(renderer, camera) {
       float peak=max(s.r,max(s.g,s.b));
       c+=exp(-r*r*.11)*min(s,vec3(6.))*smoothstep(.32-.21*night,1.48-.92*night,peak);
     }
-    gl_FragColor=vec4(c*.189,1.);
-  }`);
+    gl_FragColor=vec4(c*.189,shafts());
+  }`,
+  );
   const diffuse = pass(`void main(){
     vec3 c=vec3(0.);
     for(int i=-5;i<=5;i++){
       float r=float(i);
       c+=exp(-r*r*.11)*texture2D(soft,coord+px*vec2(0.,r*4.)).rgb;
     }
-    gl_FragColor=vec4(c*.189,1.);
+    // Four bilinear taps straddle the texel for a soft, noise-free halo.
+    vec2 d=px*2.7;
+    float air=.25*(texture2D(soft,coord+d).a+texture2D(soft,coord-d).a+
+                   texture2D(soft,coord+vec2(d.x,-d.y)).a+texture2D(soft,coord+vec2(-d.x,d.y)).a);
+    gl_FragColor=vec4(c*.189,air);
   }`);
-  const develop = pass(`
+  const develop = pass(
+    sunlight +
+      `
+  float lightAtSurface(vec3 p){
+    // Filter the visibility, not the packed RGB depth of the shadow map.
+    vec2 cell=1./vec2(textureSize(shadows,0));
+    vec2 f=fract(p.xy/cell-.5);
+    p.xy-=f*cell;
+    vec3 stride=vec3(cell,0.);
+    return mix(mix(sunlit(p),sunlit(p+stride.xzz),f.x),
+               mix(sunlit(p+stride.zyz),sunlit(p+stride),f.x),f.y);
+  }
   vec3 film(vec3 x){
     // Soft shoulder leaves detail on sunlit ivory and in the clouds.
     x=max(vec3(0.),x-.003);
@@ -126,8 +200,22 @@ function makeLens(renderer, camera) {
     c*=mix(vec3(.95,.955,1.),vec3(1.),smoothstep(0.,.6,c.r));
     c*=pow(vec3(ao/occW),vec3(.79,.99,1.07));
     c.rb+=c.rb*bleed*(.72/occW);
-    vec3 halation=texture2D(glowMap,coord).rgb;
-    c+=halation*mix(vec3(.14,.125,.11),vec3(.38,.275,.21),night);
+    vec4 glow=texture2D(glowMap,coord);
+    if(night<1.){
+      if(z<21.){
+        vec3 world=eye[3].xyz+sightLine()*z;
+        vec3 p=mat3(lightSpace)*world;
+        vec2 st=p.xy*2.7+breeze();
+        float light=opening(st);
+        float flecks=smoothstep(.35,.68,textureLod(canopy,st*3.1,1.3).r);
+        float spot=light*(.55+.8*flecks)*lightAtSurface(p+lightSpace[3].xyz);
+        vec3 wash=vec3(.914,.94,.99)+vec3(.91,.67,.24)*spot;
+        c*=mix(vec3(1.),wash,(1.-smoothstep(11.,21.,z))*(1.-night));
+      }
+      vec3 honey=mix(vec3(1.,.72,.31),vec3(1.,.42,.19),dusk);
+      c+=glow.a*honey*smoothstep(.9,6.5,z);
+    }
+    c+=glow.rgb*mix(vec3(.14,.125,.11),vec3(.38,.275,.21),night);
     vec2 uv=coord-.5;
     c*=1.-.6*dot(uv,uv);
     c=film(c*mix(.95,1.24,night));
@@ -136,7 +224,8 @@ function makeLens(renderer, camera) {
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb+=.012*(hash(gl_FragCoord.xy)-.5);
-  }`);
+  }`,
+  );
   function drawPass(material, target) {
     renderer.setRenderTarget(target);
     quad.material = material;
@@ -157,6 +246,7 @@ function makeLens(renderer, camera) {
     shared.night.value = night;
     renderer.setRenderTarget(screen);
     renderer.render(scene, camera);
+    shared.shadows.value = sun.shadow.map?.texture;
     drawPass(ao, occlusion);
     drawPass(scatter, blur);
     drawPass(diffuse, bloom);

@@ -139,6 +139,11 @@ with sync_playwright() as pw:
     gesture("Start", (x, y))
     gesture("Move", (x + 43, y))
     assert page.evaluate("step(4)")[0] > -0.64
+    # The touch coordinates round to pixels while the stick center is fractional.
+    assert page.evaluate("Math.abs(step(35)[2]-13.8)<.01 && Math.abs(yaw+PI/2)<.08")
+    gesture("Move", (x + 72, y))
+    assert page.evaluate("Math.abs(step(5)[2]-13.8)<.01")
+    print("holding the stick right turns the view once, even when accelerating")
     page.evaluate('$("#room").click()')
     gesture("End")
     assert page.evaluate("panel.open && stickVelocity.length()===0 && !steering")
