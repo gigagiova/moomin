@@ -7,7 +7,7 @@ function valleyWildlife() {
     local = { state: {} };
   const flyColors = [0xff86ac, 0x68dfdf, 0xffaf3b, 0xb798ff];
   const notes = [293.66, 369.99, 440, 587.33];
-  const pads = [0x86c851, 0x57c48b, 0x9acf52, 0x56b884];
+  const frogColors = [0x86c851, 0x57c48b, 0x9acf52, 0x56b884];
   const sites = [];
   function site(x, z, kind, options = {}) {
     const place = { x, z, y: wildlifeGround(x, z), kind, ...options };
@@ -252,7 +252,7 @@ function valleyWildlife() {
     const { choir, i, offset } = s;
     const side = Math.sign(s.z);
     const visitor = closest(s.x, s.z, 1.66);
-    // When the walker is between the two seats, only the closer frog sings.
+    // When the walker is between the two frogs, only the closer one sings.
     const center = offset + bridgeX(side * 5.25);
     const near = !!visitor && visitor.state.x > center === (i % 2 === 1);
     // Schedule both banks together so the answering notes can be heard even
@@ -284,7 +284,7 @@ function valleyWildlife() {
       s.y,
       s.z,
       angle,
-      pads[i],
+      frogColors[i],
       hop,
       blink(s.x),
       s.phase > 0 ? u : 0,

@@ -56,7 +56,7 @@ The painted signs point to real places. Look for red mushroom caps on their post
 - **Butterflies** visit the daisies by the path during the day. Stand still and one can land on your hat or crown. Stand together and watch them circle you both.
 - **Squirrels** hold berries near the trees. Approach the birch on your left as you start walking and [watch one hop onto its branch](views/squirrel.png). Look out for a falling pine cone.
 - **Ducklings** follow a slow walker near the bridge. Run ahead and they head back to the river.
-- **Frogs** hop and sing when you visit their pads. Stand at opposite ends of the same bridge with a friend for a duet.
+- **Frogs** hop and sing when you approach them on the riverbank. Stand at opposite ends of the same bridge with a friend for a duet.
 - **Cloud sheep** gather above the flowers just to the right of the starting path. Stay still for four seconds to see [a shower and a rainbow](views/rainbow.png).
 
 ## Controls

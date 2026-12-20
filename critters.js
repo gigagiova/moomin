@@ -371,40 +371,24 @@ function makeCritters() {
   }
 
   function frog(x, y, z, heading, tint, voice, blink, note, size = 1) {
-    shadow(x, y, z, 0.36 * size);
-    face(x, y, z, heading, size);
-    // A curled lily pad seat with a tiny blossom.
-    part(0x328260, 0, 0.05, 0, 0.317, 0.055, 0.26, 0, 0.03);
-    part(0x9ac344, 0, 0.079, 0, 0.295, 0.042, 0.247);
-    if (detail)
-      for (let j = 0; j < 5; j++)
-        part(
-          0xffccd4,
-          0.22 + 0.046 * sin((j * tau) / 5),
-          0.101,
-          0.104 + 0.046 * cos((j * tau) / 5),
-          0.033,
-          0.026,
-          0.041,
-        );
-    part(gold, 0.22, 0.123, 0.104, 0.032, 0.028, 0.034);
-    // The singer springs clear of its pad as its throat inflates.
+    shadow(x, y, z, 0.26 * size);
+    // Plant the feet just into the bank between hops.
     face(x, y + 0.17 * voice * size, z, heading, size);
     for (const s of sides) {
-      part(tint, s * 0.135, 0.163, -0.04, 0.102, 0.069, 0.118, 0.24, -s * 0.18);
-      part(tint, s * 0.124, 0.129, 0.097, 0.07, 0.029, 0.062);
+      part(tint, s * 0.135, 0.063, -0.04, 0.102, 0.069, 0.118, 0.24, -s * 0.18);
+      part(tint, s * 0.124, 0.024, 0.097, 0.07, 0.029, 0.062);
     }
-    part(tint, 0, 0.216, 0, 0.147, 0.122, 0.138);
+    part(tint, 0, 0.116, 0, 0.147, 0.122, 0.138);
     part(
       0xfff2ae,
       0,
-      0.204,
+      0.104,
       0.082,
       0.122 + 0.022 * voice,
       0.091 + 0.046 * voice,
       0.09 + 0.041 * voice,
     );
-    const h = 0.318 + 0.053 * voice;
+    const h = 0.218 + 0.053 * voice;
     part(tint, 0, h, 0.013, 0.201, 0.117, 0.161);
     for (const s of sides) {
       part(tint, s * 0.109, h + 0.085, 0.046, 0.078, 0.084, 0.085);
@@ -428,7 +412,7 @@ function makeCritters() {
       for (const s of sides)
         part(0x43583b, s * 0.031, h + 0.013, 0.172, 0.008, 0.008, 0.005);
     if (note > 0) {
-      const q = 0.66 + 0.47 * note,
+      const q = 0.56 + 0.47 * note,
         r = 0.051 * sin(note * PI);
       part(0xffc333, 0.089, q, 0, r, r * 0.79, r * 0.72, 0, 0.36);
       part(0xffdc5d, 0.128, q + 0.082, 0, r * 0.26, 0.094, r * 0.26);
