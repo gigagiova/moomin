@@ -480,8 +480,11 @@ entry.onsubmit = (e) => {
   offset = -(Date.now() - start) / 1000;
   code = id || makeCode();
   resetInput();
+  entry.querySelector("input:focus")?.blur();
   entrance.hidden = true;
   game.hidden = false;
+  restoreGameOrigin();
+  resize();
   $("aside").hidden = true;
   showHints();
   try {

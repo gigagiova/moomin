@@ -29,22 +29,43 @@ function resize() {
   for (const edge of ["top", "right", "bottom", "left"])
     safeArea[edge] = parseFloat(layout.getPropertyValue("--safe-" + edge)) || 0;
 
-  // An iPhone Home Screen app can start behind the status bar while
-  // excluding it from the reported height. Only reclaim missing insets
-  // when the app spans the width of the display.
-  let minimum = "";
+  // The installed iPhone app may subtract the status bar from the layout
+  // or visual viewport even though the scene starts behind the clock.
+  // Extend the document for painting, but keep hit targets on screen.
+  let minimum = "",
+    covered = 0;
   if (navigator.standalone) {
-    const w = root.clientWidth;
+    const w = root.clientWidth,
+      h = root.clientHeight;
     // Some iOS versions keep screen.width in portrait on rotation.
     let fullHeight = 0;
     if (w === screen.width) fullHeight = screen.height;
     else if (w === screen.height) fullHeight = screen.width;
-    const gap = fullHeight - root.clientHeight;
-    if (gap >= 0 && gap <= safeArea.top + safeArea.bottom + 1)
+    const insets = safeArea.top + safeArea.bottom + 1;
+    if (fullHeight >= h && fullHeight - h <= insets) {
       minimum = fullHeight + "px";
+      const visual = window.visualViewport;
+      // These heights can recover at different times after typing. Only
+      // account for inset-sized gaps, ignoring the keyboard and pinch zoom.
+      for (const height of [
+        h,
+        window.innerHeight,
+        visual?.scale === 1 ? visual.height : h,
+      ]) {
+        const gap = fullHeight - height;
+        if (gap > covered && gap <= insets) covered = Math.ceil(gap);
+      }
+    }
   }
   if (document.body.style.minHeight !== minimum)
     document.body.style.minHeight = minimum;
+  safeArea.bottom += covered;
+  // Read raw insets from :root and share the effective inset with the
+  // joystick, hop button, lobby and projected video frames.
+  document.body.style.setProperty(
+    "--safe-bottom",
+    covered ? safeArea.bottom + "px" : "",
+  );
 
   // CSS owns the canvas size. Match the camera and WebGL buffer to the
   // actual box without writing window.innerHeight back as an inline style.
@@ -81,6 +102,18 @@ new ResizeObserver(resize).observe(gameCanvas);
 window.addEventListener("resize", resize);
 window.addEventListener("pageshow", resize);
 window.visualViewport?.addEventListener("resize", resize);
+// The keyboard can leave the document scrolled after the lobby disappears.
+function restoreGameOrigin() {
+  if (
+    navigator.standalone &&
+    window.scrollY &&
+    $("#entrance").hidden &&
+    !(window.visualViewport?.scale > 1)
+  )
+    window.scrollTo(0, 0);
+}
+window.addEventListener("scroll", restoreGameOrigin);
+window.visualViewport?.addEventListener("scroll", restoreGameOrigin);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) resize();
 });

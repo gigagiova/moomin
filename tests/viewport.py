@@ -1,5 +1,6 @@
 """Reproduce the missing status-bar height in an installed iPhone game."""
 
+import base64
 import os
 from pathlib import Path
 
@@ -44,58 +45,140 @@ with sync_playwright() as pw:
         assert (x, y, w, h) == (0, 0, width, height), sizes
         assert abs(aspect - width / height) < 1e-6, sizes
         assert (buffer_w, buffer_h) == (int(width * ratio), int(height * ratio)), sizes
+        # A tall fixed canvas can extend beyond a shorter document. Check
+        # that the page itself includes the last row of the game.
+        assert page.evaluate("document.scrollingElement.scrollHeight") == height
+
+    def check_controls(visible, inset):
+        pad = page.locator("#stick").bounding_box()
+        bottom = pad["y"] + pad["height"]
+        assert abs(bottom - (visible - inset - 393 * 0.05)) < 1, pad
+        # Tap the south edge using viewport coordinates. A locator click
+        # could scroll an offscreen control into view and hide a regression.
+        page.evaluate("""() => {
+            window.south = false
+            stick.addEventListener("pointerdown", () => {
+                window.south = stickVelocity.z > 0
+            }, {once:true})
+        }""")
+        page.touchscreen.tap(round(pad["x"] + pad["width"] / 2), int(bottom - 2))
+        assert page.evaluate("window.south && !window.scrollY"), pad
+        hop = page.locator("#hop").bounding_box()
+        assert hop["y"] + hop["height"] <= visible - inset, hop
 
     assert page.evaluate("[screen.height,document.documentElement.clientHeight]") == [
         852,
         793,
     ]
     assert page.locator("#entrance").bounding_box()["height"] == 852
-    page.evaluate("entrance.hidden=true; game.hidden=false")
+    # Simulate the root scroll left by the iOS keyboard when joining.
+    page.evaluate("""() => {
+        openRoom = () => {}
+        entry.elements.character.value = 'pappa'
+        $("#username").focus()
+        $("#username").value = "Moss"
+        $("#with-media").checked = false
+        window.scrollTo(0,59)
+    }""")
+    assert page.evaluate("""() => window.scrollY === 59 &&
+        document.elementFromPoint(10,792).closest('#entrance') !== null""")
+    page.evaluate("entry.requestSubmit(); $('#hop').hidden=false")
     check(393, 852)
-    pad = page.locator("#stick").bounding_box()
-    assert abs(pad["y"] + pad["height"] - (852 - 34 - 393 * 0.05)) < 1, pad
+    check_controls(793, 34)
     assert page.locator("nav").bounding_box()["y"] == 69
     # A partner projected onto the centre of the screen must be labelled
     # at half the full height, even when innerHeight is still 793.
-    bottom = page.evaluate("""() => {
+    centre, bottom = page.evaluate("""() => {
         partnerName.textContent="Fern"
+        let y = 0
         const model = {root:{visible:true},crownAnchor:{
-            getWorldPosition: p => p.set(0,0,0).unproject(camera)
+            getWorldPosition: p => p.set(0,y,0).unproject(camera)
         }}
         const guest = presence("fern",model,badge)
         guest.update()
+        const centre = badge.getBoundingClientRect().bottom
+        y = -.99
+        guest.update()
         const bottom = badge.getBoundingClientRect().bottom
         guest.destroy()
-        return bottom
+        return [centre,bottom]
     }""")
-    assert abs(bottom - (852 / 2 - 5)) < 1, bottom
-    print("Short iPhone layout filled the screen, including controls and partner label")
+    assert abs(centre - (852 / 2 - 5)) < 1, centre
+    assert abs(bottom - (793 - 34)) < 1, bottom
+    print(
+        "Full document, keyboard dismissal, joystick edge tap, hop and partner label passed"
+    )
 
     # A regular browser tab with the same dimensions must fit its own window.
     page.evaluate(
         "navigator.standalone=false; visualViewport.dispatchEvent(new Event('resize'))"
     )
     check(393, 793)
+    check_controls(793, 34)
     page.evaluate(
         "navigator.standalone=true; document.dispatchEvent(new Event('visibilitychange'))"
     )
     check(393, 852)
+    check_controls(793, 34)
 
-    # The CSS viewport can recover before the JavaScript height does.
-    page.evaluate("""() => {
-        Object.defineProperty(window,'innerHeight',{
-            get:() => document.documentElement.clientWidth === 393 ? 793 : document.documentElement.clientHeight
-        })
-    }""")
+    # WebKit can restore the physical window while leaving the layout
+    # viewport 59 points short. Check the actual screenshot, since a
+    # full-page capture can expand the viewport and hide the blank strip.
     page.set_viewport_size({"width": 393, "height": 852})
-    page.evaluate("drawScale=.68; resize()")
-    check(393, 852)
+    page.wait_for_function("innerHeight === 852", polling=50)
+    page.evaluate("canvas.style.background = '#e4c365'")
+    capture = base64.b64encode(page.screenshot()).decode()
+    last_row = page.evaluate(
+        """async png => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + png
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, -851)
+        const pixel = ctx.getImageData(90, 0, 1, 1).data
+        return [image.width, image.height, ...pixel]
+    }""",
+        capture,
+    )
+    assert last_row == [393, 852, 228, 195, 101, 255], last_row
+    print("The canvas paints the final screen row after the window expands")
+
+    # Rotate both ways so WebKit also refreshes the layout viewport.
     page.evaluate(
         "document.documentElement.style.cssText='--safe-top:0px;--safe-bottom:21px'"
     )
     page.set_viewport_size({"width": 852, "height": 393})
     page.wait_for_function("camera.aspect > 2", polling=50, timeout=5000)
     check(852, 393)
+    check_controls(393, 21)
+
+    # The CSS viewport can recover before the JavaScript height does.
+    page.evaluate("""() => {
+        document.documentElement.style.cssText='--safe-top:59px;--safe-bottom:34px'
+        window.originalHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+        Object.defineProperty(window,'innerHeight',{
+            value:793, configurable:true
+        })
+    }""")
+    page.set_viewport_size({"width": 393, "height": 852})
+    page.wait_for_function(
+        "document.documentElement.clientHeight===852", polling=50, timeout=5000
+    )
+    page.evaluate("drawScale=.68; resize()")
+    check(393, 852)
+    check_controls(793, 34)
+    page.evaluate("""() => {
+        if (window.originalHeight) Object.defineProperty(window,'innerHeight',originalHeight)
+        else delete window.innerHeight
+        Object.defineProperty(visualViewport,'height',{value:793,configurable:true})
+        visualViewport.dispatchEvent(new Event('resize'))
+    }""")
+    check(393, 852)
+    check_controls(793, 34)
+    page.evaluate(
+        "delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize'))"
+    )
+    check_controls(852, 34)
     assert not errors, errors
     print(
         "Browser tab, foreground, stale innerHeight, adaptive resolution and rotation passed"
