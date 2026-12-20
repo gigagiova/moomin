@@ -290,8 +290,14 @@ function woodland() {
   function crown(x, y, z, r, hue, shrub = false, decorated = false) {
     const spin = rand() * tau;
     const sy = shrub ? 0.76 : 0.84;
-    if (shrub && r > 0.41) lowObstacles.push([x, z, r, y + r * sy]);
-    stamp(mound, hue, x, y, z, r, r * sy, r, 0, spin);
+    // Keep consuming the same seed sequence for the next grove.
+    const submerged =
+      shrub &&
+      (bankDistance(x, z) < r * 0.62 || hypot(x - 2.7, z - 14.4) < 1.36);
+    if (!submerged) {
+      if (shrub && r > 0.41) lowObstacles.push([x, z, r, y + r * sy]);
+      stamp(mound, hue, x, y, z, r, r * sy, r, 0, spin);
+    }
     if (!decorated) return;
     for (let k = 0; k < (shrub ? 7 : 13); k++) {
       const a = k * 2.4,
@@ -302,9 +308,11 @@ function woodland() {
         Z = z + (w * cos(spin) - u * sin(spin)) * r * 0.88;
       const width = 0.579 + rand() * 0.237;
       const scale = shrub ? 0.48 : width * min(r, 1.48);
+      const tint = pick([0xfef1bf, 0xc0e5b3, 0xe7eea5]);
+      if (submerged) continue;
       stamp(
         spray,
-        pick([0xfef1bf, 0xc0e5b3, 0xe7eea5]),
+        tint,
         X,
         Y,
         Z,
@@ -555,7 +563,7 @@ function woodland() {
       continue;
     const r = 0.41 + rand() * 0.69,
       hue = rgb(0x337f4d).lerp(rgb(0x99c549), rand() * 0.66);
-    pool(x, z, r * 1.52, 0.83);
+    if (bankDistance(x, z) > 0) pool(x, z, r * 1.52, 0.83);
     crown(x, y + 0.21 * r, z, r, hue, true, true);
     for (const s of [-1, 1]) {
       const X = x + s * 0.76 * r,

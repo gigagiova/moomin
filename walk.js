@@ -9,6 +9,7 @@ place(-0.85, 13.8);
 partner.root.visible = false;
 function place(x, z) {
   me.root.position.set(x, floor(x, z), z);
+  swimming.reset(me);
 }
 // Both lists are static once the landmarks are built. Each cell has the
 // same margin used by the longest camera probe, including at a cell edge.
@@ -241,9 +242,16 @@ let previousDistance = zoom,
 function follow(p, dt) {
   // Place the path in the open part of the frame. Ease toward a portrait
   // composition when the two get close, on either side of one another.
-  const room = clamp((zoom - 1.8) * 0.5, 0, 0.85) * min(1, camera.aspect * 0.8);
-  const dx = sin(yaw) * cos(pitch),
-    dz = cos(yaw) * cos(pitch);
+  // Look down over the tail and the next landing. The lens follows the
+  // waterline, leaving the hop arc free to move within the frame.
+  const overhead = smooth((2.55 - bankDistance(p.x, p.z)) / 2.7);
+  const angle = pitch + overhead * 0.33 * (1 - smooth((pitch - 0.45) / 0.64));
+  const room =
+    clamp((zoom - 1.8) * 0.5, 0, 0.85) *
+    min(1, camera.aspect * 0.8) *
+    (1 - 0.9 * overhead);
+  const dx = sin(yaw) * cos(angle),
+    dz = cos(yaw) * cos(angle);
   const rightX = cos(yaw),
     rightZ = -sin(yaw);
   let bias = room,
@@ -300,7 +308,9 @@ function follow(p, dt) {
   const focusY =
     p.y +
     clamp(distance * 0.31, puppetScale * (1.42 + blend * 0.28), 1.12) +
-    max(0, -pitch) * distance * 0.43;
+    max(0, -angle) * distance * 0.43 -
+    0.19 * overhead -
+    0.27 * me.water.swim;
   previousDistance = distance;
   const side = framing * smooth((distance - 0.88) / 1.9);
   target.set(p.x + rightX * side, focusY, p.z + rightZ * side);
@@ -308,7 +318,7 @@ function follow(p, dt) {
   // Test along the line from the walker to the lens, including the offset.
   const u = rightX * side + dx * distance,
     v = rightZ * side + dz * distance;
-  const eyeY = focusY + sin(pitch) * distance;
+  const eyeY = focusY + sin(angle) * distance;
   let clearance = max(0, 1.52 - distance);
   function liftOver(top, f, weight) {
     const chest = p.y + 0.36;
@@ -374,23 +384,12 @@ function frame(now) {
   let night = daylight(t);
   const turn = down("ArrowLeft") - down("ArrowRight");
   if (turn) turnView(turn * dt * 2);
-  const move = walkingVelocity();
   const p = me.root.position;
-  let v = move.length();
-  if (v) {
-    const next = advance(p, move.multiplyScalar(dt));
-    const dx = next.x - p.x,
-      dz = next.z - p.z;
-    if (hypot(dx, dz) < 1e-5) v = 0;
-    place(next.x, next.z);
-    let a =
-      (v ? Math.atan2(-dx, -dz) : me.root.rotation.y) - me.root.rotation.y;
-    if (hintsTimer) {
-      document.body.classList.add("walking");
-      clearTimeout(hintsTimer);
-      hintsTimer = null;
-    }
-    me.root.rotation.y += Math.atan2(sin(a), cos(a)) * min(1, dt * 14);
+  const v = swimming.position(walkingVelocity(), dt);
+  if (v && hintsTimer) {
+    document.body.classList.add("walking");
+    clearTimeout(hintsTimer);
+    hintsTimer = null;
   }
   followHeading(me.root.rotation.y, v, dt);
   sendState(now, p, me.root.rotation.y, v);
@@ -402,6 +401,7 @@ function frame(now) {
       a = r - partner.root.rotation.y;
     partner.root.position.lerp(vec(x, floor(x, z), z), k);
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
+    swimming.remote(partner, guest.state, k, dt);
   }
   const distance = follow(p, dt);
   for (const g of guests.values())

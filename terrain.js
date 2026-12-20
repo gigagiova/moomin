@@ -65,6 +65,20 @@ function trailWidth(x, z) {
   );
 }
 const ridge = (x, z) => smooth((hypot(x, z) - 28) / 30);
+// A scalloped basin in the meadow east of the first bridge. The mesh,
+// floating leaves, shallows and movement all use this same waterline.
+const lilyPond = { x: 9.7, z: 13.45, y: 2.04, width: 5.7, depth: 4.05 };
+function pondRadius(a) {
+  return (
+    1 + 0.045 * sin(3 * a - 0.5) + 0.032 * cos(5 * a + 0.6) + 0.018 * sin(8 * a)
+  );
+}
+function bankDistance(x, z) {
+  const u = (x - lilyPond.x) / lilyPond.width,
+    v = (z - lilyPond.z) / lilyPond.depth;
+  if (abs(u) > 2 || abs(v) > 2) return Infinity;
+  return (hypot(u, v) - pondRadius(Math.atan2(v, u))) * lilyPond.depth;
+}
 function ground(x, z) {
   const bank = smooth((abs(z - river(x)) - 1.4) / 3.7);
   const d = shore(z) - x;
@@ -132,6 +146,11 @@ function ground(x, z) {
       smooth((abs(z) - 5.6) / 2.2) *
       smooth((hypot(x - 11, z + 22) - 3.8) / 2.5);
   }
+  const edge = bankDistance(x, z);
+  if (edge < 1.65) {
+    const bank = lilyPond.y + 0.38 * clamp(edge, -1.65, 0.6);
+    y += (bank - y) * (1 - smooth((edge - 0.48) / 1.17));
+  }
   return y;
 }
 const span = (z) => 1.235 + 1.12 * cos(z * 0.294);
@@ -140,7 +159,9 @@ const across = (x, z) => (x - nearestBridge(x) - bridgeX(z)) / Math.sqrt(1.09);
 const floor = (x, z) =>
   abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47
     ? span(along(x, z))
-    : ground(x, z);
+    : bankDistance(x, z) < 0
+      ? lilyPond.y
+      : ground(x, z);
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {

@@ -56,6 +56,30 @@ $("#room").onclick = () => {
   panel.showModal();
 };
 $("#close").onclick = () => panel.close();
+function roomToStand(x, z, radius) {
+  for (const { state } of guests.values()) {
+    if (state && hypot(x - state.x, z - state.z) < radius) return false;
+  }
+  return true;
+}
+$("#visit-pond").onclick = () => {
+  resetInput();
+  // Give the host and a friend different first choices even when they
+  // both use the shortcut before receiving the other's next position.
+  const spots = hosting ? [13.72, 12.82, 14.62] : [12.82, 13.72, 14.62];
+  const x = 3.42,
+    z = spots.find((v) => valid(x, v) && roomToStand(x, v, 0.83)) ?? spots[0];
+  place(x, z);
+  const first = pond.pads[0];
+  me.root.rotation.y = yaw = Math.atan2(x - first.x, z - first.z);
+  pitch = view.pitch;
+  zoom = previousDistance = view.distance;
+  framing = undefined;
+  lift = 0;
+  panel.close();
+  $("#room").blur();
+  document.body.classList.add("walking");
+};
 $("#leave").onclick = () => {
   $("#code").value = "";
   end();
@@ -69,12 +93,7 @@ function regroup(slot = 1) {
       r = 1.04 + 0.45 * Math.sqrt(n);
     const x = other.x + r * cos(angle),
       z = other.z + r * sin(angle);
-    if (
-      valid(x, z) &&
-      ![...guests.values()].some(
-        (g) => g.state && hypot(x - g.state.x, z - g.state.z) < 0.87,
-      )
-    ) {
+    if (valid(x, z) && roomToStand(x, z, 0.87)) {
       place(x, z);
       break;
     }
@@ -246,6 +265,7 @@ function onPacket(id, d) {
     guest.model.root.visible = true;
     guest.model.root.position.set(d.x, floor(d.x, d.z), d.z);
     guest.model.root.rotation.y = d.r;
+    swimming.reset(guest.model);
   }
   guest.state = d;
   focusGuest();
@@ -352,6 +372,7 @@ function openRoom() {
       !s &&
       previous &&
       !previous.s &&
+      previous.swim === me.water.swim &&
       previous.x === p.x &&
       previous.z === p.z &&
       previous.r === r &&
@@ -361,8 +382,16 @@ function openRoom() {
     )
       return;
     lastSent = now;
-    previous = { x: p.x, z: p.z, r, s, time, size: guests.size };
-    broadcast({ x: p.x, z: p.z, r, s, time });
+    previous = {
+      x: p.x,
+      z: p.z,
+      r,
+      s,
+      time,
+      size: guests.size,
+      swim: me.water.swim,
+    };
+    broadcast({ x: p.x, z: p.z, r, s, time, ...swimming.packet(me.water) });
   };
   copy.hidden = false;
   $("#meet").hidden = true;

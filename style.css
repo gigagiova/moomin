@@ -843,6 +843,39 @@ body:not(.touch) .touch-only,
 .touch #status {
   -webkit-user-select: text;
 }
+#hop {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--edge, 22px) + var(--safe-left));
+  bottom: calc(var(--pad-y, 24px) + var(--pad, 0px) * 0.22);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 2px solid #fff9db;
+  border-radius: 32px;
+  background: linear-gradient(#fffcec, #ffeac0);
+  box-shadow:
+    0 4px #aa784a,
+    0 6px 12px #163c4560;
+  touch-action: manipulation;
+}
+#hop svg {
+  width: 34px;
+}
+#hop kbd {
+  color: #fff8df;
+  background: #376b5a;
+}
+#hop:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px #aa784a;
+}
+.touch #hop {
+  padding: 10px 16px;
+  min-height: 58px;
+  font-size: 18px;
+}
 #stick {
   position: absolute;
   z-index: 1;

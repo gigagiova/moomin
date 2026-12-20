@@ -419,7 +419,8 @@ function valleyWildlife() {
     if (depth < -2 && !s.phase && !s.flurry) return;
     const visitor = closest(s.x, s.z, 3.54);
     const g = visitor?.state;
-    const still = g && g.s < 0.13;
+    // Keep the first lily and its landing clear of the gathering flock.
+    const still = g && g.s < 0.13 && bankDistance(g.x, g.z) > 1.3;
     if (!still || visitor !== s.focus) s.rest = 0;
     s.focus = visitor;
     if (still) s.rest += dt;

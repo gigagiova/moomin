@@ -212,6 +212,7 @@ const valleySounds = (() => {
     play("drop", x, z, 0.1, 1.33, 0.13);
   }
   function step(walker, speed, night) {
+    if (walker.water?.swim || walker.water?.air) return;
     const side = walker.plantedFoot;
     if (side === feet.get(walker)) return;
     feet.set(walker, side);

@@ -966,6 +966,69 @@ function lantern(hand) {
   return { lamp, light };
 }
 const skins = new Map();
+// Bend the original tail in rings. The wave travels from the hips down
+// to the tuft. Return the vertices to their exact resting curve on land.
+function paddle(shaft, tuft, mamma) {
+  const geometry = shaft.geometry;
+  const attr = geometry.attributes.position;
+  const rest = attr.array.slice();
+  const { path, tubularSegments, radialSegments } = geometry.parameters;
+  const centers = Array.from({ length: tubularSegments + 1 }, (_, i) =>
+    path.getPointAt(i / tubularSegments),
+  );
+  const tip = vec();
+  let bent = false;
+  return (w) => {
+    if (!w.swim && !bent) return;
+    bent = w.swim > 0;
+    let prevX = 0,
+      prevZ = 0;
+    for (let i = 0; i < centers.length; i++) {
+      const f = i / tubularSegments;
+      const base = centers[i];
+      const lateral =
+        f * (0.09 + 0.47 * w.effort) * sin(w.phase + 1.9 * (1 - f)) +
+        0.34 * f * w.rudder;
+      const length = f * 1.08 - 0.44 * lateral * lateral;
+      const height =
+        f * (mamma ? -0.12 : 0.03) +
+        sin(PI * f) * 0.14 +
+        0.036 * f * sin(2 * w.phase);
+      const dx = w.swim * (lateral - base.x),
+        dy = w.swim * (height - base.y),
+        dz = w.swim * (length - base.z);
+      for (let j = 0; j <= radialSegments; j++) {
+        const k = i * (radialSegments + 1) + j;
+        attr.setXYZ(
+          k,
+          rest[k * 3] + dx,
+          rest[k * 3 + 1] + dy,
+          rest[k * 3 + 2] + dz,
+        );
+      }
+      if (i === tubularSegments) {
+        const a = Math.atan2(lateral - prevX, length - prevZ);
+        tuft.rotation.y = 0.67 + (a - 0.67) * w.swim;
+        tuft.position
+          .set(0.198, -0.14, 0.598)
+          .lerp(
+            tip.set(lateral + 0.065 * sin(a), height, length + 0.065 * cos(a)),
+            w.swim,
+          );
+      }
+      prevX = lateral;
+      prevZ = length;
+    }
+    attr.needsUpdate = true;
+    geometry.computeVertexNormals();
+    tuft.scale.setScalar(1 + 0.36 * w.swim);
+    if (w.swim > 0.8 && w.effort > 0.25 && !w.wake && !w.air) {
+      tuft.getWorldPosition(tip);
+      pond.splash(tip.x, tip.z, 0.24 + 0.12 * w.effort);
+      w.wake = 0.17;
+    }
+  };
+}
 function walker(mamma) {
   const root = group(),
     bones = [];
@@ -993,7 +1056,7 @@ function walker(mamma) {
   const tail = group(pelvis);
   tail.position.set(0, 0.445, mamma ? 0.39 : 0.235);
   const ivory = velvet(0xfff2de);
-  sweep(
+  const shaft = sweep(
     tail,
     ivory,
     [
@@ -1024,6 +1087,7 @@ function walker(mamma) {
   tuft.geometry.computeVertexNormals();
   tuft.position.set(0.198, -0.14, 0.598);
   tuft.rotation.set(PI / 2, 0.67, 0, "YXZ");
+  const flexTail = paddle(shaft, tuft, mamma);
   // Pin hanging objects to the palm, then counter-rotate around the grip.
   const grips = arms.map((arm, i) => {
     const g = group(arm);
@@ -1104,6 +1168,8 @@ function walker(mamma) {
   root.scale.setScalar(puppetScale);
   return {
     root,
+    water: swimming.make(),
+    tailTip: tuft,
     head,
     crownAnchor,
     mamma,
@@ -1113,9 +1179,20 @@ function walker(mamma) {
       return cos(phase) >= 0 ? 0 : 1;
     },
     move(speed, dt, night, t, companion) {
+      const w = this.water,
+        { swim, air } = w;
+      const tilt = swim * (1.035 + 0.034 * w.effort * cos(2 * w.phase));
+      skin.rotation.x = -tilt;
+      skin.rotation.z =
+        swim * (0.085 * w.rudder + 0.036 * w.effort * sin(w.phase));
+      skin.position.set(
+        0,
+        (0.71 * air) / puppetScale + swim * (-0.46 + 0.031 * sin(t * 3.1)),
+        0.465 * swim,
+      );
       nap.visible = root.position.distanceToSquared(camera.position) < 70;
       const idle = t + (mamma ? 0 : 1.91);
-      const stride = speed / walkSpeed;
+      const stride = w.hop || air || swim ? 0 : speed / walkSpeed;
       amount += (min(1, stride) - amount) * (1 - Math.exp(-dt * 12));
       phase += dt * min(stride * 11.1, 16);
       const step = sin(phase) * amount,
@@ -1145,20 +1222,30 @@ function walker(mamma) {
         1 + stretch * 0.56,
       );
       head.rotation.set(
-        0.035 * cos(phase * 2 - 0.53) * amount + 0.021 * sin(idle * 2.2),
+        tilt +
+          0.075 * swim +
+          0.035 * cos(phase * 2 - 0.53) * amount +
+          0.021 * sin(idle * 2.2),
         (0.155 - 0.088 * abs(glance)) * sin(idle * 1.41) +
           0.055 * step +
-          0.27 * glance,
+          0.27 * glance +
+          0.16 * w.rudder * swim,
         -step * 0.047 + 0.025 * cos(idle) + 0.114 * glance,
       );
       blink(t, glance);
       if (hat) hat.rotation.x = 0.003 + 0.043 * rise;
       if (cloth) cloth(dt, t, step, amount, root.rotation.y);
+      tail.position.set(
+        0,
+        0.445 - 0.14 * swim,
+        (mamma ? 0.39 : 0.235) + 0.21 * swim,
+      );
       tail.rotation.set(
-        0.049 * sin(idle * 3) - 0.047 * rise,
-        0.213 * sin(idle * 2.17) + 0.226 * step,
+        tilt + (1 - swim) * (0.049 * sin(idle * 3) - 0.047 * rise),
+        (1 - swim) * (0.213 * sin(idle * 2.17) + 0.226 * step),
         0,
       );
+      flexTail(w);
       for (let i = 0; i < 2; i++) {
         const s = i ? 1 : -1;
         // Roll from heel to toe. The lowest point of each rotated oval foot
@@ -1175,10 +1262,13 @@ function walker(mamma) {
           pos.x + puppetScale * (s * 0.235 * cos(rot) + reach * sin(rot));
         const z =
           pos.z + puppetScale * (-s * 0.235 * sin(rot) + reach * cos(rot));
-        const slope = clamp((floor(x, z) - pos.y) / puppetScale, -0.097, 0.097);
+        const slope =
+          w.pad || swim || air
+            ? 0
+            : clamp((floor(x, z) - pos.y) / puppetScale, -0.097, 0.097);
         const sole = slope - 0.009 + max(0, s * cos(phase)) * amount * 0.11;
-        legs[i].rotation.x = a;
-        legs[i].position.y = 0.339 * ca - 0.062 * sa + heel + sole;
+        legs[i].rotation.x = a + 0.68 * air + 0.35 * swim;
+        legs[i].position.y = 0.339 * ca - 0.062 * sa + heel + sole + 0.09 * air;
         soles[i].set(x, pos.y + puppetScale * sole, z);
         arms[i].rotation.x = -s * step * 0.548 * (i && night > 0.3 ? 0.44 : 1);
         arms[i].rotation.z =
@@ -1186,10 +1276,13 @@ function walker(mamma) {
           (0.038 +
             0.037 * sin(idle * 2.2) +
             0.066 * rise +
-            (i ? 0.34 * night : 0));
+            (i ? 0.34 * night * (1 - swim) : 0) +
+            0.58 * swim +
+            0.77 * air);
       }
       for (let i = 0; i < 2; i++) {
         const grip = grips[i];
+        grip.visible = swim < 0.25;
         grip.quaternion.copy(arms[i].quaternion).invert();
         grip.rotateX(0.143 * amount * cos(phase + i * PI));
         grip.rotateZ(0.036 * sin(idle * 2 + i));

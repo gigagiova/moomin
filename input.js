@@ -13,6 +13,14 @@ function showHints() {
 onkeydown = (e) => {
   if (entrance.hidden && !$("dialog").open) {
     keys.add(e.code);
+    if (
+      e.code === "Space" &&
+      !$("#hop").hidden &&
+      (!e.target.closest?.("button:focus-visible") || e.target.id === "hop")
+    ) {
+      e.preventDefault();
+      if (!e.repeat) swimming.jump();
+    }
     if (e.code === "KeyH" && !e.repeat) {
       clearTimeout(hintsTimer);
       hintsTimer = null;
@@ -121,15 +129,22 @@ stick.onpointerup =
 
 // Count only fingers on the scenery for pinch zoom. One thumb can
 // steer while a second finger independently turns the camera.
+let tapStart;
 canvas.onpointerdown = (e) => {
   if (entrance.hidden && !$("dialog").open && pointers.size < 2) {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
+    tapStart = pointers.size === 1 ? e : null;
   }
 };
 canvas.onpointermove = (e) => {
   const last = pointers.get(e.pointerId);
   if (!last) return;
+  if (
+    tapStart &&
+    hypot(tapStart.clientX - e.clientX, tapStart.clientY - e.clientY) > 9
+  )
+    tapStart = null;
   pointers.set(e.pointerId, e);
   if (pointers.size === 2) {
     const [a, b] = pointers.values();
@@ -146,10 +161,18 @@ canvas.onpointermove = (e) => {
     pitch = clamp(pitch + (e.clientY - last.clientY) * 0.005, -0.24, 1.12);
   }
 };
-canvas.onpointerup =
-  canvas.onpointercancel =
-  canvas.onlostpointercapture =
-    (e) => pointers.delete(e.pointerId);
+canvas.onpointerup = (e) => {
+  if (
+    tapStart?.pointerId === e.pointerId &&
+    e.button === 0 &&
+    hypot(tapStart.clientX - e.clientX, tapStart.clientY - e.clientY) <= 9
+  )
+    swimming.tap(e);
+  tapStart = null;
+  pointers.delete(e.pointerId);
+};
+canvas.onpointercancel = canvas.onlostpointercapture = (e) =>
+  pointers.delete(e.pointerId);
 canvas.onwheel = (e) =>
   (zoom = clamp(
     zoom * Math.exp(e.deltaY * 0.0012),
@@ -164,6 +187,7 @@ for (const surface of [stick, canvas])
   });
 
 function resetInput() {
+  tapStart = null;
   keys.clear();
   pointers.clear();
   keyDirection.set(0, 0, 0);

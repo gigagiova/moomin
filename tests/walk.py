@@ -208,6 +208,24 @@ with sync_playwright() as pw:
     }""")
     assert result[0] < -6 and result[1] < 0.14, result
     print("bridge crossing passed")
+    # Float a video call through the crossing. The remote rig must receive
+    # the arc, settle on the leaf and then start the same swimming stroke.
+    c.evaluate('$("#visit-pond").click()')
+    a.evaluate('$("#visit-pond").click()')
+    c.wait_for_function("other.x>3 && other.z>13")
+    assert c.evaluate("abs(me.root.position.z-other.z)>.8")
+    a.evaluate('$("#hop").click()')
+    c.wait_for_function("partner.water.air>.4", polling=35, timeout=5000)
+    c.wait_for_function("partner.water.pad===pond.pads[0] && !badge.hidden")
+    c.evaluate('$("#hop").click()')
+    a.wait_for_function("partner.water.pad===pond.pads[0]")
+    assert a.evaluate("me.root.position.distanceTo(partner.root.position)>.48")
+    a.evaluate('yaw=PI;keys.add("KeyW")')
+    c.wait_for_function("partner.water.swim>.8 && partner.water.effort>.6")
+    a.evaluate("keys.clear()")
+    c.wait_for_function("other.s===0 && partner.water.swim>.95")
+    assert c.evaluate("theirs.videoWidth>0 && !locket.hidden && !!source")
+    print("Remote hop, pad landing and tail swimming during two-way video passed")
     # Exercise the slow and recovered frame rates without a real GPU or
     # waiting for a long performance sample. Keep the two peers connected.
     scales = a.evaluate("""() => {

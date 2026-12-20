@@ -34,6 +34,7 @@ VIEWS = {
         3.51,
     ),
     "river": ((1.62, 0, 1.31), (1.94, -1.08, 1.56), (1.49, 0.068, 3.32), 0, 1.8),
+    "pond": ((6.28, 14.94, -1.22), (7.49, 12.71, 2.71), (-1.22, 0.024, 3.54), 0, 1.8),
     "front": (
         (-0.85, 13.8, -0.03),
         (-0.02, 13.8, 0.04),
@@ -177,6 +178,13 @@ with sync_playwright() as pw:
             const dt = 1/16
             if(walking) keys.add("KeyW")
             const night = daylight(t)
+            if(me.water.swim) {
+              const draw=renderer.render
+              renderer.render=()=>{}
+              last=t*1000-615
+              for(let i=0;i<16;i++)renderFrame(last+35)
+              renderer.render=draw
+            }
             for (let i=6; i>0; --i) {
               me.move(s,dt,night,t-i*dt,partner.root.position)
               partner.move(s,dt,night,t-i*dt,me.root.position)
@@ -191,7 +199,7 @@ with sync_playwright() as pw:
             [name not in ("front", "river"), view],
         )
         assert error == 0 and not errors, (error, errors)
-        if name in DISCOVERIES:
+        if name in DISCOVERIES or name == "pond":
             page.screenshot(
                 path=ROOT / "views" / f"{name}.jpg", quality=94, timeout=120000
             )
