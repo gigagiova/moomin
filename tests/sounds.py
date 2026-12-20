@@ -8,9 +8,12 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 url = os.getenv("GAME_URL") or (root / "index.html").as_uri()
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(
-        executable_path=os.environ.get("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
-    )
+    if os.getenv("WEBKIT"):
+        browser = pw.webkit.launch(executable_path=os.environ["WEBKIT"])
+    else:
+        browser = pw.chromium.launch(
+            executable_path=os.getenv("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
+        )
     page = browser.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -75,12 +78,14 @@ with sync_playwright() as pw:
         }
         return {
           beats, muted:peak(2,3)===0,
+          chime:peak(3,3.12)>.005 && peak(3.13,3.3)>.005 && peak(3.3,3.5)===0,
           stereo:peak(3.5,4)>peak(3.5,4,0)*2 && peak(4.25,4.75,0)>peak(4.25,4.75)*2,
           callRatio:peak(5.4,6)/peak(3.5,4),
           visits:peak(6.5,8)>.005 && peak(8,20)===0 && peak(20,22)>.005,
         }
     }""")
     assert result["beats"] == 6, result
+    assert result["chime"], result
     assert result["muted"] and result["stereo"] and result["visits"], result
     assert 0.35 < result["callRatio"] < 0.45, result
     assert not errors, errors

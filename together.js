@@ -37,8 +37,10 @@ try {
 }
 effects.onchange = () => {
   valleySounds.enable(effects.checked);
-  if (effects.checked && context?.state === "suspended")
-    context.resume().catch(soundState);
+  if (effects.checked) {
+    resumeAudio();
+    valleySounds.chime();
+  } else soundState();
   try {
     localStorage.setItem(
       "moomin-space.effects",
@@ -451,8 +453,10 @@ entry.onsubmit = (e) => {
   try {
     setupAudio();
     valleySounds.enable(effects.checked);
+    valleySounds.chime();
   } catch {
-    notify("Your browser couldn’t start spatial audio.");
+    if (!context) audioMode("auto");
+    notify("Your browser couldn’t start audio.");
   }
   openRoom();
 };

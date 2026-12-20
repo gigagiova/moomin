@@ -169,7 +169,8 @@ const valleySounds = (() => {
     if (bus && bus.context === context) mix();
   }
   function ready(kind, gap) {
-    if (!enabled || context?.state !== "running") return false;
+    if (!enabled || !context) return false;
+    if (context.state !== "running" && kind !== "chime") return false;
     if (!bus || bus.context !== context) {
       if (bus) reset();
       bus = context.createGain();
@@ -204,6 +205,14 @@ const valleySounds = (() => {
       volume.connect(pan).connect(bus);
     } else volume.connect(bus);
     source.start(context.currentTime + delay);
+  }
+  // Start a real sound inside the tap that unlocks audio on iPhone.
+  // Only this short confirmation can queue while the context is waking.
+  function chime() {
+    if (!ready("chime", 0.32)) return;
+    const { x, z } = me.root.position;
+    play("drop", x, z, 0.12);
+    play("drop", x, z, 0.1, 1.33, 0.13);
   }
   function step(walker, speed, night) {
     const side = walker.plantedFoot;
@@ -322,5 +331,5 @@ const valleySounds = (() => {
         break;
     }
   }
-  return { enable, reset, move, animal, visit };
+  return { enable, reset, chime, move, animal, visit };
 })();

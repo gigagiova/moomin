@@ -10,23 +10,78 @@ const badge = $("#badge"),
   stop = $("#stop");
 const headPoint = vec(),
   earPoint = vec();
-let context, stream, requesting;
+let context, stream, requesting, wakeCheck;
 const guests = new Map();
 const badgeTemplate = badge.cloneNode(true);
+// On iPhone the default Web Audio session can follow the ringer switch.
+// Use the media volume for listening and allow recording only for a call.
+function audioMode(type) {
+  try {
+    const session = navigator.audioSession;
+    if (session && session.type !== type) session.type = type;
+  } catch {
+    // Audio session selection is optional. Still unlock Web Audio below.
+  }
+}
 function setupAudio() {
-  if (!window.AudioContext || !window.PannerNode) return;
-  context = new AudioContext();
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return notify("This browser doesn’t support game audio.");
+  if (effects.checked) audioMode("playback");
+  context = new Audio();
   context.onstatechange = soundState;
-  context.resume().catch(soundState);
+  resumeAudio();
 }
 function soundState() {
-  sound.hidden =
-    !context ||
-    context.state === "running" ||
-    ![...guests.values()].some((g) => g.source);
+  if (!context) return;
+  const listen = effects.checked || [...guests.values()].some((g) => g.source);
+  const record = requesting?.audio || activeTrack("audio");
+  audioMode(record ? "play-and-record" : listen ? "playback" : "auto");
+  sound.hidden = !listen || context.state === "running";
 }
-sound.onclick = () =>
-  context?.resume().catch(() => notify("Allow sound to hear your friends."));
+function resumeAudio() {
+  if (!context || context.state === "closed" || document.hidden) return;
+  soundState();
+  // WebKit can report "interrupted" after the lock screen or a phone call.
+  // Keep the manual control available even if resume() never settles.
+  if (context.state !== "running")
+    context.resume().then(soundState, soundState);
+}
+sound.onclick = () => {
+  resumeAudio();
+  valleySounds.chime();
+};
+function retryAudio(event) {
+  if (!sound.hidden && event.target !== sound) resumeAudio();
+}
+function restoreAudio() {
+  clearTimeout(wakeCheck);
+  if (!context || document.hidden) return;
+  resumeAudio();
+  // WebKit can also come back "running" with a frozen rendering clock.
+  // Check once on return. Leave a healthy call and its routing untouched.
+  const current = context;
+  const time = current.currentTime;
+  wakeCheck = setTimeout(() => {
+    if (
+      context !== current ||
+      document.hidden ||
+      current.state !== "running" ||
+      current.currentTime !== time
+    )
+      return;
+    current.suspend().then(() => {
+      if (context === current) resumeAudio();
+    }, soundState);
+  }, 400);
+}
+// A joystick drag may never generate a click. Its touchend still counts
+// as a user gesture in Safari.
+window.addEventListener("touchend", retryAudio, { passive: true });
+window.addEventListener("keydown", retryAudio);
+document.addEventListener("visibilitychange", restoreAudio);
+window.addEventListener("pageshow", restoreAudio);
+window.addEventListener("focus", restoreAudio);
+
 function updatePresence() {
   camera.updateMatrixWorld();
   if (context?.state === "running") {
@@ -53,16 +108,17 @@ function presence(id, partner, card) {
     publishTimer,
     remoteVideo = false,
     ready = false;
-  const voice =
-    context &&
-    new PannerNode(context, {
+  const voice = context?.createPanner();
+  if (voice) {
+    Object.assign(voice, {
       panningModel: "HRTF",
       distanceModel: "inverse",
       refDistance: 3,
       rolloffFactor: 0.35,
       maxDistance: 45,
     });
-  voice?.connect(context.destination);
+    voice.connect(context.destination);
+  }
   function update() {
     // Listen from the local walker's head, facing along the camera's yaw.
     // Orbiting changes left and right. Zooming never changes the volume.
@@ -160,7 +216,7 @@ function presence(id, partner, card) {
           source?.disconnect();
           source = context.createMediaStreamSource(remote);
           source.connect(voice);
-          soundState();
+          resumeAudio();
         } else notify("This browser needs Web Audio to play voices.");
       }
     });
@@ -279,6 +335,7 @@ function activeTrack(kind) {
     .find((t) => t.kind === kind && t.readyState === "live");
 }
 function sharingControls() {
+  soundState();
   const state = { kind: "sharing" };
   for (const [kind, button, on, off] of [
     ["audio", mic, "Mute microphone", "Turn on microphone"],
@@ -307,7 +364,7 @@ stop.onclick = () => {
 };
 async function requestMedia(audio, video) {
   if (!guests.size || requesting) return;
-  const ticket = (requesting = {});
+  const ticket = (requesting = { audio });
   sharingControls();
   try {
     const local = await navigator.mediaDevices.getUserMedia({
@@ -343,6 +400,7 @@ async function requestMedia(audio, video) {
     if (requesting === ticket) {
       requesting = null;
       sharingControls();
+      resumeAudio();
     }
   }
 }
@@ -357,8 +415,13 @@ mic.onclick = () => toggleTrack("audio");
 cam.onclick = () => toggleTrack("video");
 
 function resetPresence() {
+  clearTimeout(wakeCheck);
   stopSharing();
-  context?.close();
+  if (context) {
+    context.onstatechange = null;
+    context.close();
+  }
+  audioMode("auto");
   context = null;
   sound.hidden = mic.hidden = cam.hidden = true;
 }

@@ -51,6 +51,8 @@ The painted signs point to real places. Look for red mushroom caps on their post
 
 [Hear a 25-second preview of the valley](views/valley-sounds.mp3). The preview is amplified. In the game, listen for softer footfalls on moss, the tap of the wooden planks, animal calls and short tunes at the landmarks. **… → Valley sounds** mutes these effects independently of the call. The setting is remembered on the device. When voice or video is active, the game automatically reduces the effects to 40% of normal amplitude.
 
+With **Valley sounds** on, you’ll hear two short notes when you enter a room. To test the sound again, switch it off and back on. After a phone call or screen lock, tap **Resume sound** if it appears. On iPhone, check the media volume and audio output in Control Center. On iOS versions that don’t support media playback mode for web apps, you may also need to turn off Silent Mode.
+
 ## Meet the animals
 
 - **Butterflies** visit the daisies by the path during the day. Stand still and one can land on your hat or crown. Stand together and watch them circle you both.
@@ -107,7 +109,8 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path. To test the live invite flow, set `GAME_URL` to the published HTTPS address and `LIVE_SIGNALING=1` to use PeerJS Cloud.
 
 - `python tests/home.py` checks profile validation, storage, media preferences and relaunch. On HTTPS it also checks the install manifest, icons, service worker and invite handling.
-- `python tests/sounds.py` renders footsteps from the real walk cycle and checks stereo, muting, call volume and delays between sound cues offline.
+- `python tests/sounds.py` renders footsteps from the real walk cycle and checks the unmute chime, stereo, muting, call volume and delays between sound cues offline.
+- `python tests/mobile_audio.py` checks tap activation, interruptions, a stalled audio clock and recovery in a phone viewport. It simulates iOS audio session selection and a denied microphone request. Set `WEBKIT` to the Playwright WebKit executable to run either audio test in WebKit.
 - `python tests/wildlife.py` checks butterfly landings, the sheep's rainbow, the squirrel's perch, frog audio and instance limits.
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
 - `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
