@@ -70,7 +70,7 @@ function validSubscription(s) {
 }
 // A provider acknowledgement is different from a notification being displayed.
 // Return a small diagnostic code, never a private push endpoint or a response body.
-async function sendPush(env, row, data, topic) {
+async function sendArrival(env, row, visit) {
   const { device, endpoint, p256dh, auth } = row;
   const sub = { endpoint, keys: { p256dh, auth } };
   if (!validSubscription(sub)) return "expired";
@@ -78,8 +78,8 @@ async function sendPush(env, row, data, topic) {
   try {
     const payload = await buildPushPayload(
       {
-        data,
-        options: { ttl: 90, urgency: "high", topic },
+        data: visit,
+        options: { ttl: 90, urgency: "high", topic: visit.id },
       },
       sub,
       JSON.parse(env.VALLEY_PUSH),
@@ -131,7 +131,7 @@ async function alertMembers(env, visit, device) {
   let accepted = 0;
   async function sendNext() {
     while (results.length) {
-      const outcome = await sendPush(env, results.pop(), visit, visit.id);
+      const outcome = await sendArrival(env, results.pop(), visit);
       if (outcome === "accepted") accepted++;
       else console.error("Arrival push", outcome);
     }
@@ -271,29 +271,6 @@ export async function api(request, env, ctx) {
     return result
       ? reply({ enabled: true })
       : fail("Reset notifications on this device and try again.", 409);
-  }
-  if (action === "test-alert") {
-    if (!env.VALLEY_PUSH)
-      return fail("This installation has no notification service.", 503);
-    // Always use the requesting installation's registered endpoint.
-    const sub = await sql(
-      "SELECT * FROM subscriptions WHERE device=?",
-      device,
-    ).first();
-    if (!sub)
-      return fail("Save a valley on this phone first, then retry.", 409);
-    const testId =
-      typeof body.testId === "string" && HEX.test(body.testId)
-        ? body.testId
-        : random();
-    const result = await sendPush(
-      env,
-      sub,
-      { test: true, testId },
-      "device-test",
-    );
-    if (result !== "accepted") console.error("Notification test", result);
-    return reply({ result });
   }
   if (action === "unsubscribe") {
     await sql("DELETE FROM subscriptions WHERE device=?", device).run();

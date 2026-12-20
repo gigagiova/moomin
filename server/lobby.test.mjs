@@ -348,16 +348,12 @@ test("service worker shows an arrival, wakes an existing window or launches with
   await pending;
   assert.equal(opened, null);
   assert.equal(message, "valley-arrival");
-  const testId = "c".repeat(32);
-  events.push({ data: { json: () => ({ test: true, testId }) }, waitUntil });
+  // An old queued diagnostic must never look like a friend arriving.
+  events.push({ data: { json: () => ({ test: true }) }, waitUntil });
   await pending;
-  assert.equal(notifications[1].tag, "device-test");
-  assert.equal(notifications[1].data, null);
-  assert.equal(message.kind, "test-received");
-  assert.equal(message.testId, testId);
-  opened = null;
+  assert.equal(notifications.length, 1);
   events.notificationclick({
-    notification: { ...notifications[1], close: noop },
+    notification: { data: null, close: noop },
     waitUntil,
   });
   await pending;
@@ -410,6 +406,8 @@ test("the native prompt only fires on a membership gesture, no in-app switch, de
       () => p.$(".v-card") && !p.$("#v-sheet").open,
       "valley after prompt",
     );
+    assert.equal(p.$("#v-notifications"), null);
+    assert.doesNotMatch(p.$("#valley-home").textContent, /test this device/i);
     if (answer === "granted")
       await wait(
         () =>

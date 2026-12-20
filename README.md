@@ -25,8 +25,6 @@ Keep the first player’s game open during the walk. When the host leaves, the c
 
 The list belongs to that browser or app installation. A random key is saved on the device. Usernames are display labels and can be shared by multiple players. Changing a username does not change memberships. Clearing app data can remove your access, so use the valley menu to leave or delete a valley first. Members need a new invite on a replacement device. Only the original creator can delete a valley or invite a new member.
 
-**Your valleys → Notifications → Test this device** checks the phone you’re holding. iOS asks for permission only if it hasn’t already made a decision. **Test sent** means the push service accepted the alert. **Test received** means the app on this device received the push and asked the system to show it. If you see that confirmation without a banner, check Notification Center, Focus and the game’s notification settings. The test only goes to this device.
-
 ## The valley book
 
 Tap the little heart book on the left, or press **B**. A nearby action appears beside it as you walk. Tap the action or press **E** to use it.

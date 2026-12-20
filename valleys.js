@@ -199,7 +199,6 @@ const valleyHome = (() => {
     rendered = snapshot;
     rooms.clear();
     list.replaceChildren();
-    $("v-notifications").hidden = !rows.length;
     home.classList.toggle("has-valleys", !!rows.length);
     $("v-create").classList.toggle("primary", !rows.length);
     $("v-create").textContent = rows.length
@@ -401,20 +400,18 @@ const valleyHome = (() => {
       return;
     }
   }
-  function syncAlerts(force = false) {
-    if (syncing) return syncing;
-    if (subscriptionChecked && !force) return Promise.resolve();
+  function syncAlerts() {
+    if (syncing || subscriptionChecked) return;
     syncing = registerAlerts()
-      .catch((error) => {
-        if (force) throw error;
+      .catch(() => {
         message(
-          "Alerts need attention. Tap Notifications to check this device.",
+          "Couldn’t set up arrival alerts. You can still enter your valley.",
+          true,
         );
       })
       .finally(() => {
         syncing = null;
       });
-    return syncing;
   }
   async function registerAlerts() {
     if (!publicKey || !navigator.serviceWorker)
@@ -460,107 +457,10 @@ const valleyHome = (() => {
         });
       await api("subscribe", { subscription: sub.toJSON() });
       subscriptionChecked = true;
-      return sub;
     } finally {
       clearTimeout(timeout);
     }
   }
-  let pendingTest;
-  navigator.serviceWorker?.addEventListener("message", (event) => {
-    if (
-      event.data?.kind !== "test-received" ||
-      !pendingTest ||
-      pendingTest.id !== event.data.testId ||
-      pendingTest.sheet !== sheetNumber ||
-      !dialog.open
-    )
-      return;
-    pendingTest = null;
-    sheet({
-      title: "Test received",
-      detail:
-        "This device received the alert. If you didn’t see a banner, check Notification Center and Focus settings.",
-      submit: "Done",
-      cancel: "Close",
-      action: () => {},
-    });
-  });
-  $("v-notifications").onclick = () => {
-    const available =
-      "Notification" in window &&
-      "PushManager" in window &&
-      !!navigator.serviceWorker;
-    const permission = available ? Notification.permission : "unsupported";
-    const blocked = permission === "denied",
-      unsupported = permission === "unsupported";
-    const detail = unsupported
-      ? "On iPhone, add this game to the Home Screen from Safari on iOS 16.4 or newer. Open the installed icon to get alerts."
-      : blocked
-        ? "This device has blocked notifications. Allow Moomin space in Settings under Notifications, then return to test."
-        : permission === "default"
-          ? "Allow notifications on this phone to hear when a friend starts a walk. Your phone will ask for permission."
-          : "Permission is on. You get an alert when a friend starts a new walk. This test goes only to your device.";
-    sheet({
-      title: "Notifications",
-      detail,
-      submit:
-        unsupported || blocked
-          ? "Got it"
-          : permission === "default"
-            ? "Allow and test"
-            : "Test this device",
-      cancel: "Close",
-      action: async () => {
-        if (unsupported || blocked) return;
-        if (
-          Notification.permission !== "granted" &&
-          (await Notification.requestPermission()) !== "granted"
-        ) {
-          throw new Error(
-            "No permission yet. Check notifications in your device settings.",
-          );
-        }
-        const ticket = sheetNumber;
-        const sub = await syncAlerts(true);
-        if (ticket !== sheetNumber || !dialog.open) return;
-        const testId = hex(16);
-        pendingTest = { id: testId, sheet: ticket };
-        let { result } = await api("test-alert", { testId });
-        if (result === "expired" && sub) {
-          await sub.unsubscribe();
-          subscriptionChecked = false;
-          await syncAlerts(true);
-          if (ticket !== sheetNumber || !dialog.open) return;
-          result = (await api("test-alert", { testId })).result;
-        }
-        if (result !== "accepted")
-          throw new Error(
-            "The test could not reach your phone (" +
-              result +
-              "). Please try again.",
-          );
-        if (ticket !== sheetNumber || !dialog.open) return;
-        pendingTest.sheet = sheet({
-          title: "Test sent",
-          detail:
-            "Your push service accepted the alert. Waiting for this device to confirm delivery. You can close this window at any time.",
-          submit: "Done",
-          cancel: "Close",
-          action: () => {},
-        });
-        setTimeout(() => {
-          if (
-            pendingTest?.id === testId &&
-            pendingTest.sheet === sheetNumber &&
-            dialog.open
-          )
-            $("v-detail").textContent =
-              "Your push service accepted the test. This device hasn’t confirmed it yet. Check Notification Center, then reopen the Home Screen app and test again if needed.";
-        }, 15000);
-      },
-    });
-  };
-
   $("v-save-invite").onclick = async () => {
     if (!pendingLink) return;
     const url = location.origin + location.pathname + "#valley=" + pendingLink;

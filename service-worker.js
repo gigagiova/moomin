@@ -51,59 +51,38 @@ self.addEventListener("push", (event) => {
   try {
     arrival = event.data?.json();
   } catch {}
-  const test = arrival?.test === true;
-  const valid =
-    arrival &&
-    /^[a-f0-9]{32}$/.test(arrival.id) &&
-    /^[a-f0-9]{32}$/.test(arrival.visit);
+  if (
+    !arrival ||
+    !/^[a-f0-9]{32}$/.test(arrival.id) ||
+    !/^[a-f0-9]{32}$/.test(arrival.visit)
+  )
+    return;
   event.waitUntil(
-    (async () => {
-      await self.registration.showNotification("Moomin space", {
-        body: test
-          ? "Your test alert arrived. You’re ready for a walk!"
-          : valid
-            ? "@" +
-              arrival.username +
-              " is in " +
-              arrival.title +
-              ". Tap to join!"
-            : "A friend is in the valley.",
-        tag: test ? "device-test" : valid ? "walk-" + arrival.id : "valley",
-        icon: "./art/home-192.png",
-        data: valid ? { id: arrival.id, visit: arrival.visit } : null,
-      });
-      // Tell only this app on this device when the OS accepted the test.
-      // The test id cannot open a valley and never leaves this installation again.
-      if (test && /^[a-f0-9]{32}$/.test(arrival.testId)) {
-        const pages = await self.clients.matchAll({
-          type: "window",
-          includeUncontrolled: true,
-        });
-        for (const page of pages)
-          if (page.url.startsWith(self.registration.scope))
-            page.postMessage({ kind: "test-received", testId: arrival.testId });
-      }
-    })(),
+    self.registration.showNotification("Moomin space", {
+      body:
+        "@" + arrival.username + " is in " + arrival.title + ". Tap to join!",
+      tag: "walk-" + arrival.id,
+      icon: "./art/home-192.png",
+      data: { id: arrival.id, visit: arrival.visit },
+    }),
   );
 });
 self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data;
   event.notification.close();
+  if (!data) return;
   event.waitUntil(
     (async () => {
       const scope = self.registration.scope;
       // Keep auto-join out of URLs so a link sent by a stranger cannot start
       // a walk. A tap can be claimed once, even on a cold Home Screen launch.
-      if (data) {
-        try {
-          const cache = await caches.open("valley-taps");
-          await cache.put(
-            new URL("arrival", scope),
-            Response.json({ ...data, time: Date.now() }),
-          );
-        } catch {}
-      }
-      if (!data) return;
+      try {
+        const cache = await caches.open("valley-taps");
+        await cache.put(
+          new URL("arrival", scope),
+          Response.json({ ...data, time: Date.now() }),
+        );
+      } catch {}
       const pages = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true,

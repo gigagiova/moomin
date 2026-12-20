@@ -162,26 +162,18 @@ test("only other opted-in members get encrypted Web Push, no duplicates on recon
   await request(b, "unsubscribe");
   assert.equal((await request(b, "list")).enabled, false);
 });
-test("test push is restricted to this installation and reports provider rejection", async (t) => {
-  const { a, b, request } = await pair();
-  const subA = subscription(),
-    subB = subscription();
-  await request(b, "subscribe", { subscription: subB });
-  await request(a, "test-alert", { endpoint: subB.endpoint }, 409);
-  await request(a, "subscribe", { subscription: subA });
-  let status = 403;
-  const targets = [];
-  t.mock.method(globalThis, "fetch", async (url) => {
-    targets.push(url);
-    return new Response(null, { status });
-  });
-  assert.equal(
-    (await request(a, "test-alert", { endpoint: subB.endpoint })).result,
-    "provider-403",
+test("an older client cannot request a manual push even with a subscription", async (t) => {
+  const { a, id, request } = await pair();
+  const send = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 201 }),
   );
-  status = 201;
-  assert.equal((await request(a, "test-alert")).result, "accepted");
-  assert.deepEqual(targets, [subA.endpoint, subA.endpoint]);
+  await request(a, "subscribe", { subscription: subscription() });
+  await request(a, "test-alert", {}, 403);
+  await request(a, "test-alert", { id }, 404);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await request(a, "list")).enabled, true);
 });
 
 test("the house and its keepsakes persist for valley members and disappear with the valley", async () => {
