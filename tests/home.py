@@ -112,7 +112,7 @@ with sync_playwright() as pw:
     if hosted:
         ctx.set_offline(True)
         page.reload()
-        assert page.get_by_text("Try again").is_visible()
+        assert page.get_by_role("link", name="Try again").is_visible()
         check_iphone_metadata(page)
         print("iPhone full viewport metadata verified online and offline")
     assert not errors, errors
