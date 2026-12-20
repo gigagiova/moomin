@@ -89,13 +89,13 @@ with sync_playwright() as pw:
     gesture("Start", (x, y))
     assert page.evaluate("stickVelocity.length()") == 0
     gesture("Move", (x, y - 35))
-    assert abs(page.evaluate("stickVelocity.length()") - 3) < 0.03
-    assert page.evaluate("step(5)")[2] < initial[2] - 0.45
+    assert page.evaluate("Math.abs(stickVelocity.length()-walkSpeed)<.03")
+    assert page.evaluate("step(5)")[2] < initial[2] - 0.26
     gesture("Move", (x, y - 100))
-    assert abs(page.evaluate("stickVelocity.length()") - 6) < 0.03
+    assert page.evaluate("Math.abs(stickVelocity.length()-runSpeed)<.03")
     gesture("Start", (x, y - 100), (135, 485))
     gesture("Move", (x, y - 100), (80, 519))
-    assert page.evaluate("yaw>.4 && pitch>.2 && stickVelocity.length()>5.9")
+    assert page.evaluate("yaw>.4 && pitch>.2 && stickVelocity.length()>runSpeed-.1")
     assert page.evaluate("step(3)")[0] < initial[0] - 0.2
     gesture("End")
     stopped = page.evaluate("step()")
@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     gesture("Start", (150, 370), (250, 370))
     gesture("Move", (90, 370), (310, 370))
     assert page.evaluate("zoom") < 3
-    gesture("Move", (175, 370), (225, 370))
+    gesture("Move", (181, 370), (219, 370))
     assert page.evaluate("zoom") > 8
     gesture("End")
     assert abs(page.evaluate("yaw") - old_yaw) < 0.001
@@ -117,9 +117,9 @@ with sync_playwright() as pw:
     assert page.evaluate("stickVelocity.length()===0 && !steering")
     print("pinching in both directions and cancelling touches passed")
     page.evaluate("""() => {
-        yaw=0;pitch=.115;zoom=previousDistance=5.08;framing=undefined
+        yaw=0;pitch=view.pitch;zoom=previousDistance=view.distance;framing=undefined
         place(-.85,13.8);me.root.rotation.y=0
-        other={x:.79,z:13.8,s:0,r:0}
+        other={x:.19,z:13.8,s:0,r:0}
         partner.root.visible=true;partner.root.position.set(other.x,floor(other.x,other.z),other.z)
         guests.set("demo",Object.assign(presence("demo",partner,badge),{model:partner,state:other}))
         partnerName.textContent="Alex";roomLabel();sharingControls()
@@ -138,7 +138,7 @@ with sync_playwright() as pw:
     gesture("End")
     gesture("Start", (x, y))
     gesture("Move", (x + 43, y))
-    assert page.evaluate("step(4)")[0] > -0.48
+    assert page.evaluate("step(4)")[0] > -0.64
     page.evaluate('$("#room").click()')
     gesture("End")
     assert page.evaluate("panel.open && stickVelocity.length()===0 && !steering")

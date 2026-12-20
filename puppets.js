@@ -1,8 +1,8 @@
 // The puppets are continuous clay surfaces. A signed field defines the rest
 // pose. Surface nets turn the zero crossing into a smooth, riggable mesh.
-function claySurface(distance, step) {
+function claySurface(distance, step, extraHeight) {
   const nx = Math.ceil(1.7 / step),
-    ny = Math.ceil(2.57 / step),
+    ny = Math.ceil((2.57 + extraHeight) / step),
     nz = Math.ceil(1.68 / step);
   const stride = [1, nx, nx * ny];
   const field = new Float32Array(nx * ny * nz);
@@ -95,17 +95,23 @@ function egg(x, y, z, w, h, d) {
   return (Math.sqrt(x * x + y * y + z * z) - 1) * min(w, h, d);
 }
 
+// Give the standing collar room under Mamma's chin. Keep the arms and
+// shoulders fixed, lengthening only the neck below the original face.
+const neckRise = 0.18;
 function puppetGeometry(mamma) {
   const width = mamma ? 1 : 1.04;
+  const rise = mamma ? neckRise : 0;
   function field(x, y, z) {
     const u = abs(x);
     let d = egg(x, y - 0.8, z + 0.027, 0.501 * width, 0.525, 0.495 * width);
-    d = join(d, egg(x, y - 1.18, z, 0.419, 0.465, 0.39), 0.199);
-    if (y > 1.16) {
-      d = join(d, egg(x, y - 1.767, z + 0.073, 0.379, 0.529, 0.377), 0.17);
-      d = join(d, egg(x, y - 1.611, z + 0.453, 0.364, 0.329, 0.386), 0.122);
-      if (y > 1.94 && mamma) {
-        const h = y - 2.238;
+    const neckY = y - rise * smooth((y - 1.16) / (0.32 + rise));
+    d = join(d, egg(x, neckY - 1.18, z, 0.419, 0.465, 0.39), 0.199);
+    const faceY = y - rise;
+    if (faceY > 1.16) {
+      d = join(d, egg(x, faceY - 1.767, z + 0.073, 0.379, 0.529, 0.377), 0.17);
+      d = join(d, egg(x, faceY - 1.611, z + 0.453, 0.364, 0.329, 0.386), 0.122);
+      if (faceY > 1.94 && mamma) {
+        const h = faceY - 2.238;
         const l = u - 0.23 - 0.33 * h;
         const ear = egg(
           l,
@@ -173,7 +179,7 @@ function puppetGeometry(mamma) {
     }
     return d;
   }
-  const geo = claySurface(field, 0.017);
+  const geo = claySurface(field, 0.017, rise);
   const p = geo.attributes.position,
     n = geo.attributes.normal;
   const indices = [],
@@ -185,7 +191,7 @@ function puppetGeometry(mamma) {
       y = p.getY(i),
       z = p.getZ(i),
       u = abs(x);
-    const head = smooth((y - 1.217) / 0.263);
+    const head = smooth((y - rise - 1.217) / 0.263);
     const arm =
       smooth((u - 0.35 - 0.174 * smooth((1.28 - y) / 0.37)) / 0.069) *
       smooth((y - 0.54) / 0.073) *
@@ -196,14 +202,16 @@ function puppetGeometry(mamma) {
     weights.push(1 - head - arm - foot, head, arm, foot);
     // Leave room under the fitted bodice for the animated shoulder seam.
     // Taper the hidden torso only, keeping the sleeves and neck full.
-    if (mamma && y > 0.79 && y < 1.32) {
+    if (mamma && y > 0.79 && y < 1.32 + rise) {
       const fit =
         1 -
         0.079 *
           smooth((y - 0.79) / 0.13) *
-          smooth((1.32 - y) / 0.08) *
+          smooth((1.32 + rise - y) / 0.08) *
           (1 - arm);
-      p.setXYZ(i, x * fit, y, z * fit);
+      // Tuck the upper arm cap under the gathered sleeve as it swings.
+      const shoulder = smooth((u - 0.34) / 0.08) * smooth((y - 1.16) / 0.14);
+      p.setXYZ(i, x * fit, y - 0.047 * shoulder, z * fit);
     }
     // Bake proximity shadows from the sculpt into the surface, even where
     // a camera depth buffer can't see the contact between hand and hip.
@@ -215,21 +223,21 @@ function puppetGeometry(mamma) {
       ao -= 0.143 * clamp(1 - free, 0, 1);
     }
     const band = (k, r) => Math.exp(-(((y - k) / r) ** 2));
-    ao -= 0.35 * band(1.34, 0.12) * smooth(-z * 3) - 0.03 * n.getY(i);
+    ao -= 0.35 * band(1.34 + rise, 0.12) * smooth(-z * 3) - 0.03 * n.getY(i);
     ao -= 0.36 * band(0.01, 0.14);
     if (!mamma) ao -= 0.32 * band(2.174, 0.104);
     if (mamma) ao -= 0.23 * band(0.877, 0.085) * smooth((0.55 - u) / 0.053);
     const cheek =
       Math.exp(-(((z + 0.54) / 0.167) ** 2)) *
-      band(1.763, 0.102) *
+      band(1.763 + rise, 0.102) *
       smooth((u - 0.145) * 6.5);
-    const inner = smooth((y - 2.22) * 11) * smooth((-z - 0.018) * 23);
+    const inner = smooth((y - rise - 2.22) * 11) * smooth((-z - 0.018) * 23);
     const pink = cheek * 0.49 + inner * 0.56;
     // A soft recess around the stitched eye, with a warm shadow at the brow.
     ao -=
       0.21 *
       smooth((-z - 0.25) * 9) *
-      band(2.01, 0.108) *
+      band(2.01 + rise, 0.108) *
       Math.exp(-(((u - 0.156) / 0.093) ** 2));
     ao = clamp(ao, 0.08, 1.03);
     shades.push(ao, ao ** 1.25 * (1 - pink), ao ** 1.48 * (1 - pink * 0.8));
@@ -439,8 +447,102 @@ function feltHat(head) {
   ball(buckle, 0xeca94f, 0, 0.104, 0.323, 0.012, 0.012, 0.01);
   return hat;
 }
-// Rose satin, with a folded overskirt and cream petticoat. All three
-// layers share the pleat pattern and sway from the same waist seam.
+// Each fold hangs from the waist. The long hem carries more momentum
+// than the short scallops. Skin the trim with the fabric it is sewn to.
+function drapeSkirt(cloth) {
+  const count = 16;
+  const waist = new T.Bone();
+  cloth.add(waist);
+  const folds = Array.from({ length: count * 2 }, (_, i) => {
+    const bone = new T.Bone();
+    waist.add(bone);
+    const a = (i * tau) / count;
+    const short = i >= count;
+    return {
+      bone,
+      a,
+      short,
+      x: sin(a),
+      z: cos(a),
+      velocity: vec(),
+      rotation: vec(),
+      rate: (short ? 21 : 15) + 1.5 * sin(a * 3),
+    };
+  });
+  const rig = new T.Skeleton([waist, ...folds.map((fold) => fold.bone)]);
+  function sew(geo, mat, layer) {
+    const p = geo.attributes.position;
+    const ids = [],
+      weights = [];
+    const short = layer === "petals";
+    const base = short ? count + 1 : 1;
+    for (let i = 0; i < p.count; i++) {
+      const sector = (Math.atan2(p.getX(i), p.getZ(i)) * count) / tau;
+      const k = Math.round(sector),
+        u = sector - k;
+      const drop = clamp(-p.getY(i) / (short ? 0.36 : 0.644), 0, 1);
+      const weight = drop * drop * (layer === "lace" ? 0.87 : 1);
+      // A quadratic spline across three neighboring folds keeps the
+      // pleats rounded and continuous at the back seam.
+      for (let j = -1; j <= 1; j++) ids.push(base + ((k + count + j) % count));
+      ids.push(0);
+      weights.push(
+        weight * 0.5 * (0.5 - u) ** 2,
+        weight * (0.75 - u * u),
+        weight * 0.5 * (0.5 + u) ** 2,
+        1 - weight,
+      );
+    }
+    geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(ids, 4));
+    geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));
+    const panel = new T.SkinnedMesh(geo, mat);
+    panel.name = "skirt-" + layer;
+    panel.bind(rig, new T.Matrix4());
+    panel.frustumCulled = false;
+    panel.receiveShadow = panel.castShadow = true;
+    cloth.add(panel);
+  }
+  const goal = vec(),
+    force = vec();
+  let facing;
+  function move(dt, t, step, amount, angle) {
+    const delta = angle - (facing ?? angle);
+    facing = angle;
+    const turn = clamp(
+      Math.atan2(sin(delta), cos(delta)) / max(dt, 0.001),
+      -5,
+      5,
+    );
+    // Substep the springs on slow frames. A leg lifts the fabric on
+    // the same diagonal, while the other folds flutter and fall back.
+    const steps = max(1, Math.ceil(dt * 90)),
+      h = dt / steps;
+    for (const { bone, a, x, z, velocity, rotation, rate, short } of folds) {
+      const ripple = sin(t * 2.7 + 3 * a) + 0.48 * sin(t * 4.1 - 5 * a);
+      const kick = max(0, -2 * x * z * step);
+      const flare = 0.018 * ripple + 0.13 * kick + 0.048 * amount;
+      goal.set(
+        -z * flare - 0.1 * amount,
+        -0.052 * turn + 0.043 * step + 0.012 * sin(t * 1.8 + a),
+        x * flare - 0.089 * step + 0.019 * cos(t * 1.9),
+      );
+      if (short) goal.multiplyScalar(0.39);
+      for (let i = 0; i < steps; i++) {
+        force
+          .subVectors(goal, rotation)
+          .multiplyScalar(rate)
+          .addScaledVector(velocity, -1.35);
+        velocity.addScaledVector(force, h * rate);
+        rotation.addScaledVector(velocity, h);
+      }
+      bone.rotation.setFromVector3(rotation);
+    }
+    return folds[0].bone.rotation;
+  }
+  return { sew, move };
+}
+
+// Rose satin, with a folded overskirt and cream petticoat.
 function princessDress(pelvis, arms, head) {
   const rose = velvet(0xe66592),
     silk = velvet(0xffa4bd),
@@ -492,22 +594,65 @@ function princessDress(pelvis, arms, head) {
   ball(crown, cream, 0.012, 0.097, -0.203, 0.01, 0.012, 0.006);
   // Fit the bodice to the curved chest with a piped neckline and
   // gathered sleeves, each attached to the corresponding shoulder.
-  lathe(pelvis, rose, [
+  const bodice = lathe(pelvis, rose, [
     [0.49, 0.852],
     [0.518, 0.899],
     [0.506, 0.974],
-    [0.469, 1.095],
+    [0.459, 1.095],
     [0.45, 1.225],
-    [0.423, 1.302],
-    [0.38, 1.305],
-  ]).position.z = -0.022;
-  loop(pelvis, cream, 0.427, 0.031, 1.286, -0.02);
-  loop(pelvis, gold, 0.446, 0.01, 1.255, -0.02);
+    [0.436, 1.319],
+    [0.407, 1.405],
+    [0.401, 1.47],
+    [0.353, 1.472],
+  ]);
+  bodice.position.z = -0.018;
+  // Slope the seam down under the chin and roll it up at the nape.
+  const seam = bodice.geometry.attributes.position;
+  for (let i = 0; i < seam.count; i++) {
+    const y = seam.getY(i);
+    const x = seam.getX(i),
+      z = seam.getZ(i);
+    const a = Math.atan2(x, z);
+    // Soft gathers run up from the sash and flatten out at the neck.
+    const fold =
+      1 +
+      (0.017 * cos(13 * a + y * 4) + 0.01 * sin(18 * a - y * 2)) *
+        smooth((y - 0.9) / 0.13) *
+        smooth((1.37 - y) / 0.3);
+    seam.setXYZ(
+      i,
+      x * fold,
+      y + 0.12 * z * smooth((y - 1.25) / 0.19),
+      z * fold,
+    );
+  }
+  bodice.geometry.computeVertexNormals();
+  for (const [y, z] of [
+    [1.14, 0.44],
+    [1.247, 0.433],
+    [1.35, 0.411],
+  ]) {
+    ball(pelvis, cream, 0, y, z, 0.025, 0.025, 0.018);
+  }
+  const collar = group(pelvis);
+  collar.name = "collar";
+  collar.position.set(0, 1.459, -0.018);
+  collar.rotation.x = -0.12;
+  lathe(collar, cream, [
+    [0.401, -0.038],
+    [0.432, -0.025],
+    [0.438, 0.006],
+    [0.42, 0.036],
+    [0.373, 0.043],
+    [0.334, 0.022],
+  ]);
+  loop(collar, gold, 0.421, 0.012, -0.037);
   for (const s of [-1, 1]) {
     const sleeve = group(arms[s < 0 ? 0 : 1]);
+    sleeve.name = "sleeve";
     sleeve.position.set(s * 0.102, -0.043, -0.021);
     sleeve.rotation.z = s * 0.72;
-    const puff = ball(sleeve, silk, 0, 0, 0, 0.188, 0.18, 0.19);
+    const puff = ball(sleeve, silk, 0, 0, 0, 0.202, 0.188, 0.2);
     const pleats = (puff.geometry = sphere.clone());
     const pos = pleats.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -521,12 +666,13 @@ function princessDress(pelvis, arms, head) {
     loop(sleeve, gold, 0.14, 0.009, -0.1);
   }
   const bodiceGem = group(pelvis);
-  bodiceGem.position.set(0, 1.132, -0.49);
+  bodiceGem.position.set(0, 1.24, -0.466);
   bodiceGem.rotation.x = -0.19;
   ball(bodiceGem, gold, 0, 0, 0, 0.064, 0.071, 0.036);
   ball(bodiceGem, jewel, 0, 0, -0.021, 0.049, 0.054, 0.03);
   const cloth = group(pelvis);
   cloth.position.set(0, 0.922, -0.026);
+  const drape = drapeSkirt(cloth);
   // Embroider stars, dots and two lines of gold thread into the fabric.
   const cotton = document.createElement("canvas");
   cotton.width = 1536;
@@ -568,36 +714,37 @@ function princessDress(pelvis, arms, head) {
     for (let i = 0; i < p.count; i++) {
       const a = (p.getX(i) + 0.5) * tau,
         t = 0.5 - p.getY(i);
-      const petal = (0.5 + 0.5 * cos(8 * a)) ** 0.45;
+      const petal = (0.5 + 0.5 * cos(8 * a + 0.23 * sin(3 * a))) ** 0.45;
       let f = t,
         extra = 0;
       if (layer === "lace") {
-        f = 0.85 + t * (0.19 + 0.03 * cos(32 * a));
-        extra = -0.031 + 0.015 * sin(32 * a) + 0.011 * t;
+        f = 0.85 + t * (0.228 + 0.028 * cos(32 * a));
+        extra = -0.054 + 0.016 * sin(32 * a) + 0.021 * t;
       } else if (layer === "petals") {
-        f = t * (0.28 + 0.22 * petal);
-        extra = 0.009 + 0.033 * sin(t * PI * 0.74) + 0.008 * cos(16 * a) * t;
+        f = t * (0.247 + 0.267 * petal + 0.021 * sin(3 * a));
+        extra = 0.009 + 0.045 * sin(t * PI * 0.7) + 0.013 * cos(16 * a) * t;
       }
       const flounce =
-        0.031 * sin(12 * a + 0.5 * f) +
-        0.018 * cos(7 * a) +
-        0.012 * sin(21 * a);
-      const r = 0.507 + 0.185 * sin(f * 1.52) + flounce * (0.1 + f) + extra;
+        0.047 * sin(12 * a + 0.79 * f + 0.57 * cos(4 * a)) +
+        0.026 * cos(7 * a - 0.57 * f) +
+        0.015 * sin(21 * a + 0.89 * f);
+      const gather = smooth((f - 0.064) / 0.116);
+      const r =
+        0.505 + 0.2 * sin(f * 1.38) + (flounce * (0.075 + f) + extra) * gather;
       const hem =
-        0.023 * cos(6 * a) +
-        0.017 * sin(7 * a) +
+        0.031 * cos(6 * a) +
+        0.022 * sin(7 * a) +
         0.082 * Math.exp(-((sin(0.5 * a) * 5) ** 2));
       p.setXYZ(i, r * sin(a), -0.617 * f + hem * f * f, r * cos(a));
     }
     g.computeVertexNormals();
     mat.side = T.DoubleSide;
-    mesh(cloth, g, mat, 0, 0, 0);
+    drape.sew(g, mat, layer);
     if (layer === "petals") {
       const edge = [];
       for (let i = p.count - 193; i < p.count - 1; i++)
         edge.push(vec().fromBufferAttribute(p, i));
-      mesh(
-        cloth,
+      drape.sew(
         new T.TubeGeometry(
           new T.CatmullRomCurve3(edge, true),
           192,
@@ -606,9 +753,7 @@ function princessDress(pelvis, arms, head) {
           true,
         ),
         cream,
-        0,
-        0,
-        0,
+        layer,
       );
     }
   }
@@ -689,12 +834,12 @@ function princessDress(pelvis, arms, head) {
     );
   }
   ball(bow, raspberry, 0, 0, 0.076, 0.082, 0.084, 0.057);
-  return function sway(step, t) {
-    cloth.rotation.set(-0.023 * abs(step), step * 0.09, 0);
-    bow.rotation.z = 0.045 * step;
+  return function sway(dt, t, step, amount, angle) {
+    const trail = drape.move(dt, t, step, amount, angle);
+    bow.rotation.z = 0.035 * step - 0.28 * trail.y;
     for (let i = 0; i < 2; ++i) {
-      ends[i].rotation.x = -0.04 - 0.048 * sin(t * 3 + i) - 0.13 * abs(step);
-      ends[i].rotation.z = 0.082 * step;
+      ends[i].rotation.x = -0.077 - 0.048 * sin(t * 3 + i) + trail.x;
+      ends[i].rotation.z = 0.082 * step + 0.42 * trail.y;
     }
   };
 }
@@ -767,7 +912,7 @@ function lantern(hand) {
     ],
     0.014,
   );
-  const light = new T.PointLight(0xffa43e, 0, 5.4);
+  const light = new T.PointLight(0xffa43e, 0, 5.4 * puppetScale);
   lamp.add(light);
   lathe(lamp, glow, [
     [0.092, -0.14],
@@ -837,7 +982,7 @@ function walker(mamma) {
   skin.frustumCulled = false;
   root.add(skin);
   const pelvis = bone(skin, 0, 0, 0),
-    head = bone(pelvis, 0, 1.412, 0);
+    head = bone(pelvis, 0, 1.412 + (mamma ? neckRise : 0), 0);
   const arms = [-1, 1].map((s) => bone(pelvis, s * 0.389, 1.246, 0));
   const legs = [-1, 1].map((s) => bone(skin, s * 0.235, 0.438, 0));
   skin.bind(new T.Skeleton(bones));
@@ -956,6 +1101,7 @@ function walker(mamma) {
     glance = 0;
   const crownAnchor = group(hat || head);
   crownAnchor.position.y = hat ? 0.54 : 1.12;
+  root.scale.setScalar(puppetScale);
   return {
     root,
     head,
@@ -966,8 +1112,9 @@ function walker(mamma) {
     move(speed, dt, night, t, companion) {
       nap.visible = root.position.distanceToSquared(camera.position) < 70;
       const idle = t + (mamma ? 0 : 1.91);
-      amount += (min(1, speed * 0.34) - amount) * (1 - Math.exp(-dt * 12));
-      phase += dt * min(speed * 3.7, 14);
+      const stride = speed / walkSpeed;
+      amount += (min(1, stride) - amount) * (1 - Math.exp(-dt * 12));
+      phase += dt * min(stride * 11.1, 16);
       const step = sin(phase) * amount,
         rise = (1 + cos(phase * 2)) * 0.5 * amount;
       // Spring through the weight transfer. Keep the volume and foot contact.
@@ -984,7 +1131,9 @@ function walker(mamma) {
         const dx = companion.x - root.position.x;
         const dz = companion.z - root.position.z;
         const side = dz * sin(root.rotation.y) - dx * cos(root.rotation.y);
-        lean = clamp(side, -1, 1) * smooth((3.45 - hypot(dx, dz)) / 1.8);
+        lean =
+          clamp(side / puppetScale, -1, 1) *
+          smooth((2.1 - hypot(dx, dz)) / 1.1);
       }
       glance += (lean * (1 - amount) - glance) * (1 - Math.exp(-dt * 6));
       head.scale.set(
@@ -1001,7 +1150,7 @@ function walker(mamma) {
       );
       blink(t, glance);
       if (hat) hat.rotation.x = 0.003 + 0.043 * rise;
-      if (cloth) cloth(step, t);
+      if (cloth) cloth(dt, t, step, amount, root.rotation.y);
       tail.rotation.set(
         0.049 * sin(idle * 3) - 0.047 * rise,
         0.213 * sin(idle * 2.17) + 0.226 * step,
@@ -1018,22 +1167,16 @@ function walker(mamma) {
         const heel = hypot(0.109 * ca, 0.225 * sa);
         const pos = root.position,
           rot = root.rotation.y;
-        const x = pos.x + s * 0.235 * cos(rot) + reach * sin(rot);
-        const z = pos.z - s * 0.235 * sin(rot) + reach * cos(rot);
-        const slope = clamp(floor(x, z) - pos.y, -0.097, 0.097);
+        // Sample the floor in valley units, then pose the leg in rig units.
+        const x =
+          pos.x + puppetScale * (s * 0.235 * cos(rot) + reach * sin(rot));
+        const z =
+          pos.z + puppetScale * (-s * 0.235 * sin(rot) + reach * cos(rot));
+        const slope = clamp((floor(x, z) - pos.y) / puppetScale, -0.097, 0.097);
+        const sole = slope - 0.009 + max(0, s * cos(phase)) * amount * 0.11;
         legs[i].rotation.x = a;
-        legs[i].position.y =
-          0.339 * ca -
-          0.062 * sa +
-          heel +
-          slope -
-          0.009 +
-          max(0, s * cos(phase)) * amount * 0.11;
-        soles[i].set(
-          x,
-          pos.y + legs[i].position.y - 0.339 * ca + 0.062 * sa - heel,
-          z,
-        );
+        legs[i].position.y = 0.339 * ca - 0.062 * sa + heel + sole;
+        soles[i].set(x, pos.y + puppetScale * sole, z);
         arms[i].rotation.x = -s * step * 0.548 * (i && night > 0.3 ? 0.44 : 1);
         arms[i].rotation.z =
           s *
@@ -1049,7 +1192,11 @@ function walker(mamma) {
         grip.rotateZ(0.036 * sin(idle * 2 + i));
       }
       lamp.visible = night > 0.28;
-      light.intensity = night * (3.92 + 0.19 * sin(11 * t) + 0.07 * sin(8 * t));
+      // Distance to the lantern shrinks too. Compensate for inverse-square falloff.
+      light.intensity =
+        night *
+        puppetScale ** 2 *
+        (3.92 + 0.19 * sin(11 * t) + 0.07 * sin(8 * t));
     },
   };
 }

@@ -43,7 +43,7 @@ function walkingVelocity() {
     0,
     down("KeyS") - down("KeyW") + down("ArrowDown") - down("ArrowUp"),
   );
-  if (move.lengthSq()) move.setLength(down("ShiftLeft") ? 6 : 3);
+  if (move.lengthSq()) move.setLength(down("ShiftLeft") ? runSpeed : walkSpeed);
   else move.copy(stickVelocity);
   return move.applyAxisAngle(up, yaw);
 }
@@ -61,9 +61,10 @@ function steer(e) {
     "translate(" + dx * travel + "px," + dz * travel + "px)";
   // Ignore a resting thumb, give walking a generous band, then accelerate.
   const speed =
-    3 * clamp((reach - 0.11) / 0.41, 0, 1) + 3 * smooth((reach - 0.7) / 0.34);
+    walkSpeed * clamp((reach - 0.11) / 0.41, 0, 1) +
+    (runSpeed - walkSpeed) * smooth((reach - 0.7) / 0.34);
   stickVelocity.set(dx, 0, dz).setLength(speed);
-  stick.classList.toggle("running", speed > 3);
+  stick.classList.toggle("running", speed > walkSpeed);
 }
 stick.onpointerdown = (e) => {
   if (steering || e.button !== 0 || $("dialog").open) return;
@@ -109,19 +110,24 @@ canvas.onpointermove = (e) => {
     const fixed = a === e ? b : a;
     const span = (p) =>
       max(12, hypot(fixed.clientX - p.clientX, fixed.clientY - p.clientY));
-    zoom = clamp((zoom * span(last)) / span(e), 2.7, 10);
+    zoom = clamp((zoom * span(last)) / span(e), view.closest, view.farthest);
   } else {
     const sensitivity =
       e.pointerType === "touch" ? clamp(4 / innerWidth, 0.006, 0.011) : 0.006;
     yaw -= (e.clientX - last.clientX) * sensitivity;
-    pitch = clamp(pitch + (e.clientY - last.clientY) * 0.005, -0.05, 1.12);
+    pitch = clamp(pitch + (e.clientY - last.clientY) * 0.005, -0.24, 1.12);
   }
 };
 canvas.onpointerup =
   canvas.onpointercancel =
   canvas.onlostpointercapture =
     (e) => pointers.delete(e.pointerId);
-canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.005, 2.7, 10));
+canvas.onwheel = (e) =>
+  (zoom = clamp(
+    zoom * Math.exp(e.deltaY * 0.0012),
+    view.closest,
+    view.farthest,
+  ));
 canvas.oncontextmenu = stick.oncontextmenu = (e) => e.preventDefault();
 // Keep a quick flick from consuming the next tap on a room button.
 for (const surface of [stick, canvas])

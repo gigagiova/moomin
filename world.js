@@ -2,6 +2,12 @@ const T = THREE,
   $ = (s) => document.querySelector(s),
   { sin, cos, PI, hypot, abs, max, min } = Math,
   tau = 2 * PI;
+// The sculpt and skeleton share their own coordinates. Convert to valley
+// units once at the root, so a standing walker is about one railing tall.
+const puppetScale = 0.42;
+const walkSpeed = 1.6,
+  runSpeed = 3.9;
+const view = { pitch: 0.068, distance: 3.32, closest: 1.62, farthest: 9 };
 let seed = 339;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
   pick = (a) => a[Math.floor(rand() * a.length)],
@@ -110,7 +116,8 @@ const clockTime = { value: 0 },
   darkness = { value: 0 },
   twilight = { value: 0 };
 const glow = new T.MeshBasicMaterial({ color: 0xffe6be }),
-  obstacles = [];
+  obstacles = [],
+  lowObstacles = [];
 const batches = new Map(),
   dummy = new T.Object3D();
 function stamp(geo, c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) {

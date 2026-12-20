@@ -42,13 +42,13 @@ function regroup(slot = 1) {
   for (let i = 0; i < 64; i++) {
     const n = (slot + i - 1) % 64;
     const angle = n * 2.4,
-      r = 1.64 + 0.57 * Math.sqrt(n);
+      r = 1.04 + 0.45 * Math.sqrt(n);
     const x = other.x + r * cos(angle),
       z = other.z + r * sin(angle);
     if (
       valid(x, z) &&
       ![...guests.values()].some(
-        (g) => g.state && hypot(x - g.state.x, z - g.state.z) < 1.32,
+        (g) => g.state && hypot(x - g.state.x, z - g.state.z) < 0.87,
       )
     ) {
       place(x, z);
@@ -412,8 +412,8 @@ entry.onsubmit = (e) => {
   me.root.visible = true;
   partner.root.visible = false;
   me.root.rotation.y = yaw = lift = 0;
-  pitch = 0.115;
-  zoom = previousDistance = 5.08;
+  pitch = view.pitch;
+  zoom = previousDistance = view.distance;
   framing = undefined;
   place(-0.85, 13.8);
   offset = -(Date.now() - start) / 1000;

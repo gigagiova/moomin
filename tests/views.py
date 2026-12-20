@@ -6,32 +6,40 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-# Player, partner, camera (yaw, pitch, distance), time offset, animation time.
+# Player, partner, camera (yaw, pitch, distance) or default, clock offset, time.
 VIEWS = {
-    "day": ((-1.16, 14.4, -0.26), (0.22, 10.42, -0.14), (0, 0.115, 5.08), 0, 3.48),
-    "night": ((-0.97, 13.95, -0.26), (0.49, 10.6, -0.15), (0, 0.115, 5.08), 900, 3.48),
+    "day": ((-1.16, 14.4, -0.26), (-0.01, 11.92, -0.14), None, 0, 3.48),
+    "night": ((-0.97, 13.95, -0.26), (0.26, 11.41, -0.15), None, 900, 3.48),
     "coast": (
         (16.94, -24.67, -0.32),
-        (18.71, -27.6, -0.08),
-        (-0.19, 0.092, 5.08),
+        (18.4, -26.98, -0.08),
+        (-0.19, 0.042, 3.56),
         900,
         6.7,
     ),
-    "bridge": ((0.02, 6.74, -0.14), (1.3, 3.15, -0.23), (-0.093, 0.128, 5.15), 0, 3.23),
+    "bridge": ((0.02, 6.74, -0.14), (1.2, 4.35, -0.23), (-0.19, 0.068, 3.32), 0, 3.23),
     "cottage": (
-        (8.54, -10.19, -0.26),
-        (10.13, -13.49, -0.17),
-        (-0.05, -0.042, 5.61),
+        (9.67, -14.73, -0.22),
+        (10.74, -15.52, -0.17),
+        (-0.08, -0.13, 3.67),
         0,
         3.51,
     ),
-    "river": ((8, 4.7, -0.16), (9, 4.76, 0.13), (0, 0.22, 5.08), 0, 1.8),
+    "river": ((1.62, 0, 1.31), (1.94, -1.08, 1.56), (1.49, 0.068, 3.32), 0, 1.8),
     "front": (
-        (-0.18, 13.8, 0.03),
-        (-1.61, 14.22, -0.04),
-        (3.14159, 0.092, 4.42),
+        (-0.85, 13.8, -0.03),
+        (-0.02, 13.8, 0.04),
+        (3.14159, 0.085, 2.08),
         0,
-        1.8,
+        2.1,
+    ),
+    "west": ((-48.53, 8.4, -0.23), (-47.64, 5.86, -0.18), (-0.17, 0.06, 3.8), 0, 3.8),
+    "windmill": (
+        (-44.6, 66.1, 0.65),
+        (-45.2, 64.4, 0.81),
+        (0.77, -0.1, 4.2),
+        900,
+        3.81,
     ),
 }
 
@@ -96,21 +104,22 @@ with sync_playwright() as pw:
     page.evaluate('document.body.classList.add("walking")')
     for name, view in VIEWS.items():
         page.evaluate(
-            "hidden => game.hidden=hidden", name in ("river", "front", "coast")
+            "hidden => game.hidden=hidden",
+            name in ("river", "front", "coast", "west", "windmill"),
         )
         error = page.evaluate(
             """
           ([walking, [player, guest, cameraPose, clockOffset, t]]) => {
             Date.now = () => start
             offset = clockOffset
-            ;[yaw, pitch, zoom] = cameraPose
+            ;[yaw, pitch, zoom] = cameraPose ?? [0, view.pitch, view.distance]
             previousDistance = zoom
             framing = undefined
             lift = 0
             place(player[0],player[1])
             me.root.rotation.y = player[2]
             const [x,z,r] = guest
-            const s = walking ? 3 : 0
+            const s = walking ? walkSpeed : 0
             other = demo.state = {x,z,r,s}
             partner.root.position.set(x,floor(x,z),z)
             partner.root.rotation.y = r

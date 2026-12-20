@@ -95,9 +95,11 @@ function ground(x, z) {
       1.54 * sin(x * 0.097 + z * 0.054) +
       1.06 * cos(z * 0.121 - x * 0.075) +
       2.64 * noise(x * 0.051, z * 0.051);
+    // Grade the climb away from the river over several more strides, so
+    // the downhill view stays open even with the lens just above the hats.
     const wild =
       1.18 +
-      smooth((abs(z) - 6) / 10) * (dunes + 6.6 * smooth((radius - 113) / 15));
+      smooth((abs(z) - 6) / 16) * (dunes + 6.6 * smooth((radius - 113) / 15));
     y += (wild - y) * smooth((radius - 28) / 21);
     for (const [u, v] of millSites)
       y += (5.2 - y) * (1 - smooth((hypot(x - u, z - v) - 3) / 6));
@@ -269,12 +271,13 @@ const footfalls = {
 const contactShader = `
   uniform vec3 foot1,foot2,footfalls[4];
   float occlusionAt(vec3 p){
-    vec3 a=p-foot1, b=p-foot2;
+    const float rigScale=${puppetScale};
+    vec3 a=(p-foot1)/rigScale, b=(p-foot2)/rigScale;
     float torso=min(dot(a,a),dot(b,b));
     if(torso>2.25) return 1.;
     float heel=1.;
     for (int i=0;i<4;i++){
-      vec3 delta=p-footfalls[i];
+      vec3 delta=(p-footfalls[i])/rigScale;
       delta.y*=2.6;
       heel=min(heel,dot(delta,delta));
     }

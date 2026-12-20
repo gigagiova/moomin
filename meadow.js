@@ -113,8 +113,10 @@ function botany() {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.wind = clockTime;
       shader.uniforms.shadeMap = { value: groundShade };
+      shader.uniforms.walker = contact[0];
+      shader.uniforms.friend = contact[1];
       shader.vertexShader =
-        "uniform float wind; uniform sampler2D shadeMap;\n" +
+        "uniform float wind; uniform sampler2D shadeMap; uniform vec3 walker,friend;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
           `
@@ -128,7 +130,25 @@ function botany() {
             ? ""
             : `float room=max(distance(cameraPosition.xz,origin),
           cameraPosition.y-instanceMatrix[3].y-.91);
-        transformed*=smoothstep(.48,1.42,room);`
+        transformed*=smoothstep(.48,1.42,room);
+        // The tall stems part around passing feet, staying rooted.
+        if (instanceMatrix[1].y>.34) {
+          vec2 away=origin-walker.xz, other=origin-friend.xz;
+          if(dot(other,other)<dot(away,away)) away=other;
+          float d=length(away);
+          float bend=1.-smoothstep(.15,.74,d);
+          transformed.y*=1.-.41*bend;
+          transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))
+            *away*(bend*min(1.,position.y)*2.1/(d+.07));
+          // Leave a narrow view through the tallest flowers on a slope.
+          vec2 ray=cameraPosition.xz-walker.xz;
+          vec2 offset=origin-walker.xz;
+          float t=clamp(dot(offset,ray)/max(dot(ray,ray),.001),0.,1.);
+          float opening=1.-smoothstep(.12,.56,length(offset-t*ray));
+          float sight=mix(walker.y+.39,cameraPosition.y,t)-instanceMatrix[3].y;
+          float above=smoothstep(-.12,.25,instanceMatrix[1].y-sight);
+          transformed.y*=1.-.54*opening*above*smoothstep(.03,.23,t);
+        }`
         }
         float ambientShade=texture2D(shadeMap,.5+origin/320.).r;
         vColor.rgb*=${hanging ? "1." : ".33+ambientShade*.67"};`,

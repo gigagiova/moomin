@@ -278,7 +278,7 @@ with sync_playwright() as pw:
     y = rect["y"] + rect["height"] / 2
     finger("Start", x, y)
     finger("Move", x, y - 70)
-    a.wait_for_function("other.z<12 && other.s>5.9", timeout=7000)
+    a.wait_for_function("other.z<12 && other.s>runSpeed-.1", timeout=7000)
     finger("End")
     a.wait_for_function("other.s===0 && other.z<12", timeout=7000)
     print("touchscreen movement and release received by desktop partner")

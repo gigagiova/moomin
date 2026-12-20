@@ -289,6 +289,7 @@ function woodland() {
   function crown(x, y, z, r, hue, shrub = false, decorated = false) {
     const spin = rand() * tau;
     const sy = shrub ? 0.76 : 0.84;
+    if (shrub && r > 0.41) lowObstacles.push([x, z, r, y + r * sy]);
     stamp(mound, hue, x, y, z, r, r * sy, r, 0, spin);
     if (!decorated) return;
     for (let k = 0; k < (shrub ? 7 : 13); k++) {
@@ -334,19 +335,23 @@ function woodland() {
   }
 
   const occupied = [];
-  function tree(x, z, h, pine) {
+  function tree(x, z, size, pine) {
     const y = ground(x, z),
       twist = tau * rand();
-    if (occupied.some(([u, v, r]) => hypot(x - u, z - v) < 0.154 * (h + r)))
+    if (occupied.some(([u, v, r]) => hypot(x - u, z - v) < 0.154 * (size + r)))
       return;
-    occupied.push([x, z, h]);
+    occupied.push([x, z, size]);
+    // Let mature crowns climb without swallowing the lanes. Keep branch
+    // roots on the curved trunk and leaf clusters at the raised tips.
+    const h = size * 1.12 + 0.45;
+    const height = h * 1.26 + 0.68;
     obstacles.push([x, z, h * 0.055 + 0.28]);
     pool(x, z, h * (pine ? 0.29 : 0.46), 0.68);
     pool(x, z, h * 0.133, 0.92);
     const birch = abs(z) < 16 && abs(x) < 11 && !pine;
     const wood = birch ? 0xffead1 : pine ? 0xa57453 : 0xc38d64;
-    const scale = pine ? h * 0.81 : h;
-    stamp(trunk, wood, x, y, z, scale, scale, scale);
+    const scale = pine ? 0.81 : 1;
+    stamp(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
     if (pine) {
       const base = pick([0x286657, 0x29685a, 0x2d7371, 0x25565b, 0x337c6d]);
       const end = pick([0x84b470, 0x80c297, 0x70b69b]);
@@ -355,7 +360,6 @@ function woodland() {
         const t = j / 3,
           a = twist + j * 2.3;
         const r = h * breadth * (1 - 0.546 * t ** 1.13);
-        const height = h * (0.318 - 0.077 * t);
         const px = x + h * (0.029 * sin(t * 4) + 0.036 * t * sin(twist));
         const pz = z + h * 0.053 * t * cos(twist);
         const col = rgb(base).lerp(rgb(end), t * 0.72 + rand() * 0.057);
@@ -363,10 +367,10 @@ function woodland() {
           spruce,
           col,
           px,
-          y + h * (0.298 + 0.465 * t),
+          y + height * (0.298 + 0.465 * t),
           pz,
           r,
-          height,
+          height * (0.318 - 0.077 * t),
           r * 0.969,
           0.066 * cos(a),
           a,
@@ -387,6 +391,34 @@ function woodland() {
       ),
     );
     const light = rgb(blossom ? 0xffeee0 : autumn ? 0xffdf78 : 0xcad857);
+    // Low sweeping boughs frame the first crossing under the high canopy.
+    if (birch) {
+      const saved = seed;
+      const a = x < 0 ? 1.53 : -1.35;
+      const base = y + 2.32;
+      const X = x + trunkX(2.32 / height) * h,
+        Z = z + trunkZ(2.32 / height) * h;
+      stamp(branch, wood, X, base, Z, 2.95, 4.52, 4.82, 0, a);
+      crown(
+        X + 1.49 * sin(a),
+        base + 2.1,
+        Z + 1.49 * cos(a),
+        1.43,
+        hue,
+        false,
+        true,
+      );
+      crown(
+        X,
+        base + 2.08,
+        Z + 0.38,
+        1.56,
+        hue.clone().lerp(light, 0.24),
+        false,
+        true,
+      );
+      seed = saved;
+    }
     for (let j = 0; j < 7; j++) {
       const a = twist + j * 2.4;
       const u = 0.204 + j * 0.044;
@@ -394,9 +426,20 @@ function woodland() {
         Z = z + trunkZ(u) * h;
       const depth = 0.65 + rand() * 0.26 - j * 0.037;
       const len = 0.537 + rand() * 0.145;
-      stamp(branch, wood, X, y + u * h, Z, h * 0.355, h * len, h * depth, 0, a);
+      stamp(
+        branch,
+        wood,
+        X,
+        y + u * height,
+        Z,
+        h * 0.355,
+        height * len,
+        h * depth,
+        0,
+        a,
+      );
       const px = X + 0.31 * h * depth * sin(a),
-        py = y + h * (u + 0.46 * len),
+        py = y + height * (u + 0.46 * len),
         pz = Z + 0.31 * h * depth * cos(a);
       const col = hue.clone().lerp(light, 0.095 + j * 0.052);
       const r = h * (0.144 + 0.035 * rand());
@@ -413,7 +456,7 @@ function woodland() {
     }
     crown(
       x + trunkX(0.84) * h,
-      y + 0.849 * h,
+      y + 0.849 * height,
       z + trunkZ(0.84) * h,
       h * 0.194,
       hue.clone().lerp(light, 0.56),

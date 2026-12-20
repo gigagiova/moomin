@@ -23,7 +23,7 @@ While you walk, each friend’s name and video follow their character. Turn to f
 
 *The “Hi!” card is a simulated camera feed for this screenshot. In your room, the frame shows that player’s live video. When their camera is off, only their name and mic status remain.*
 
-[Meet the walkers](views/front.png) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Walk after dark](views/night.png) · [Follow the moonlit coast](views/coast.png)
+[Meet the walkers](views/front.png) · [See Moominmamma’s dress in motion](views/dress.webp) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Walk after dark](views/night.png) · [Follow the moonlit coast](views/coast.png)
 
 [Cross the western bridge](views/west.png) · [Visit the windmill at night](views/windmill.png)
 
@@ -57,7 +57,7 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` uses their outlines to draw foam and ripples.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse.
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
-- `puppets.js` sculpts continuous surfaces and animates the walkers, their fur, expressions and accessories.
+- `puppets.js` sculpts and animates the walkers. Moominmamma’s skirt has two rings of spring-driven folds. The scallops respond first, then the heavier satin and lace follow.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights.
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
@@ -71,6 +71,7 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 - `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges.
-- `python tests/views.py` renders the entrance and seven scripted views in `views/` and checks for WebGL errors.
+- `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.
+- `python tests/views.py` renders the entrance and nine scripted views in `views/` and checks for WebGL errors.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

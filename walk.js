@@ -3,8 +3,8 @@ let me = walker(true),
   other = null,
   offset = 0,
   yaw = 0,
-  pitch = 0.115,
-  zoom = 5.08;
+  pitch = view.pitch,
+  zoom = view.distance;
 place(-0.85, 13.8);
 partner.root.visible = false;
 function place(x, z) {
@@ -20,7 +20,10 @@ function valid(x, z) {
       abs(across(x, z)) > 1.19 &&
       abs(across(x, z)) < 1.98
     ) &&
-    !obstacles.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r)
+    !obstacles.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
+    !lowObstacles.some(
+      ([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.12) ** 2,
+    )
   );
 }
 let toastTimer;
@@ -191,7 +194,7 @@ let previousDistance = zoom,
 function follow(p, dt) {
   // Place the path in the open part of the frame. Ease toward a portrait
   // composition when the two get close, on either side of one another.
-  const room = clamp((zoom - 3) * 0.55, 0, 1.14) * min(1, camera.aspect * 0.72);
+  const room = clamp((zoom - 1.8) * 0.5, 0, 0.85) * min(1, camera.aspect * 0.8);
   const dx = sin(yaw) * cos(pitch),
     dz = cos(yaw) * cos(pitch);
   const rightX = cos(yaw),
@@ -203,7 +206,7 @@ function follow(p, dt) {
     const buddy = partner.root.position;
     const x = buddy.x - p.x,
       z = buddy.z - p.z;
-    blend = smooth((3.72 - hypot(x, z)) / 1.76);
+    blend = smooth((2.7 - hypot(x, z)) / 1.53);
     watchBoth = blend > 0.6;
     bias +=
       blend * (clamp((x * rightX + z * rightZ) * 0.5, -1.23, 1.23) - bias);
@@ -245,25 +248,63 @@ function follow(p, dt) {
   if (framing === undefined) framing = best;
   framing += (best - framing) * (1 - Math.exp(-dt * 5.8));
   const distance = min(probe(p, framing), previousDistance + dt * 6.4);
-  // Keep the frame clear of the ears when zooming in on a nearby partner.
-  const focusY = p.y + 1.51 + blend * clamp(1.34 - zoom * 0.24, 0, 0.68);
+  // Look over the ears down the path. Settle toward the face when zooming
+  // in and leave a little more room for a nearby player's video.
+  const focusY =
+    p.y +
+    clamp(distance * 0.31, puppetScale * (1.42 + blend * 0.28), 1.12) +
+    max(0, -pitch) * distance * 0.43;
   previousDistance = distance;
-  const side = framing * smooth((distance - 1.48) / 3.18);
+  const side = framing * smooth((distance - 0.88) / 1.9);
   target.set(p.x + rightX * side, focusY, p.z + rightZ * side);
-  // Lift the lens over the uphill side of a riverbank or a meadow full of
-  // tall flowers. Relax back down once past the crest, without a sudden zoom.
-  let clearance = max(0, 2.4 - distance);
-  for (let i = 3; i <= 10; i++) {
-    const f = i * 0.1;
-    const x = p.x + (rightX * side + dx * distance) * f;
-    const z = p.z + (rightZ * side + dz * distance) * f;
-    const height = ground(x, z) + 0.94 + 0.5 * smooth(f);
-    clearance = max(clearance, (height - focusY) / f - sin(pitch) * distance);
+  // Lift over low cover instead of treating rails and shrubs as walls.
+  // Test along the line from the walker to the lens, including the offset.
+  const u = rightX * side + dx * distance,
+    v = rightZ * side + dz * distance;
+  const eyeY = focusY + sin(pitch) * distance;
+  let clearance = max(0, 1.52 - distance);
+  function liftOver(top, f, weight) {
+    const chest = p.y + 0.36;
+    const extra = (top - chest) / f + chest - eyeY;
+    clearance = max(clearance, weight * min(extra, distance * 0.87));
+  }
+  const samples = max(10, Math.ceil(distance / 0.3));
+  for (let i = 1; i <= samples; i++) {
+    const f = i / samples,
+      x = p.x + u * f,
+      z = p.z + v * f;
+    // Trace from the ankles so a convex hill does not hide the little
+    // feet just below the crest. Allow more space close to the lens.
+    const height = floor(x, z) + 0.07 + 0.6 * smooth(f);
+    const ankle = p.y + 0.11;
+    clearance = max(clearance, (height - ankle) / f + ankle - eyeY);
+    if (abs(z) > 7) continue;
+    const t = along(x, z),
+      rail = abs(abs(across(x, z)) - 1.7);
+    if (rail < 0.62 && abs(t) < 6.1) {
+      const lamp = 0.53 * smooth((abs(t) - 4.4) / 0.9);
+      liftOver(
+        span(t) + 1.38 + lamp,
+        f,
+        smooth((0.62 - rail) / 0.45) * smooth((6.1 - abs(t)) / 0.8),
+      );
+    }
+  }
+  const lengthSq = u * u + v * v;
+  for (const [x, z, r, top] of lowObstacles) {
+    const a = x - p.x,
+      b = z - p.z;
+    if (abs(a) > distance + 4 || abs(b) > distance + 4) continue;
+    const f = clamp((a * u + b * v) / lengthSq, 0, 1);
+    if (f < 0.05) continue;
+    const d = hypot(a - f * u, b - f * v);
+    if (d < r + 0.23)
+      liftOver(top + 0.16, f, smooth((r + 0.23 - d) / (r * 0.78)));
   }
   lift = max(clearance, lift - dt * 3.1);
   camera.position.set(
     target.x + dx * distance,
-    focusY + sin(pitch) * distance + lift,
+    eyeY + lift,
     target.z + dz * distance,
   );
   camera.lookAt(target);
