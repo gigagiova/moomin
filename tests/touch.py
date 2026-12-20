@@ -66,25 +66,23 @@ with sync_playwright() as pw:
                 insets["top"] <= rect["y"] <= h - insets["bottom"] - rect["height"]
             ), (el, rect)
 
-    def video_edges(insets):
+    def label_edges(insets):
         # Pin the partner's hat near each edge, including behind the camera cutout.
         bounds = page.evaluate("""() => {
             const anchor = partner.crownAnchor, saved = anchor.getWorldPosition
             const friend = guests.get("demo")
-            locket.hidden = false
             const frames = [[0,.98],[-1,0],[1,0],[0,-.99]].map(([x,y]) => {
                 anchor.getWorldPosition = v => v.set(x, y, 0).unproject(camera)
                 friend.update()
                 return badge.getBoundingClientRect().toJSON()
             })
             anchor.getWorldPosition = saved
-            locket.hidden = true
             friend.update()
             return frames
         }""")
         w, h = page.viewport_size["width"], page.viewport_size["height"]
         for frame in bounds:
-            assert frame["height"] > 40 and frame["top"] >= insets["top"], frame
+            assert frame["height"] > 17 and frame["top"] >= insets["top"], frame
             assert frame["bottom"] <= h - insets["bottom"], frame
             assert (
                 frame["left"] >= insets["left"]
@@ -117,14 +115,19 @@ with sync_playwright() as pw:
         assert width / 2 < x < x + 2 * r < width
         assert height / 2 < y < y + 2 * r < height
         hints = page.locator("footer.touch-only").bounding_box()
-        assert 0 < hints["x"] < hints["x"] + hints["width"] < x
+        # With the valley book on the left, the hints sit above the pad.
+        assert 0 < hints["x"] < hints["x"] + hints["width"] <= width
+        assert hints["y"] + hints["height"] < y
         return round(x + r), round(y + r)
 
     screen(portrait, lobby=True)
     capture("entry")
     page.locator(".choice").last.tap()
     page.fill("#username", "Fern")
-    page.locator("#with-media").tap()
+    if page.locator("html[data-valleys]").count():
+        page.locator("#enter").tap()
+        page.locator("#v-room").tap()
+    page.locator("#with-media").uncheck()
     page.locator("#enter").tap()
     page.wait_for_function("!copy.disabled", polling=50)
     assert page.is_visible("#stick") and page.is_visible("footer.touch-only")
@@ -177,13 +180,13 @@ with sync_playwright() as pw:
     assert page.evaluate(
         """[me,partner].every(w=>Math.abs(w.crownAnchor.getWorldPosition(vec()).project(camera).x)<.65)"""
     )
-    video_edges(portrait)
+    label_edges(portrait)
     gesture("Start", (x, y - 36))
     touch.send("Emulation.setSafeAreaInsetsOverride", {"insets": landscape})
     page.set_viewport_size({"width": 844, "height": 390})
     page.wait_for_function("!steering && camera.aspect>2", polling=50, timeout=3000)
     screen(landscape)
-    video_edges(landscape)
+    label_edges(landscape)
     x, y = centre()
     capture("landscape")
     gesture("End")
@@ -203,6 +206,8 @@ with sync_playwright() as pw:
     )
     page.locator("#leave").tap()
     page.locator("#stick").wait_for(state="hidden", timeout=2500)
+    if page.is_visible("#v-room"):
+        page.locator("#v-room").tap()
     screen(landscape, lobby=True)
     capture("entry-wide")
     assert not errors, errors

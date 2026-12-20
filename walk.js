@@ -311,7 +311,7 @@ function follow(p, dt) {
   framing += (best - framing) * (1 - Math.exp(-dt * 5.8));
   const distance = min(probe(p, framing), previousDistance + dt * 6.4);
   // Look over the ears down the path. Settle toward the face when zooming
-  // in and leave a little more room for a nearby player's video.
+  // in and leave a little room for a nearby player's name.
   const focusY =
     p.y +
     clamp(distance * 0.31, puppetScale * (1.42 + blend * 0.28), 1.12) +
@@ -391,6 +391,18 @@ function follow(p, dt) {
       );
       target.lerp(vec(p.x, p.y + (me.water.pad ? 0.71 : 0.39), p.z), duck);
     }
+  }
+  // In portrait Talk the flower stick occupies much more of the play area.
+  // Tilt the lens down to keep both walkers above the thumb controls. Leave
+  // camera clearance, close-ups and the view through the arch unchanged.
+  if (viewport.top > 0 && touchScreen && !under) {
+    const space = 0.16 + min(0.07, (0.42 * safeArea.bottom) / viewport.height);
+    target.y -=
+      distance *
+      space *
+      smooth((distance - 1.65) / 1.5) *
+      (1 - 0.62 * overhead) *
+      max(0, cos(angle));
   }
   camera.lookAt(target);
   return camera.position.distanceTo(target);

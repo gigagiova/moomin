@@ -19,7 +19,7 @@ On iPhone, leave **Open as Web App** on if Safari shows that option. The lobby a
 3. On the other phone tap **Use an invite** in the installed app, paste the link and choose **Join valley**. For browser play you can open the link directly.
 4. Allow the phone’s notification prompt if you want arrival alerts. You can still play if you decline. To change it later use system notification settings. iPhone notifications require iOS 16.4 or newer and the Home Screen app. Focus, network conditions and device settings can delay alerts.
 5. Next time, tap **Enter valley**. The first player to arrive starts a walk and the service sends an alert to other subscribed members. An arrival alert shows the username and valley name on the lock screen. A quick reconnect by the same person within 30 seconds won’t repeat the alert.
-6. Tap the alert to join the same walk with your camera and microphone off. You can turn them on from the controls above the game. If the walk has ended, you’ll return to the valley list. You can also tap the live card there to join using your usual profile preferences.
+6. Tap the alert to join the same walk with your camera and microphone off. Tap **Join with video** to share both with everyone in the room. If the walk has ended, you’ll return to the valley list. You can also tap a live valley card there to join using your usual profile preferences.
 
 Keep the first player’s game open during the walk. When the host leaves, the current walk ends. Any member can start the next one. After a sudden disconnect, allow about a minute for the host to time out.
 
@@ -49,13 +49,18 @@ In quick rooms, friends still see one another’s walkers, outfits, gestures and
 
 The public game link opens the lobby. Anyone with a quick room invite or code can enter that room and invite more friends. Guests can leave independently. Leaving as the host closes the room for everyone.
 
-**Share camera & mic with room** starts sharing with the group when another player connects and the browser has permission. New arrivals can also receive your live streams. Switch it off before entering to start with both devices off. You can still see and hear friends who share. Use headphones for the clearest sense of direction.
+## Walk and Talk
 
-While you walk, each friend’s username and video follow their character. Turn to face them and their voice moves toward the center. Walk farther away and it gets quieter. Zooming has no effect on volume. You never see your own video or hear your own microphone in the game.
+Tap **Join with video** when a friend is present to share your camera and microphone. You can also turn on just one using its button. **Share camera & mic with room** in your profile starts both when someone connects during a normal visit. Opening an arrival alert always starts with both off, even if your profile has sharing enabled.
 
-![The partner's video frame over Moominpappa, with a test card in place of a face](views/day.png)
+Tap your friend’s video to switch views on your own screen.
 
-*The “Hi!” card is a simulated camera feed for this screenshot. In your room, the frame shows that player’s live video. When their camera is off, only their username and mic status remain.*
+- **Walk** keeps the video in a flower frame in the upper left, even if your friend walks out of sight or into the cottage. Regular visits start here.
+- **Talk** gives the video the top of the screen in portrait or the left side in landscape. The game stays playable beside it. Arrival alerts start here as soon as a friend shares video.
+
+When several cameras are on, tap the people icon to cycle through them. **Everyone in the room can receive your stream**, including new arrivals, whichever portrait you select. Open **…** to invite another friend or stop sharing. If no friend is sharing video, the valley fills your screen.
+
+Each username still follows its character. Turn to face a friend and their voice moves toward the center. Walk farther away and it gets quieter. Zooming has no effect on volume. Use headphones for the clearest sense of direction. You never see your own video or hear your own microphone in the game.
 
 [Meet the walkers](views/front.png) · [See Moominmamma’s dress in motion](views/dress.webp) · [Rest by the river](views/river.png) · [Cross the bridge](views/bridge.png) · [Visit the cottage](views/cottage.png) · [Walk after dark](views/night.png) · [Follow the moonlit coast](views/coast.png)
 
@@ -148,7 +153,7 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 - `life.js` connects the walkers, room camera, gestures and props. `interiors.js` builds one occupied room at a time. `adventure-props.js` shares models between walkers.
 - `activities.js` and `studio.js` handle the book, album and drawing tools. `diary.js` loads the shared state and fetches each photo on demand. `server/home.mjs` checks and stores each change after valley membership is verified.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
-- `presence.js` anchors each remote video above the matching character and positions their voice using Web Audio.
+- `presence.js` manages live portraits, tracks each character’s name and positions their voice using Web Audio.
 - `art/` contains the entrance artwork rendered from the game models and the daisy.
 - `vendor/` includes Three.js 0.180.0, PeerJS 1.5.5 and the Caprasimo and Nunito fonts with their licenses.
 
@@ -159,8 +164,9 @@ The additional graphics and quick room tests use Python Playwright and Chromium.
 - `python tests/mobile_audio.py` checks tap activation, interruptions, a stalled audio clock and recovery in a phone viewport. It simulates iOS audio session selection and a denied microphone request. Set `WEBKIT` to the Playwright WebKit executable to run either audio test in WebKit.
 - `python tests/wildlife.py` checks butterfly landings, the sheep's rainbow, the squirrel's perch, frog audio and instance limits.
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
-- `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
-- `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and video frames when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
+- `python tests/calls.py` checks Walk and Talk, joining, switching friends, split-screen controls, rotation and cleanup with simulated media. Set `CALL_VIEWS` to an output folder for screenshots.
+- `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and name tags with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
+- `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and name tags when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/pond.py` checks the marked path, lily crossing, steering and dismounts, both tails, both channels and camera clearance while riding and swimming under all three bridges. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.

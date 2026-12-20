@@ -164,7 +164,10 @@ function broadcast(message, except) {
 function roomLabel() {
   const n = guests.size;
   for (const g of guests.values()) g.fitVideo();
-  copy.classList.toggle("compact", n > 0);
+  // Make space for the portrait and keep inviting available in the room menu.
+  if (n) $("#meet").before(copy);
+  else $("#sound").before(copy);
+  joinVideo.hidden = !n || !!stream;
   statusLine.textContent = activeValley
     ? activeValley.title + (n ? " · " + (n + 1) + " here" : " · Just you")
     : (n ? n + 1 + " people here. " : "") + "Room code " + code;
@@ -378,8 +381,6 @@ function connect(c) {
         // both ends have installed the other player's locket and audio node.
         d.roster.forEach(addGuest);
         invitation(activeValley ? "Invite" : inviteLabel);
-        if (activeValley?.fromPush)
-          notify("Camera and mic are off. Tap their icons to share.");
         c.send({ kind: "ready" });
         sharingControls();
         return;
@@ -578,6 +579,7 @@ function startWalk(handle, id, walk) {
   const pappa = entry.elements.character.value === "pappa";
   hosting = !id;
   startSharingOnJoin = !walk?.fromPush && $("#with-media").checked;
+  callView.reset(!!walk?.fromPush);
   me = pappa ? pappaModel : mammaModel;
   partner = pappa ? mammaModel : pappaModel;
   me.light.visible = true;

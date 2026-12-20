@@ -21,7 +21,7 @@ const scene = new T.Scene(),
   renderer = new T.WebGLRenderer({ canvas: gameCanvas, antialias: false });
 document.body.append(renderer.domElement);
 const safeArea = {},
-  viewport = { width: 0, height: 0 };
+  viewport = { width: 0, height: 0, left: 0, top: 0 };
 let drawScale = 1;
 function resize() {
   const root = document.documentElement;
@@ -61,7 +61,7 @@ function resize() {
     document.body.style.minHeight = minimum;
   safeArea.bottom += covered;
   // Read raw insets from :root and share the effective inset with the
-  // joystick, hop button, lobby and projected video frames.
+  // joystick, hop button, lobby and projected names.
   document.body.style.setProperty(
     "--safe-bottom",
     covered ? safeArea.bottom + "px" : "",
@@ -72,6 +72,8 @@ function resize() {
   const width = gameCanvas.clientWidth,
     height = gameCanvas.clientHeight;
   if (!width || !height) return;
+  viewport.left = gameCanvas.offsetLeft;
+  viewport.top = gameCanvas.offsetTop;
   const density =
     drawScale *
     min(

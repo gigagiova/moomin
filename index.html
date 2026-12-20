@@ -265,25 +265,53 @@
       </div>
     </main>
     <div id="game" hidden>
-      <div id="badge" class="walker-badge" hidden>
-        <div class="locket" hidden>
+      <div id="nameplates">
+        <div id="badge" class="walker-badge" hidden>
+          <div class="tag">
+            <bdi id="partner-name"></bdi>
+            <span id="quiet" class="quiet" aria-label="Muted" hidden
+              ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#mic-icon" />
+                <use href="#slash" /></svg
+            ></span>
+          </div>
+        </div>
+      </div>
+      <div id="portraits" hidden>
+        <button type="button" class="locket" hidden>
           <video
             autoplay
             muted
             playsinline
             disablepictureinpicture
+            aria-hidden="true"
             id="theirs"
           ></video>
-          <img src="art/daisy.svg" alt="" />
-        </div>
-        <div class="tag">
-          <bdi id="partner-name"></bdi>
-          <span id="quiet" class="quiet" aria-label="Muted" hidden
-            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <img src="art/daisy.svg" alt="" draggable="false" />
+          <span class="call-name">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <use href="#mic-icon" />
-              <use href="#slash" /></svg
-          ></span>
-        </div>
+              <use class="silenced" href="#slash" />
+            </svg>
+            <bdi></bdi>
+          </span>
+          <span class="call-size">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path class="enlarge" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+              <path class="shrink" d="m6 9 6 6 6-6" />
+              <path class="resume" d="M7 4v16l12-8Z" />
+            </svg>
+          </span>
+        </button>
+        <button id="next-caller" type="button" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="3.5" />
+            <path
+              d="M2 20a7 6 0 0 1 14 0m-1-15a3.5 3.5 0 0 1 0 6.5m2 3a6 6 0 0 1 5 5.5"
+            />
+          </svg>
+          <span></span>
+        </button>
       </div>
       <nav aria-label="Room controls">
         <button id="copy">
@@ -334,6 +362,21 @@
             </svg>
           </button>
         </div>
+        <button
+          type="button"
+          id="join-video"
+          title="Share your camera and microphone with this room"
+          aria-label="Join with video and microphone for this room"
+          hidden
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <use href="#mic-icon" />
+          </svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <use href="#camera-icon" />
+          </svg>
+          <span>Join with video</span>
+        </button>
       </nav>
       <div id="daypack">
         <button

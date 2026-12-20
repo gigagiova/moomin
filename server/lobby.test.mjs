@@ -13,6 +13,21 @@ const file = (name) =>
   readFileSync((existsSync("dist/index.html") ? "dist/" : "") + name, "utf8");
 const noop = () => {};
 const peers = new Map();
+class FakeStream {
+  tracks = [];
+  addTrack(track) {
+    this.tracks.push(track);
+  }
+  getTracks() {
+    return this.tracks;
+  }
+  getVideoTracks() {
+    return this.tracks.filter((track) => track.kind === "video");
+  }
+  getAudioTracks() {
+    return this.tracks.filter((track) => track.kind === "audio");
+  }
+}
 class Peer extends EventEmitter {
   constructor(id) {
     super();
@@ -22,6 +37,17 @@ class Peer extends EventEmitter {
   }
   destroy() {
     peers.delete(this.id);
+  }
+  call(id, stream) {
+    const incoming = new EventEmitter();
+    const outgoing = new EventEmitter();
+    incoming.peer = this.id;
+    incoming.close = noop;
+    incoming.answer = () => incoming.emit("stream", stream);
+    outgoing.open = true;
+    outgoing.close = () => incoming.emit("close");
+    queueMicrotask(() => peers.get(id)?.emit("call", incoming));
+    return outgoing;
   }
   connect(id) {
     const c = new EventEmitter(),
@@ -87,6 +113,33 @@ function phone(
   };
   let clipboard,
     media = 0;
+  w.navigator.mediaDevices = {
+    async getUserMedia(constraints) {
+      media++;
+      const local = new FakeStream();
+      for (const kind of ["audio", "video"]) {
+        if (constraints[kind])
+          local.addTrack({
+            kind,
+            enabled: true,
+            readyState: "live",
+            addEventListener: noop,
+            removeEventListener: noop,
+            stop() {
+              this.readyState = "ended";
+            },
+          });
+      }
+      return local;
+    },
+  };
+  w.HTMLVideoElement.prototype.play = async function () {
+    Object.defineProperties(this, {
+      paused: { value: false, configurable: true },
+      videoWidth: { value: 640, configurable: true },
+    });
+    this.dispatchEvent(new w.Event("playing"));
+  };
   Object.defineProperty(w.navigator, "clipboard", {
     value: {
       writeText: async (value) => {
@@ -105,7 +158,8 @@ function phone(
     me: model(true),
     partner: model(false),
     entrance: $("#entrance"),
-    guests: new Map(),
+    vec: () => ({}),
+    MediaStream: FakeStream,
     start: Date.now(),
     Peer,
     view: { distance: 4, pitch: 0.1 },
@@ -113,26 +167,12 @@ function phone(
     restoreGameOrigin: noop,
     resize: noop,
     showHints: noop,
-    setupAudio: noop,
     valleySounds: { enable: noop, chime: noop, reset: noop },
     notify: noop,
-    mic: $("#mic"),
-    cam: $("#cam"),
     place: noop,
-    badge: $("#badge"),
     walker: model,
-    presence: () => ({
-      partnerName: w.document.createElement("bdi"),
-      fitVideo: noop,
-      start: noop,
-      destroy: noop,
-    }),
     lilies: { snapshot: () => [], receive: noop, reset: noop },
     wildlife: { reset: noop },
-    resetPresence: noop,
-    stopSharing: noop,
-    requestMedia: () => media++,
-    sharingControls: noop,
     toastTimer: null,
   });
   w.HTMLDialogElement.prototype.showModal = function () {
@@ -142,10 +182,17 @@ function phone(
     this.open = false;
     this.dispatchEvent(new w.Event("close"));
   };
-  for (const script of ["home.js", "valleys.js", "diary.js", "together.js"])
+  for (const script of [
+    "home.js",
+    "valleys.js",
+    "diary.js",
+    "presence.js",
+    "together.js",
+  ])
     vm.runInContext(file(script), dom.getInternalVMContext(), {
       filename: script,
     });
+  w.guests = vm.runInContext("guests", dom.getInternalVMContext());
   t.after(() => assert.deepEqual(errors, []));
   return {
     $,
@@ -195,6 +242,24 @@ test("create, copy a private link, paste it in the other installation and enter 
   assert(guest.$("#copy").hidden);
   assert(!a.$("#status").textContent.includes("code"));
   assert.equal(guest.media(), 0);
+  assert(guest.$("#portraits").hidden);
+  assert(!guest.$("#join-video").hidden);
+  const capture = guest.w.navigator.mediaDevices.getUserMedia;
+  guest.w.navigator.mediaDevices.getUserMedia = async () => {
+    throw new Error("No camera permission");
+  };
+  guest.$("#join-video").click();
+  await wait(() => !guest.$("#join-video").disabled, "permission retry");
+  assert(guest.$("#portraits").hidden);
+  assert.equal(guest.$("#cam").getAttribute("aria-pressed"), "false");
+  guest.w.navigator.mediaDevices.getUserMedia = capture;
+  guest.$("#join-video").click();
+  await wait(() => !a.$("#portraits").hidden, "incoming camera on normal walk");
+  assert(!a.$("body").classList.contains("talking"));
+  assert(guest.$("#portraits").hidden, "no self view");
+  assert.equal(guest.media(), 1);
+  guest.$("#stop").click();
+  await wait(() => a.$("#portraits").hidden, "stop sharing");
   // Real diary and membership API, with data cues passing over fake PeerJS.
   for (const client of [a, guest]) client.run("diary.reset(activeValley)");
   await a.run('diary.set("rug",2)');
@@ -258,7 +323,37 @@ test("a cold notification tap joins without opening the microphone and an expire
   await wait(() => b.w.guests.size === 1, "notification join");
   assert.equal(host.media(), 1);
   assert.equal(b.media(), 0);
+  await wait(() => b.$("body.talking"), "Talk on a notification join");
+  assert.equal(b.$(".featured bdi").textContent, "Moss");
+  assert(!b.$("#join-video").hidden);
+  b.$("#join-video").click();
+  b.$("#join-video").click();
+  await wait(() => host.$(".featured"), "two-way video");
+  assert.equal(b.media(), 1);
+  assert(b.$("#join-video").hidden);
+  for (const control of ["#cam", "#mic"])
+    assert.equal(b.$(control).getAttribute("aria-pressed"), "true");
+  const incoming = b.$("video").srcObject;
+  const outgoing = b.run("stream");
+  assert.notEqual(incoming, outgoing);
+  b.$(".featured").click();
+  assert(!b.$("body.talking"));
+  assert(!b.$("#portraits").hidden);
+  b.$(".featured").click();
+  assert(b.$("body.talking"));
+  assert(!host.$("body.talking"));
+  assert.equal(b.$("video").srcObject, incoming);
+  assert.equal(b.run("stream"), outgoing);
+  assert.equal(b.media(), 1);
+  host.$("#cam").click();
+  await wait(() => b.$("#portraits").hidden, "full game with camera off");
+  assert(!b.$("body.talking"));
+  host.$("#cam").click();
+  await wait(() => b.$("body.talking"), "preferred mode returns");
   b.$("#leave").click();
+  assert(!b.$("body.talking"));
+  assert(b.$("#portraits").hidden);
+  assert(outgoing.getTracks().every((track) => track.readyState === "ended"));
   host.$("#leave").click();
   await wait(
     () =>

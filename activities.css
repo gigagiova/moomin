@@ -317,6 +317,36 @@ footer.touch-only {
     font-size: 13px;
   }
 }
+/* The room picker stays clear of both the portrait and the call controls. */
+.in-call #floor-label {
+  top: calc(var(--safe-top) + var(--portrait-h) + 35px);
+}
+.talking #floor-label {
+  top: calc(var(--call-h) + 22px);
+}
+@media (orientation: landscape) {
+  .talking #daypack,
+  .talking #floor-label {
+    left: calc(var(--call-w) + var(--edge, 22px));
+    max-width: calc(
+      100vw - var(--call-w) - var(--pad-x, 0px) - var(--pad, 0px) - 36px
+    );
+  }
+  .talking #floor-label {
+    top: calc(var(--safe-top) + 14px);
+  }
+  .talking #daypack {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+}
+@media (orientation: landscape) and (max-width: 680px) {
+  .talking #floor-label {
+    top: calc(var(--safe-top) + 76px);
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
 @media (max-height: 500px) {
   #daybook .book-grid {
     gap: 9px;

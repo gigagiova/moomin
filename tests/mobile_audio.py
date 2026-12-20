@@ -40,6 +40,9 @@ with sync_playwright() as pw:
         $("#with-media").checked=false
     }""")
     page.locator("#enter").tap()
+    if page.is_visible("#v-room"):
+        page.locator("#v-room").tap()
+        page.locator("#enter").tap()
 
     def running():
         page.wait_for_function(

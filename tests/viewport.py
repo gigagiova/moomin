@@ -82,7 +82,7 @@ with sync_playwright() as pw:
     }""")
     assert page.evaluate("""() => window.scrollY === 59 &&
         document.elementFromPoint(10,792).closest('#entrance') !== null""")
-    page.evaluate("entry.requestSubmit(); $('#hop').hidden=false")
+    page.evaluate('startWalk("Moss","",null); $("#hop").hidden=false')
     check(393, 852)
     check_controls(793, 34)
     assert page.locator("nav").bounding_box()["y"] == 69

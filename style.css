@@ -510,9 +510,35 @@ h2 {
     animation: none !important;
   }
 }
-/* Only the other walker wears a locket. Its origin is the tip under the name. */
+/* The canvas and the projected names share exactly one play area. */
+body {
+  --call-w: 0px;
+  --call-h: 0px;
+  --portrait-w: min(
+    42vw,
+    37dvh,
+    286px,
+    100vw - var(--safe-left) - var(--safe-right) - 216px
+  );
+  --portrait-h: min(var(--portrait-w) * 1.14, 38dvh);
+}
+body.talking {
+  --call-h: 43%;
+}
+body > canvas,
+#nameplates {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: calc(100% - var(--call-h));
+  width: calc(100% - var(--call-w));
+}
+#nameplates {
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
 .walker-badge {
-  --size: clamp(78px, min(16vh, 18vw), 158px);
   position: absolute;
   top: 0;
   left: 0;
@@ -526,40 +552,213 @@ h2 {
   filter: drop-shadow(0 3px 1px #673b2744) drop-shadow(0 5px 8px #13262640);
   padding-bottom: 9px;
 }
-.locket {
-  position: relative;
-  width: var(--size);
-  height: var(--size);
-  padding: 7px;
-  border: 1px solid #fffef4;
-  border-radius: 50%;
-  background: #fff3d4;
-  box-shadow: inset 0 -3px 3px #f6cc92;
-  margin-bottom: -11px;
-}
-.locket::before {
+/* Walk keeps one portrait in the corner, independent of camera yaw.
+   Talk gives the video its own pane instead of obscuring the game. */
+#portraits {
   position: absolute;
-  content: "";
-  inset: 2px;
-  border: 1.6px dashed #cb9355;
+  z-index: 2;
+  left: calc(14px + var(--safe-left));
+  top: calc(14px + var(--safe-top));
+  width: var(--portrait-w);
+  height: var(--portrait-h);
+  background: var(--evergreen);
+  border-radius: min(8vw, 35px);
+  box-shadow:
+    0 3px #ab774a,
+    0 8px 20px #182f3a55;
+}
+.locket {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   border-radius: inherit;
+  padding: 5px;
+  background: linear-gradient(160deg, #fffef1, #ffedc5);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.locket:not(.featured) {
+  opacity: 0;
+  pointer-events: none;
+}
+.locket:enabled:hover {
+  filter: none;
+}
+.locket:enabled:active {
+  transform: none;
+}
+.locket:focus-visible {
+  outline-offset: -5px;
 }
 .locket video {
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
   object-fit: cover;
+  object-position: 50% 40%;
+  border-radius: min(7vw, 30px);
   background: var(--evergreen);
+  pointer-events: none;
 }
 .locket img {
   position: absolute;
-  width: 37%;
-  right: -10%;
-  top: -4%;
-  transform: rotate(12deg);
-  filter: drop-shadow(0 2px 2px #4e322440);
+  width: min(32%, 56px);
+  left: -9px;
+  top: -9px;
+  filter: drop-shadow(0 2px 2px #4e322460);
+  pointer-events: none;
+}
+.call-size,
+.call-name,
+#next-caller {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  color: #fff9e6;
+  background: #204f42ed;
+  border: 2px solid var(--parchment);
+  box-shadow: 0 2px 5px #1c342d45;
+  line-height: 1.12;
+  font-size: 15px;
+  font-weight: 900;
+  gap: 5px;
+}
+.call-name {
+  bottom: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 11px;
+  max-width: 90%;
+}
+.call-name bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.call-name .icon {
+  color: #bbecad;
+  width: 17px;
+  height: 17px;
+}
+.muted .call-name .icon {
+  color: #ffc2ac;
+}
+.call-size {
+  height: 34px;
+  width: 34px;
+  bottom: 26px;
+  right: 10px;
+  border: 1px solid #fff9e67a;
+  transition:
+    background 0.2s,
+    scale 0.2s;
+}
+.call-size .icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.5;
+}
+.locket:enabled:hover .call-size {
+  background: #32775f;
+  scale: 1.08;
+}
+.locket:not(.muted) .silenced,
+.locket:not(.paused) .resume,
+.paused :is(.shrink, .enlarge),
+body:not(.talking) .shrink,
+.talking .enlarge {
+  display: none;
+}
+.locket.paused .call-size {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+}
+#next-caller {
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  min-height: 42px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
+.talking #portraits {
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: var(--call-h);
+  border-radius: 0;
+  box-shadow: 0 2px 8px #18342b45;
+}
+.talking .locket {
+  padding: 0 0 5px;
+}
+.talking .locket video {
+  border-radius: 0;
+}
+.talking .locket img {
+  inset: auto auto -20px calc(5px + var(--safe-left));
+  width: 45px;
+}
+.talking .call-name {
+  bottom: 25px;
+  left: calc(var(--safe-left) + 18px);
+  transform: none;
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 222px);
+}
+.talking .call-size,
+.talking #next-caller {
+  top: calc(12px + var(--safe-top));
+}
+.talking .call-size {
+  width: 42px;
+  height: 42px;
+  right: calc(12px + var(--safe-right));
+}
+.talking .call-size .icon {
+  width: 24px;
+  height: 24px;
+}
+.talking #next-caller {
+  right: auto;
+  left: calc(12px + var(--safe-left));
+}
+@media (orientation: landscape) {
+  body.talking {
+    --call-w: min(42vw, 86dvh);
+    --call-h: 0px;
+  }
+  .talking #portraits {
+    width: var(--call-w);
+    height: 100%;
+  }
+  .talking .locket {
+    padding: 0 5px 0 0;
+  }
+  .talking .locket img {
+    inset: auto -16px calc(14px + var(--safe-bottom)) auto;
+  }
+  .talking .call-name {
+    bottom: calc(21px + var(--safe-bottom));
+    max-width: calc(100% - var(--safe-left) - 68px);
+  }
+  .talking .call-size {
+    right: 15px;
+  }
+  .talking #hop {
+    left: calc(var(--call-w) + var(--edge, 22px));
+  }
+  .talking :is(footer, aside) {
+    max-width: calc(100% - var(--call-w) - var(--safe-right) - 24px);
+  }
+  .talking :is(footer.key-hints, aside) {
+    left: calc(50% + var(--call-w) / 2);
+    white-space: normal;
+    flex-wrap: wrap;
+  }
 }
 .tag {
   position: relative;
@@ -1050,16 +1249,58 @@ body:has(aside:not([hidden])) footer {
   }
 }
 
+#panel #copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+nav:has(#mic:not([hidden])) {
+  flex-direction: column;
+  align-items: flex-end;
+}
+nav .tools {
+  order: -1;
+}
+nav:has(#mic[hidden]) .tools {
+  order: 0;
+}
+#sound {
+  order: 1;
+}
+#join-video {
+  color: #fff9e8;
+  background: linear-gradient(#438a70, #28624f);
+  border: 2px solid var(--parchment);
+  box-shadow:
+    0 3px #204a3e,
+    0 6px 14px #1c36344d;
+  font-size: 15px;
+  font-weight: 950;
+  padding: 0 14px;
+  gap: 7px;
+  touch-action: manipulation;
+}
+#join-video .icon {
+  width: 18px;
+}
+#join-video .icon + .icon {
+  margin-left: -5px;
+}
+@media (max-width: 380px) {
+  #join-video {
+    font-size: 14px;
+    padding-inline: 9px;
+  }
+}
+@media (orientation: portrait) {
+  .talking nav {
+    top: calc(var(--call-h) - 66px);
+    z-index: 2;
+    gap: 20px;
+  }
+}
 @media (max-width: 600px) {
-  #copy.compact:not(.copied) span {
-    display: none;
-  }
-  #copy.compact.copied {
-    padding: 0 10px;
-  }
-  #copy.compact.copied .icon {
-    display: none;
-  }
   .touch .sharing {
     font-size: 13px;
     gap: 6px;

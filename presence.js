@@ -4,6 +4,7 @@ const badge = $("#badge"),
   locket = $(".locket"),
   theirs = $("#theirs"),
   partnerName = $("#partner-name"),
+  joinVideo = $("#join-video"),
   sound = $("#sound"),
   mic = $("#mic"),
   cam = $("#cam"),
@@ -13,6 +14,76 @@ const headPoint = vec(),
 let context, stream, requesting, wakeCheck;
 const guests = new Map();
 const badgeTemplate = badge.cloneNode(true);
+const locketTemplate = locket.cloneNode(true);
+
+// Keep playback elements mounted for the whole call. Tapping the portrait
+// changes the view on this phone only, never the WebRTC or audio graph.
+const callView = (() => {
+  const portraits = $("#portraits"),
+    next = $("#next-caller");
+  let selected,
+    talk = false;
+  const visible = () => [...guests.values()].filter((g) => !g.locket.hidden);
+  function display() {
+    const live = visible();
+    if (!live.includes(selected)) selected = live[0];
+    const expanded = !!selected && talk;
+    portraits.hidden = !selected;
+    document.body.classList.toggle("in-call", !!selected);
+    if (document.body.classList.contains("talking") !== expanded) {
+      document.body.classList.toggle("talking", expanded);
+      resize();
+    }
+    next.hidden = live.length < 2;
+    if (!selected) return;
+    for (const g of live) {
+      g.locket.inert = selected !== g;
+      g.locket.classList.toggle("featured", selected === g);
+    }
+    const frame = selected.locket;
+    const name = selected.partnerName.textContent;
+    const muted = !selected.quiet.hidden;
+    frame.querySelector("bdi").textContent = name;
+    frame.classList.toggle("muted", muted);
+    frame.classList.toggle("paused", selected.theirs.paused);
+    frame.title = selected.theirs.paused
+      ? "Resume video"
+      : expanded
+        ? "Switch to Walk"
+        : "Switch to Talk";
+    frame.setAttribute(
+      "aria-label",
+      name + (muted ? ", mic off. " : ". ") + frame.title,
+    );
+    frame.setAttribute("aria-expanded", expanded);
+    if (!next.hidden) {
+      const index = live.indexOf(selected);
+      next.querySelector("span").textContent = index + 1 + "/" + live.length;
+      next.title =
+        "Show " + live[(index + 1) % live.length].partnerName.textContent;
+      next.setAttribute("aria-label", next.title);
+    }
+  }
+  next.onclick = () => {
+    const live = visible();
+    selected = live[(live.indexOf(selected) + 1) % live.length];
+    display();
+  };
+  function toggle() {
+    if (!selected) return;
+    resumeAudio();
+    if (selected.theirs.paused) return selected.playVideo();
+    talk = !talk;
+    display();
+  }
+  function reset(fromPush = false) {
+    selected = null;
+    talk = fromPush;
+    display();
+  }
+  return { display, toggle, reset };
+})();
+
 // On iPhone the default Web Audio session can follow the ringer switch.
 // Use the media volume for listening and allow recording only for a call.
 function audioMode(type) {
@@ -55,7 +126,10 @@ function retryAudio(event) {
 }
 function restoreAudio() {
   clearTimeout(wakeCheck);
-  if (!context || document.hidden) return;
+  if (document.hidden) return;
+  for (const g of guests.values())
+    if (g.theirs?.paused && g.theirs.srcObject) g.playVideo();
+  if (!context) return;
   resumeAudio();
   // WebKit can also come back "running" with a frozen rendering clock.
   // Check once on return. Leave a healthy call and its routing untouched.
@@ -98,10 +172,17 @@ function updatePresence() {
 }
 function presence(id, partner, card) {
   const badge = card,
-    locket = card.querySelector(".locket"),
-    theirs = card.querySelector("video"),
+    locket = card.id
+      ? $("#theirs").closest(".locket")
+      : locketTemplate.cloneNode(true),
+    theirs = locket.querySelector("video"),
     partnerName = card.querySelector("bdi"),
     quiet = card.querySelector(".quiet");
+  if (!card.id) {
+    theirs.removeAttribute("id");
+    $("#portraits").append(locket);
+  }
+  locket.onclick = callView.toggle;
   let incoming,
     outgoing,
     source,
@@ -144,7 +225,11 @@ function presence(id, partner, card) {
     const x = ((1 + point.x) * viewport.width) / 2,
       y = ((1 - point.y) * viewport.height) / 2 - 5;
     const height = badge.offsetHeight;
-    const headroom = y - safeArea.top;
+    // The projected name is local to the game pane. The video pane may
+    // already cover the notch in the split view.
+    const top = max(0, safeArea.top - viewport.top),
+      inset = max(0, safeArea.left - viewport.left);
+    const headroom = y - top;
     const scale = clamp(
       (headroom - 10) / height,
       0.57,
@@ -160,12 +245,12 @@ function presence(id, partner, card) {
         : 0;
     const left = clamp(
       x + shift,
-      safeArea.left + border,
+      inset + border,
       viewport.width - safeArea.right - border,
     );
     const bottom = clamp(
       y,
-      safeArea.top + height * scale + 6,
+      top + height * scale + 6,
       viewport.height - safeArea.bottom,
     );
     badge.style.transform =
@@ -182,12 +267,21 @@ function presence(id, partner, card) {
     locket.hidden = !(
       remoteVideo &&
       theirs.srcObject &&
-      theirs.videoWidth &&
-      !theirs.paused
+      (theirs.videoWidth || theirs.paused) &&
+      theirs.srcObject
+        .getVideoTracks()
+        .some((track) => track.readyState === "live")
     );
+    if (locket.hidden) locket.classList.remove("featured");
+    callView.display();
   }
-  theirs.onplaying = showVideo;
-  theirs.onresize = showVideo;
+  function playVideo() {
+    const remote = theirs.srcObject;
+    theirs.play().catch(() => {
+      if (remote === theirs.srcObject && !document.hidden) showVideo();
+    });
+  }
+  theirs.onplaying = theirs.onresize = theirs.onpause = showVideo;
   function remoteSharing(d) {
     remoteVideo = d.video === true;
     quiet.hidden = d.audio === true;
@@ -196,12 +290,14 @@ function presence(id, partner, card) {
   function clearIncoming() {
     const old = incoming;
     incoming = null;
+    for (const track of theirs.srcObject?.getVideoTracks() || [])
+      track.removeEventListener("ended", showVideo);
     old?.close();
     source?.disconnect();
     source = null;
-    locket.hidden = true;
-    soundState();
     theirs.srcObject = null;
+    showVideo();
+    soundState();
   }
   function receive(connection) {
     clearIncoming();
@@ -210,9 +306,9 @@ function presence(id, partner, card) {
       if (incoming !== connection || remote === theirs.srcObject) return;
       theirs.muted = true;
       theirs.srcObject = remote;
-      theirs.play().catch(() => {
-        if (connection === incoming) notify("Your browser paused the video.");
-      });
+      for (const track of remote.getVideoTracks())
+        track.addEventListener("ended", showVideo, { once: true });
+      playVideo();
       if (remote.getAudioTracks().length) {
         if (voice) {
           source?.disconnect();
@@ -289,11 +385,13 @@ function presence(id, partner, card) {
 
   return {
     badge,
+    quiet,
     partnerName,
     theirs,
     locket,
     receive,
     remoteSharing,
+    playVideo,
     update,
     publish,
     fitVideo,
@@ -318,16 +416,21 @@ function presence(id, partner, card) {
       badge.hidden = true;
       remoteSharing({});
       partnerName.textContent = "";
-      theirs.onplaying = theirs.onresize = null;
-      if (!badge.id) badge.remove();
+      theirs.onplaying = theirs.onresize = theirs.onpause = null;
+      locket.onclick = null;
+      if (!badge.id) {
+        locket.remove();
+        badge.remove();
+      }
     },
   };
 }
 const tracks = {
   audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
   video: {
-    width: { ideal: 480 },
-    height: { ideal: 360 },
+    facingMode: "user",
+    width: { ideal: 640 },
+    height: { ideal: 480 },
     frameRate: { ideal: 24 },
   },
 };
@@ -338,6 +441,11 @@ function activeTrack(kind) {
 }
 function sharingControls() {
   soundState();
+  joinVideo.hidden = !guests.size || !!stream;
+  joinVideo.disabled = !!requesting;
+  joinVideo.querySelector("span").textContent = requesting
+    ? "Connecting…"
+    : "Join with video";
   const state = { kind: "sharing" };
   for (const [kind, button, on, off] of [
     ["audio", mic, "Mute microphone", "Turn on microphone"],
@@ -415,9 +523,15 @@ function toggleTrack(kind) {
 }
 mic.onclick = () => toggleTrack("audio");
 cam.onclick = () => toggleTrack("video");
+joinVideo.onclick = () => {
+  if (stream || requesting || !guests.size) return;
+  resumeAudio();
+  requestMedia(true, true);
+};
 
 function resetPresence() {
   clearTimeout(wakeCheck);
+  callView.reset();
   stopSharing();
   if (context) {
     context.onstatechange = null;

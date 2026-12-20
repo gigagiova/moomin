@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections import Counter
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -23,6 +24,7 @@ with sync_playwright() as pw:
     )
     ctx = b.new_context(viewport={"width": 850, "height": 510})
     peers = {}
+    signaling = Counter()
 
     def route(ws):
         k = parse_qs(urlparse(ws.url).query)["id"][0]
@@ -30,6 +32,7 @@ with sync_playwright() as pw:
 
         def relay(msg):
             data = json.loads(msg)
+            signaling[data["type"]] += 1
             if data.get("dst") in peers:
                 data["src"] = k
                 peers[data["dst"]].send(json.dumps(data))
@@ -78,11 +81,20 @@ with sync_playwright() as pw:
     for p in pages[1:]:
         p.evaluate('code=>{$("#code").value=code;$("#enter").click()}', code)
     for p in pages:
-        p.wait_for_function(
-            "n=>guests.size===n && [...guests.values()].every(g=>g.state && g.model.root.visible)",
-            arg=count - 1,
-            timeout=30000,
-        )
+        try:
+            p.wait_for_function(
+                "n=>guests.size===n && [...guests.values()].every(g=>g.state && g.model.root.visible)",
+                arg=count - 1,
+                timeout=30000,
+            )
+        except Exception:
+            print("Signaling events", dict(signaling))
+            for other in pages:
+                print(other.evaluate("""[nickname, !!peer?.open, guests.size,
+                  issue.textContent, $('#v-message').textContent, $('aside').textContent,
+                  [...connections.values()].map(({peerConnection:c})=>
+                    [c?.connectionState, c?.iceGatheringState, c?.signalingState])]"""))
+            raise
         assert p.evaluate(
             'n=>!copy.hidden && document.querySelectorAll("video").length===n && new Set([...guests.values()].map(g=>g.model)).size===n',
             count - 1,
@@ -111,11 +123,22 @@ with sync_playwright() as pw:
             )
             raise
     print(count * (count - 1), "video and spatial audio paths passed")
+    for p in pages:
+        assert p.locator(".locket.featured").count() == 1
+        assert p.is_visible("#next-caller")
+        previous = p.inner_text(".featured bdi")
+        p.locator("#next-caller").click()
+        assert p.inner_text(".featured bdi") != previous
+        p.locator(".featured").click()
+        assert p.evaluate("document.body.classList.contains('talking')")
+    print("Each player can switch callers and enter Talk independently")
     # Confirm that stopping one camera leaves all other media connections intact.
     c.evaluate("stopSharing()")
     for p in (a, d):
         p.wait_for_function("""[...guests.values()].every(g=>g.name==="Walker 1" ?
           !g.source && g.locket.hidden : g.source && !g.locket.hidden)""")
+        assert p.inner_text(".featured bdi") != "Walker 1"
+        assert p.is_visible("#next-caller") == (count > 3)
     c.evaluate('$("#leave").click()')
     for p in [a, d]:
         p.wait_for_function(
