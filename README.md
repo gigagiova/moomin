@@ -49,7 +49,7 @@ The painted signs point to real places. Look for red mushroom caps on their post
 | [Midsummer theatre](views/theatre.jpg) | Find the velvet curtains on the south bank at the third bridge. Stand in front of the stage to start the show. |
 | [Botanist’s desk](views/herbarium.jpg) | Follow the southern trail from the second bridge to the windmill. Stand near the Hemulen’s pressed flowers and watch a butterfly settle. |
 
-[Hear a 25-second preview of the valley](views/valley-sounds.mp3). The preview is amplified. In the game, listen for softer footfalls on moss, the tap of the wooden planks, animal calls and short tunes at the landmarks. **… → Valley sounds** mutes these effects independently of the call. The setting is remembered on the device. When voice or video is active, the game automatically reduces the effects to 40% of normal amplitude.
+[Hear a 25-second preview of the valley](views/valley-sounds.mp3). The preview is amplified. Listen for a soft rustle on moss, a muffled pat on the path and a slightly higher note on the wooden bridge. Running quickens the rhythm at the same volume per step. **… → Valley sounds** mutes footsteps, animals and landmark tunes independently of the call. The setting is remembered on the device. When voice or video is active, the game automatically reduces the effects to 40% of normal amplitude.
 
 With **Valley sounds** on, you’ll hear two short notes when you enter a room. To test the sound again, switch it off and back on. After a phone call or screen lock, tap **Resume sound** if it appears. On iPhone, check the media volume and audio output in Control Center. On iOS versions that don’t support media playback mode for web apps, you may also need to turn off Silent Mode.
 

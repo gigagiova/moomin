@@ -17,26 +17,23 @@ const valleySounds = (() => {
   const rate = 16000;
   const wave = (hz, t) => sin(tau * hz * t);
   const fall = (t, speed) => Math.exp(-t * speed);
+  // A soft brush of fabric with a little pitch bend as the sole settles.
+  // Filter the grain once per sample, keeping the scuff free of sharp hiss.
+  function footfall(hz, tone, grain, overtone) {
+    let brush = 0;
+    return (t, low) => {
+      brush += 0.29 * (low - brush);
+      const phase = t + 0.012 * (1 - fall(t, 36));
+      const cushion = tone * wave(hz, phase) + overtone * wave(2 * hz, phase);
+      return cushion * fall(t, 19) + grain * brush * fall(t, 15);
+    };
+  }
   const voices = {
     // duration, attack, waveform
-    moss: [
-      0.19,
-      0.013,
-      (t, low, air) =>
-        (0.63 * wave(136 - 165 * t, t) + 0.18 * wave(254, t)) * fall(t, 30) +
-        (low * 0.47 + air * 0.27) * fall(t, 17),
-    ],
-    path: [
-      0.19,
-      0.009,
-      (t, low, air) =>
-        (0.72 * wave(172 - 250 * t, t) +
-          0.23 * wave(328, t) +
-          0.31 * low +
-          0.13 * air) *
-        fall(t, 23),
-    ],
-    plank: [
+    moss: [0.19, 0.035, footfall(218, 0.29, 0.95, 0.03)],
+    path: [0.19, 0.03, footfall(241, 0.37, 0.77, 0.055)],
+    plank: [0.18, 0.027, footfall(272, 0.46, 0.5, 0.09)],
+    cone: [
       0.25,
       0.007,
       (t, low) =>
@@ -226,9 +223,10 @@ const valleySounds = (() => {
     if (!ready(own ? "step" : "friend", own ? 0.1 : 0.18)) return;
     const wood = abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47;
     const name = wood ? "plank" : trailWidth(x, z) < 1.36 ? "path" : "moss";
-    const strength = clamp(speed / walkSpeed, 0.4, 1.2) * (1 - night * 0.22);
-    const pitch = (side ? 0.94 : 1.02) + 0.08 * Math.random();
-    play(name, x, z, (own ? 0.051 : 0.029) * strength, pitch);
+    // Running already increases the cadence. Keep the same gentle volume.
+    const strength = clamp(speed / walkSpeed, 0.4, 1) * (1 - night * 0.22);
+    const pitch = (side ? 0.93 : 1) + 0.06 * Math.random();
+    play(name, x, z, (own ? 0.024 : 0.013) * strength, pitch);
   }
   function move(dt, speed, night) {
     if (!enabled || context?.state !== "running") return;
@@ -258,7 +256,7 @@ const valleySounds = (() => {
         play("pip", x, z, 0.024, 1.12, 0.126);
         break;
       case "cone":
-        play("plank", x, z, 0.043, 1.59);
+        play("cone", x, z, 0.043, 1.59);
         break;
       case "sheep":
         play("wool", x, z, 0.048);

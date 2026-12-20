@@ -25,7 +25,7 @@ with sync_playwright() as pw:
         const rate=24000
         let now=0
         Date.now=()=>start+now*1000
-        context=new OfflineAudioContext(2,rate*22,rate)
+        context=new OfflineAudioContext(2,rate*26,rate)
         Object.defineProperties(context,{
             state:{value:"running"},currentTime:{get:()=>now}
         })
@@ -65,6 +65,23 @@ with sync_playwright() as pw:
         now=19.5; visit(7)
         now=20; visit(0)
 
+        // Compare equal-distance steps on moss, path and bridge. Isolate
+        // each landing so no other animal or landmark changes its peak.
+        const player=me
+        const surfaces=[{x:-5,z:9},{x:path(10),z:10},{x:bridgeX(0),z:0}]
+        surfaces.forEach((position,i)=>{
+          now=22+i
+          me={root:{position},soles:[position,position],plantedFoot:0}
+          valleySounds.move(.04,walkSpeed,0)
+          now+=.3
+          me.plantedFoot=1
+          valleySounds.move(.04,runSpeed,0)
+          now+=.3
+          guests.set("buddy",{model:{...me},state:{s:walkSpeed}})
+          valleySounds.move(.04,0,0)
+          guests.clear()
+        })
+        me=player
         const audio=await context.startRendering()
         function peak(a,b,channel=1) {
           const samples=audio.getChannelData(channel).subarray(a*rate,b*rate)
@@ -78,6 +95,11 @@ with sync_playwright() as pw:
         }
         return {
           beats, muted:peak(2,3)===0,
+          steps:surfaces.map((_,i)=>{
+            const t=22+i
+            return {walk:peak(t,t+.25), onset:peak(t,t+.008),
+              run:peak(t+.3,t+.55), friend:peak(t+.6,t+.85)}
+          }),
           chime:peak(3,3.12)>.005 && peak(3.13,3.3)>.005 && peak(3.3,3.5)===0,
           stereo:peak(3.5,4)>peak(3.5,4,0)*2 && peak(4.25,4.75,0)>peak(4.25,4.75)*2,
           callRatio:peak(5.4,6)/peak(3.5,4),
@@ -85,12 +107,17 @@ with sync_playwright() as pw:
         }
     }""")
     assert result["beats"] == 6, result
+    for step in result["steps"]:
+        assert 0.002 < step["walk"] < 0.011, step
+        assert step["onset"] < 0.55 * step["walk"], step
+        assert 0.9 < step["run"] / step["walk"] < 1.1, step
+        assert 0.44 < step["friend"] / step["walk"] < 0.65, step
     assert result["chime"], result
     assert result["muted"] and result["stereo"] and result["visits"], result
     assert 0.35 < result["callRatio"] < 0.45, result
     assert not errors, errors
     print(
-        "Gait, effects switch, stereo, call attenuation and campsite rests passed",
+        "Soft footsteps, gait, effects switch, stereo, call mix and campsite rests passed",
         result,
     )
     browser.close()
