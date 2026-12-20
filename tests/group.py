@@ -60,6 +60,10 @@ with sync_playwright() as pw:
             """i=>{$("#username").value="Walker "+i;$(i===2?"#mamma":"#pappa").checked=true}""",
             i,
         )
+        if p.locator("html[data-valleys]").count():
+            p.evaluate('$("#with-media").checked = true')
+            p.evaluate('$("#enter").click()')
+            p.evaluate('$("#v-room").click()')
     a.evaluate('$("#enter").click()')
     a.wait_for_function("!copy.disabled", timeout=20000)
     code = a.evaluate("code")

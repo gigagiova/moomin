@@ -37,3 +37,61 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+// Push data contains a valley id and the walk's short-lived identifier.
+// Neither grants entry. The app must present its own membership key.
+self.addEventListener("install", (event) =>
+  event.waitUntil(self.skipWaiting()),
+);
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.clients.claim()),
+);
+self.addEventListener("push", (event) => {
+  let arrival;
+  try {
+    arrival = event.data?.json();
+  } catch {}
+  const valid =
+    arrival &&
+    /^[a-f0-9]{32}$/.test(arrival.id) &&
+    /^[a-f0-9]{32}$/.test(arrival.visit);
+  event.waitUntil(
+    self.registration.showNotification("Moomin space", {
+      body: valid
+        ? "@" + arrival.username + " is in " + arrival.title + ". Tap to join!"
+        : "A friend is in the valley.",
+      tag: valid ? "walk-" + arrival.id : "valley",
+      icon: "./art/home-192.png",
+      data: valid ? { id: arrival.id, visit: arrival.visit } : null,
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  const data = event.notification.data;
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const scope = self.registration.scope;
+      // Keep auto-join out of URLs so a link sent by a stranger cannot start
+      // a walk. A tap can be claimed once, even on a cold Home Screen launch.
+      if (data) {
+        try {
+          const cache = await caches.open("valley-taps");
+          await cache.put(
+            new URL("arrival", scope),
+            Response.json({ ...data, time: Date.now() }),
+          );
+        } catch {}
+      }
+      const pages = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const page = pages.find((c) => c.url.startsWith(scope));
+      if (page) {
+        await page.focus();
+        page.postMessage("valley-arrival");
+      } else await self.clients.openWindow(scope);
+    })(),
+  );
+});

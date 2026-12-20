@@ -79,8 +79,14 @@ with sync_playwright() as pw:
     page.locator("#enter").tap()
     assert page.is_visible("#issue") and not page.evaluate(saved)
     page.fill("#username", "@Moss")
-    page.locator("#with-media").tap()
+    page.locator("#with-media").uncheck()
     page.locator("#enter").tap()
+    valleys = page.locator("html[data-valleys]").count() > 0
+    if valleys:
+        assert page.is_visible("#valley-home")
+        assert not page.locator("#valley-home [role=switch]").count()
+        page.locator("#v-room").tap()
+        page.locator("#enter").tap()
     page.wait_for_function("!copy.disabled", polling=50)
     assert page.evaluate("nickname==='Moss' && me===mammaModel && !stream")
     expected = {"username": "Moss", "character": "mamma", "media": False}
@@ -91,6 +97,9 @@ with sync_playwright() as pw:
     assert not page.is_checked("#effects") and page.evaluate(saved) == expected
     page.reload(timeout=60000)
     assert not page.is_checked("#effects")
+    if valleys:
+        assert page.is_visible("#v-profile")
+        page.locator("#v-profile").tap()
     assert page.is_visible("#forget")
     assert page.input_value("#username") == "Moss" and page.is_checked("#mamma")
     assert not page.input_value("#code") and not page.is_checked("#with-media")

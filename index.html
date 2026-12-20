@@ -106,6 +106,13 @@
         </h1>
         <form id="entry" class="paper" novalidate>
           <img class="pin" src="art/daisy.svg" alt="" />
+          <div id="v-invited" hidden>
+            You have a valley invite! On iPhone, copy it and use it in the Home
+            Screen app.
+            <button type="button" class="v-text" id="v-save-invite">
+              Copy invite
+            </button>
+          </div>
           <fieldset>
             <legend id="greeting">Who are you?</legend>
             <div class="characters">
@@ -202,6 +209,9 @@
               <use href="#heart" />
             </svg>
           </button>
+          <button type="button" class="v-text" id="v-back" hidden>
+            Your valleys
+          </button>
           <div class="device-tools">
             <button type="button" id="install" hidden>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -217,6 +227,39 @@
             saved on this device when you enter.</span
           >
         </form>
+        <section
+          class="paper"
+          id="valley-home"
+          aria-labelledby="v-heading"
+          hidden
+        >
+          <img class="pin" src="art/daisy.svg" alt="" />
+          <button type="button" id="v-profile" title="Edit your profile">
+            <img alt="" /><span></span
+            ><small id="v-camera" hidden>Camera &amp; mic on</small>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4" />
+            </svg>
+          </button>
+          <h2 id="v-heading">Your valleys</h2>
+          <div id="v-list" aria-live="polite"></div>
+          <p id="v-message" role="status" hidden></p>
+          <button id="v-retry" class="v-text" hidden>Try again</button>
+          <div class="v-actions">
+            <button type="button" id="v-create" class="primary">
+              Create a valley
+            </button>
+            <button type="button" id="v-paste" class="v-text">
+              Use an invite
+            </button>
+          </div>
+          <div class="v-links">
+            <button type="button" id="v-room">Quick room</button>
+            <button type="button" id="v-install" hidden>
+              Add to Home Screen
+            </button>
+          </div>
+        </section>
       </div>
     </main>
     <div id="game" hidden>
@@ -377,10 +420,31 @@
       <img src="art/home-180.png" alt="" width="76" height="76" />
       <h2 id="install-title">Moomin space</h2>
       <p id="install-steps"></p>
-      <p>Open the new icon and enter a room once to save your profile there.</p>
+      <p>
+        Open the new icon and set up your profile there. If you have an
+        invitation, paste it in the app.
+      </p>
       <form method="dialog"><button>Got it</button></form>
     </dialog>
+    <dialog id="v-sheet" aria-labelledby="v-title" class="paper">
+      <form id="v-form">
+        <h2 id="v-title"></h2>
+        <p id="v-detail"></p>
+        <label id="v-field" class="field"
+          ><span id="v-label"></span
+          ><input
+            id="v-value"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+        /></label>
+        <p id="v-error" role="alert" hidden></p>
+        <button id="v-submit" type="submit" class="primary"></button>
+        <button id="v-cancel" type="button">Cancel</button>
+      </form>
+    </dialog>
     <script src="home.js"></script>
+    <script src="valleys.js"></script>
     <script src="start.js"></script>
   </body>
 </html>

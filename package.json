@@ -1,0 +1,17 @@
+{
+  "name": "moomin-space",
+  "private": true,
+  "scripts": {
+    "dev": "node server/dev.mjs",
+    "build": "node server/build.mjs",
+    "test": "node --test server/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "27.4.0",
+    "prettier": "3.10.3"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0"
+  }
+}

@@ -6,7 +6,7 @@ const panel = $("#panel"),
   issue = $("#issue"),
   mammaModel = me,
   pappaModel = partner;
-let peer, link, hosting, code, nickname, deadline, copyTimer;
+let peer, link, hosting, code, nickname, deadline, copyTimer, activeValley;
 const webInvite = location.protocol === "https:";
 const inviteLabel = webInvite ? "Copy invite link" : "Copy room code";
 const roomPattern = /^[a-f0-9]{20}$/;
@@ -106,6 +106,7 @@ function invitation(text, disabled = false, copied = false) {
   $("#copy use").setAttribute("href", copied ? "#tick" : "#copy-icon");
 }
 copy.onclick = async () => {
+  if (activeValley) return valleyHome.invite(activeValley);
   if (!peer) return openRoom();
   const invite = webInvite
     ? location.origin + location.pathname + "#room=" + code
@@ -125,6 +126,7 @@ function report(message) {
 }
 function end(message = "") {
   const old = peer;
+  activeValley = null;
   if (guests.size) $("#code").value = "";
   peer = link = null;
   connections.clear();
@@ -144,7 +146,7 @@ function end(message = "") {
   resetInput();
   game.hidden = true;
   entrance.hidden = false;
-  report(message);
+  if (!valleyHome?.finish(message)) report(message);
 }
 
 const connections = new Map(),
@@ -160,8 +162,9 @@ function roomLabel() {
   const n = guests.size;
   for (const g of guests.values()) g.fitVideo();
   copy.classList.toggle("compact", n > 0);
-  statusLine.textContent =
-    (n ? n + 1 + " people here. " : "") + "Room code " + code;
+  statusLine.textContent = activeValley
+    ? activeValley.title + (n ? " · " + (n + 1) + " here" : " · Just you")
+    : (n ? n + 1 + " people here. " : "") + "Room code " + code;
   $("#meet").hidden = !n;
   mic.hidden = cam.hidden = !n;
 }
@@ -284,18 +287,35 @@ function connect(c) {
   function lost() {
     if (connections.get(id) !== c) return;
     connections.delete(id);
-    if (!hosting) return end("The host left. Enter again to start a new room.");
+    if (!hosting)
+      return end(
+        activeValley
+          ? "That walk ended. Tap Enter valley to start another."
+          : "The host left. Enter again to start a new room.",
+      );
     removeGuest(id);
   }
   for (const event of ["close", "error"]) c.on(event, lost);
   c.on("open", () => {
     if (connections.get(id) !== c) return c.close();
-    if (!hosting) c.send({ ...describe(), kind: "hello" });
+    if (!hosting)
+      c.send({
+        ...describe(),
+        kind: "hello",
+        ...(activeValley && { proof: activeValley.proof.slice(0, 32) }),
+      });
   });
   c.on("data", (d) => {
     if (connections.get(id) !== c || !d || typeof d !== "object") return;
     if (hosting) {
       if (d.kind === "hello") {
+        // Private walk credentials travel only over the data channel. Check
+        // membership before sending a roster, movement, or requesting media.
+        if (
+          activeValley &&
+          (!activeValley.proof || d.proof !== activeValley.proof.slice(0, 32))
+        )
+          return c.close();
         if (guests.has(id) || typeof d.mamma !== "boolean") return;
         const roster = [
           describe(),
@@ -303,7 +323,12 @@ function connect(c) {
         ];
         const g = addGuest({ ...d, id });
         if (!g) return;
-        c.send({ kind: "welcome", roster, pads: lilies.snapshot() });
+        c.send({
+          kind: "welcome",
+          roster,
+          pads: lilies.snapshot(),
+          ...(activeValley && { proof: activeValley.proof.slice(32) }),
+        });
         broadcast(describe(id, g.name, g.mamma), id);
         return;
       }
@@ -323,17 +348,22 @@ function connect(c) {
         broadcast({ ...d, from: id }, id);
     } else {
       if (d.kind === "welcome" && !guests.size && Array.isArray(d.roster)) {
+        if (activeValley && d.proof !== activeValley.proof.slice(32))
+          return end("Couldn’t verify this walk. Try joining again.");
         clearTimeout(deadline);
         arrivalSlot = d.roster.length;
         lilies.receive(d.pads, true);
         // Data and media use separate transports. Start calls only after
         // both ends have installed the other player's locket and audio node.
         d.roster.forEach(addGuest);
-        invitation(inviteLabel);
+        invitation(activeValley ? "Invite" : inviteLabel);
+        if (activeValley?.fromPush)
+          notify("Camera and mic are off. Tap their icons to share.");
         c.send({ kind: "ready" });
         sharingControls();
         return;
       }
+      if (activeValley && !guests.size) return;
       if (d.kind === "join") {
         if (addGuest(d)) {
           c.send({ kind: "ready", to: d.id });
@@ -352,6 +382,7 @@ function makeCode() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 function unavailable(message) {
+  if (activeValley) return end(message);
   if (!hosting) return end(message);
   if (guests.size) return;
   const old = peer;
@@ -413,24 +444,55 @@ function openRoom() {
     if (pads) message.pads = pads;
     broadcast(message);
   };
-  copy.hidden = false;
+  copy.hidden = activeValley ? !activeValley.owner : false;
   $("#meet").hidden = true;
   $("#time").hidden = !hosting;
   invitation(hosting ? "Creating room…" : "Joining room…", true);
   statusLine.textContent = hosting
     ? "Creating your room…"
     : "Joining your friends…";
-  const prefix = "moomin-space-";
-  const local = new Peer(prefix + (hosting ? code : crypto.randomUUID()), {
-    secure: true,
-  });
+  const walk = activeValley;
+  const prefix = walk ? "moomin-valley-" : "moomin-space-";
+  if (walk) {
+    $("#time").hidden = true;
+    invitation("Connecting…", true);
+    statusLine.textContent = "Opening " + walk.title + "…";
+  }
+  const local = new Peer(
+    prefix + (walk ? walk.localPeer : hosting ? code : crypto.randomUUID()),
+    {
+      secure: true,
+    },
+  );
   peer = local;
   deadline = setTimeout(
-    () => unavailable("Couldn’t connect. Check the code and your network."),
+    () =>
+      unavailable(
+        walk
+          ? "Couldn’t connect. Check your network and try entering again."
+          : "Couldn’t connect. Check the code and your network.",
+      ),
     25000,
   );
-  local.on("open", () => {
+  local.on("open", async () => {
     if (peer !== local) return;
+    if (walk) {
+      try {
+        if (!(await valleyHome.connectWalk(walk, nickname)) || peer !== local)
+          return;
+      } catch (e) {
+        if (peer === local) end(e.message);
+        return;
+      }
+      hosting = !!walk.hosting;
+      $("#time").hidden = !hosting;
+      roomLabel();
+      if (hosting) {
+        clearTimeout(deadline);
+        invitation("Invite");
+        return;
+      }
+    }
     if (hosting) {
       clearTimeout(deadline);
       invitation(inviteLabel);
@@ -438,7 +500,7 @@ function openRoom() {
         "Share your invitation privately. Your room code is " + code;
     } else
       connect(
-        local.connect(prefix + code, {
+        local.connect(prefix + (walk ? walk.peer : code), {
           reliable: true,
           metadata: { character: entry.elements.character.value },
         }),
@@ -458,7 +520,9 @@ function openRoom() {
     if (peer === local && !guests.size)
       unavailable(
         e.type === "peer-unavailable"
-          ? "Room not found. Check the code with your friends."
+          ? walk
+            ? "Your friend’s device is offline. Try again in a minute."
+            : "Room not found. Check the code with your friends."
           : "The room service is unavailable. Try again.",
       );
   });
@@ -472,16 +536,22 @@ entry.oninput = () => report("");
 entry.onsubmit = (e) => {
   e.preventDefault();
   const role = entry.elements.character.value;
-  nickname = $("#username").value.trim().replace(/^@+/, "").trim();
+  const handle = $("#username").value.trim().replace(/^@+/, "").trim();
   const id = $("#code").value.trim().toLowerCase();
   if (!role) return report("Choose Male or Female to pick your character.");
-  if (!nickname) return report("Enter a username to start.");
+  if (!handle) return report("Enter a username to start.");
   if (id && !roomPattern.test(id))
     return report("Paste the 20-character code from your friends.");
-  deviceProfile.save(nickname);
-  const pappa = role === "pappa";
+  deviceProfile.save(handle);
+  if (valleyHome?.saveProfile()) return;
+  startWalk(handle, id, null);
+};
+function startWalk(handle, id, walk) {
+  nickname = handle;
+  activeValley = walk;
+  const pappa = entry.elements.character.value === "pappa";
   hosting = !id;
-  startSharingOnJoin = $("#with-media").checked;
+  startSharingOnJoin = !walk?.fromPush && $("#with-media").checked;
   me = pappa ? pappaModel : mammaModel;
   partner = pappa ? mammaModel : pappaModel;
   me.light.visible = true;
@@ -493,7 +563,9 @@ entry.onsubmit = (e) => {
   framing = undefined;
   place(-0.85, 13.8);
   offset = -(Date.now() - start) / 1000;
-  code = id || makeCode();
+  code = walk ? null : id || makeCode();
+  $("#room-title").textContent = walk ? "Your valley" : "Your room";
+  $("#leave").textContent = walk ? "Leave walk" : "Leave room";
   resetInput();
   entry.querySelector("input:focus")?.blur();
   entrance.hidden = true;
@@ -511,7 +583,11 @@ entry.onsubmit = (e) => {
     notify("Your browser couldn’t start audio.");
   }
   openRoom();
-};
-window.addEventListener("pagehide", () => end());
+}
+window.addEventListener("pagehide", () => {
+  if (entrance.hidden) end();
+});
 $("#action").textContent = "Enter room";
 $("#enter").disabled = false;
+
+valleyHome?.ready();

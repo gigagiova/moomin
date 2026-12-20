@@ -8,20 +8,33 @@ A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in
 
 ## Add the game to your home screen
 
-Open the [game link](https://moomin-space.orange-sole-6240.chatgpt.site/) on each phone. In Safari on iPhone, tap **Share → Add to Home Screen → Add**. In Chrome on Android, tap **Add to Home Screen** in the lobby and follow the prompt or the instructions. Launch the new icon and enter a room once. Some phones keep app and browser data separate.
+Open the [game link](https://moomin-space.orange-sole-6240.chatgpt.site/) on each phone. In Safari on iPhone, tap **Share → Add to Home Screen → Add**. In Chrome on Android, tap **Add to Home Screen** in the lobby and follow the prompt or the instructions. Open the new icon **before** creating a valley or accepting a link. Some phones keep the browser and Home Screen app separate.
 
 On iPhone, leave **Open as Web App** on if Safari shows that option. The lobby and valley extend behind the clock and battery icons, which iOS keeps visible. If an older installation still shows a solid strip, close the app from the app switcher and reopen it from the Home Screen.
 
-The lobby remembers your username, character and camera/mic switch locally when you enter. You can edit them next time or select **Forget profile**. Usernames are visible to your room and can be shared by multiple players. They are not verified accounts. The game never saves your room code or starts a call on launch. Internet access is required for the hosted game.
+## Your valleys
 
-## Enter a room
+1. Open the installed game on each phone. Set your username and character once. You can tap your portrait to edit them and your camera and microphone preference.
+2. On one phone choose **Create a valley**, give it a name, then **Invite** and **Copy invite**. Send the link privately to one friend. Each link works once for 24 hours. The creator can make another link for each additional friend.
+3. On the other phone tap **Use an invite** in the installed app, paste the link and choose **Join valley**. For browser play you can open the link directly.
+4. Allow the phone’s notification prompt if you want arrival alerts. You can still play if you decline. To change it later use system notification settings. iPhone notifications require iOS 16.4 or newer and the Home Screen app. Focus, network conditions and device settings can delay alerts.
+5. Next time, tap **Enter valley**. The first player to arrive starts a walk and the service sends an alert to other subscribed members. An arrival alert shows the username and valley name on the lock screen. A quick reconnect by the same person within two minutes won’t repeat the alert.
+6. Tap the alert to join the same walk with your camera and microphone off. You can turn them on from the controls above the game. If the walk has ended, you’ll return to the valley list. You can also tap the live card there to join using your usual profile preferences.
 
-1. [Open the game](https://moomin-space.orange-sole-6240.chatgpt.site/) on a phone, tablet or computer in a browser with WebGL 2 enabled.
+Keep the first player’s game open during the walk. When the host leaves, the current walk ends. Any member can start the next one. After a sudden disconnect, allow about a minute for the host to time out.
+
+The list belongs to that browser or app installation. A random key is saved on the device. Usernames are display labels and can be shared by multiple players. Changing a username does not change memberships. Clearing app data can remove your access, so use the valley menu to leave or delete a valley first. Members need a new invite on a replacement device. Only the original creator can delete a valley or invite a new member.
+
+The service stores memberships, one-time invites, active walk details and notification subscriptions. Decorations, positions and other changes to the world last only for the current walk.
+
+## Quick rooms
+
+1. For a one-off visit, select **Quick room** under your valleys. The downloadable game opens directly to this form.
 2. Choose **Male** for Moominpappa or **Female** for Moominmamma. Enter your **Username**, leave **Room code** blank and select **Enter room**.
 3. Use **Copy invite link** in the top right and send the same link privately to everyone you want in your room. Keep your host tab open.
 4. Each friend opens the invite, chooses either character, enters their username and selects **Enter room**. The invitation fills in the room code. Multiple players can choose the same character.
 
-The public game link opens the lobby. Anyone with the invite or code can enter your room and invite more friends. Guests can leave independently. Leaving as the host closes the room for everyone.
+The public game link opens the lobby. Anyone with a quick room invite or code can enter that room and invite more friends. Guests can leave independently. Leaving as the host closes the room for everyone.
 
 **Share camera & mic with room** starts sharing with the group when another player connects and the browser has permission. New arrivals can also receive your live streams. Switch it off before entering to start with both devices off. You can still see and hear friends who share. Use headphones for the clearest sense of direction.
 
@@ -98,9 +111,14 @@ Multiplayer requires internet access. PeerJS Cloud introduces the browsers, and 
 
 There is no fixed player limit in the game. With every camera on, each browser uploads one video stream per other player. Network bandwidth, device speed and browser resources limit the practical size of a group. If calls start to stutter, try turning cameras off and keeping voice on.
 
-If you lose the connection, create a fresh room. Some firewalls, VPNs and restricted networks block WebRTC. This project has no dedicated TURN relay or guaranteed signaling service. Try a different network if direct connections fail.
+If you lose the connection, reopen the same shared valley or create a fresh quick room. Some firewalls, VPNs and restricted networks block WebRTC. This project has no dedicated TURN relay or guaranteed signaling service. Try a different network if direct connections fail.
 
 ## Development
+
+For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `npm run dev`. The latter runs a preview with a disposable SQLite database and no outgoing alerts. `npm run build` produces the Worker and Drizzle migrations under `build/`. The standalone client still works without Node or a server.
+
+- `valleys.js` handles the private lobby, invitation redemption, presence and device subscriptions. `server/valleys.mjs` uses a D1 binding named `DB`. Apply the SQL in `drizzle/` in order. The optional Worker secret `VALLEY_PUSH` holds a JSON object with `publicKey`, `privateKey` and `subject` for Web Push. Keep the VAPID pair stable and the private key out of source. Use a valid HTTPS contact URI for the subject.
+- `service-worker.js` displays encrypted Web Push arrivals and records a single-use tap for the installed app. Only the authenticated device can join the live walk. A URL alone never starts a call.
 
 - `home.js` loads and saves the device profile and handles installation. `manifest.webmanifest` launches the lobby. `service-worker.js` offers a retry page when the network is down.
 - `start.js` checks WebGL 2 availability before loading the game. `world.js` creates the renderer, shared textures and lights. If the frame rate stays low, the game reduces the drawing resolution and restores it when there is enough headroom.
@@ -119,7 +137,7 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `art/` contains the entrance artwork rendered from the game models and the daisy.
 - `vendor/` includes Three.js 0.180.0, PeerJS 1.5.5 and the Caprasimo and Nunito fonts with their licenses.
 
-The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path. To test the live invite flow, set `GAME_URL` to the published HTTPS address and `LIVE_SIGNALING=1` to use PeerJS Cloud.
+The additional graphics and quick room tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path. To test the live invite flow, set `GAME_URL` to the published HTTPS address and `LIVE_SIGNALING=1` to use PeerJS Cloud. For graphics scripts expecting the quick room form, append `#room=` to the hosted URL.
 
 - `python tests/home.py` checks profile validation, storage, media preferences and relaunch. On HTTPS it also checks the install manifest, icons, service worker and invite handling.
 - `python tests/sounds.py` renders footsteps from the real walk cycle and checks the unmute chime, stereo, muting, call volume and delays between sound cues offline.

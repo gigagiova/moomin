@@ -7,6 +7,8 @@ if (location.protocol === "https:" && location.search) {
 const gameCanvas = document.createElement("canvas");
 function noGraphics() {
   const form = document.querySelector("#entry");
+  document.querySelector("#valley-home").hidden = true;
+  form.hidden = false;
   form.classList.add("no-graphics");
   form.querySelector("fieldset").disabled = true;
   form.querySelector("legend").textContent = "Play together";
