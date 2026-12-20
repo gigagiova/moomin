@@ -57,6 +57,8 @@ function valleyWildlife() {
   function reset() {
     for (const s of sites) {
       s.near = false;
+      s.treat = 0;
+      s.cx = s.cz = undefined;
       s.phase = 0;
       s.rest = 0;
       s.lastBeat = -1;
@@ -72,7 +74,13 @@ function valleyWildlife() {
     let result = null,
       best = r * r;
     function consider(w) {
-      if (w === except || !w.state) return;
+      if (
+        w === except ||
+        !w.state ||
+        w.state.h?.room ||
+        w.state.h?.mode === "fly"
+      )
+        return;
       const dx = w.state.x - x,
         dz = w.state.z - z;
       const d = dx * dx + dz * dz;
@@ -497,6 +505,7 @@ function valleyWildlife() {
     local.state.x = me.root.position.x;
     local.state.z = me.root.position.z;
     local.state.s = speed;
+    local.state.h = { mode: life.mode };
     camera.getWorldDirection(forward);
     draw.begin();
     const range = mobile ? 10 : 14;
@@ -511,6 +520,11 @@ function valleyWildlife() {
       if (s.kind !== "frog" && dx * forward.x + dz * forward.z < -4) continue;
       const fade = smooth((reach - distance) / 3);
       draw.nearby(distance);
+      if (s.treat > 0) {
+        s.treat = max(0, s.treat - dt);
+        if (s.kind === "sheep") s.phase = max(s.phase, 0.85);
+        if (s.kind === "squirrel") s.alarm = 0;
+      }
       switch (s.kind) {
         case "flowers":
           flowers(s, fade);
@@ -531,6 +545,34 @@ function valleyWildlife() {
     }
     draw.finish();
   }
-  return { move, reset };
+  function nearby() {
+    let best = 2.42,
+      result;
+    for (const s of sites) {
+      if (s.kind === "flowers") continue;
+      const p = s.flock?.[0] || s;
+      const d = hypot(me.root.position.x - p.x, me.root.position.z - p.z);
+      if (d < best) {
+        best = d;
+        result = { x: p.x, z: p.z, kind: s.kind, site: s };
+      }
+    }
+    return result;
+  }
+  function feed(animal) {
+    const s = animal.site;
+    s.treat = 3;
+    if (s.kind === "sheep") {
+      s.alarm = 0.94;
+      // Feeding may be the first interaction, before the usual rain timer.
+      s.rainX = s.cx ?? s.x;
+      s.rainZ = s.cz ?? s.z;
+      s.rainY = wildlifeGround(s.rainX, s.rainZ);
+      s.flurry = 5;
+    } else if (s.kind === "squirrel") s.alarm = 0;
+    else if (s.kind === "frog") s.phase = 0.8;
+    valleySounds.animal(s.kind === "ducks" ? "duck" : s.kind, s.x, s.z, 440);
+  }
+  return { move, reset, nearby, feed };
 }
 const wildlife = valleyWildlife();

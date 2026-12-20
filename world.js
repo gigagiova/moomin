@@ -89,13 +89,18 @@ function resize() {
   viewport.width = width;
   viewport.height = height;
   camera.aspect = width / height;
+  frameView();
+  renderer.setDrawingBufferSize(width, height, density);
+}
+function frameView() {
   // Give the pair enough horizontal space even on a tall phone.
   const portrait = clamp(0.82 / camera.aspect, 1, 1.72);
-  camera.fov = T.MathUtils.radToDeg(
-    2 * Math.atan(Math.tan(T.MathUtils.degToRad(51.5) / 2) * portrait),
-  );
+  camera.fov = document.body.classList.contains("inside-home")
+    ? 40
+    : T.MathUtils.radToDeg(
+        2 * Math.atan(Math.tan(T.MathUtils.degToRad(51.5) / 2) * portrait),
+      );
   camera.updateProjectionMatrix();
-  renderer.setDrawingBufferSize(width, height, density);
 }
 resize();
 new ResizeObserver(resize).observe(gameCanvas);

@@ -25,7 +25,13 @@ const types = {
 const files = readdirSync(root).filter(
   (name) =>
     name.endsWith(".js") ||
-    ["index.html", "style.css", "manifest.webmanifest"].includes(name),
+    [
+      "index.html",
+      "style.css",
+      "activities.css",
+      "studio.css",
+      "manifest.webmanifest",
+    ].includes(name),
 );
 for (const dir of ["art", "vendor"])
   for (const name of readdirSync(join(root, dir))) files.push(dir + "/" + name);

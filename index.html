@@ -19,6 +19,8 @@
   <link rel="icon" href="art/daisy.svg" />
   <link rel="preload" href="art/welcome.webp" as="image" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="activities.css" />
+  <link rel="stylesheet" href="studio.css" />
   <body>
     <svg aria-hidden="true" width="0" height="0" style="position: absolute">
       <defs>
@@ -254,6 +256,9 @@
             </button>
           </div>
           <div class="v-links">
+            <button type="button" id="v-notifications" hidden>
+              Notifications
+            </button>
             <button type="button" id="v-room">Quick room</button>
             <button type="button" id="v-install" hidden>
               Add to Home Screen
@@ -333,6 +338,36 @@
           </button>
         </div>
       </nav>
+      <div id="daypack">
+        <button
+          id="open-book"
+          type="button"
+          aria-label="Valley book"
+          title="Valley book (B)"
+        >
+          <svg viewBox="0 0 42 38" aria-hidden="true">
+            <path
+              fill="#d78a56"
+              stroke="#925840"
+              stroke-width="2"
+              d="M2 7Q13 3 21 9Q29 3 40 7V33Q29 29 21 35Q13 29 2 33Z"
+            />
+            <path
+              fill="#ffefc2"
+              stroke="#d7a262"
+              stroke-width="1.5"
+              d="M4 3Q13 0 21 6Q30 0 38 3V29Q29 26 21 31Q13 26 4 29ZM21 6V30"
+            />
+            <path
+              fill="#d86c69"
+              transform="translate(9 7)"
+              d="M12 17C-2 8 8 2 12 7C16 2 26 8 12 17Z"
+            /></svg
+          ><span id="post-count" hidden></span>
+        </button>
+        <button id="interact" type="button" hidden></button>
+      </div>
+      <button id="floor-label" hidden></button>
       <button id="hop" hidden aria-keyshortcuts="Space">
         <svg viewBox="0 0 42 36" aria-hidden="true">
           <path
@@ -378,13 +413,13 @@
       </div>
       <footer class="touch-only">
         <strong>Drag the flower to walk</strong>
-        Swipe to look · Pinch to zoom
+        Swipe to look · Tap the book to explore
       </footer>
       <footer class="key-hints">
         <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
         <span><kbd>Drag</kbd> Look around</span
-        ><span><kbd>Scroll</kbd> Zoom</span>
-        <span><kbd>H</kbd> Hide</span>
+        ><span><kbd>Scroll</kbd> Zoom</span> <span><kbd>B</kbd> Book</span
+        ><span><kbd>E</kbd> Interact</span><span><kbd>H</kbd> Hide</span>
       </footer>
       <aside role="status" hidden></aside>
       <dialog id="panel" class="paper" aria-labelledby="room-title">
@@ -408,11 +443,12 @@
         </label>
         <button id="leave">Leave room</button>
         <small class="key-hints"
-          >Press H to show or hide walking controls.</small
+          >Press B for your book or E to interact. Press H for walking
+          controls.</small
         >
         <small class="touch-only"
           >Drag the flower to walk. Push farther to run. Swipe the scenery to
-          look around or pinch to zoom.</small
+          look around or pinch to zoom. Tap the book to go home or fly.</small
         >
       </dialog>
     </div>
@@ -442,6 +478,29 @@
         <button id="v-submit" type="submit" class="primary"></button>
         <button id="v-cancel" type="button">Cancel</button>
       </form>
+    </dialog>
+    <dialog id="daybook" class="paper" aria-labelledby="book-title">
+      <div class="book-scroll">
+        <header>
+          <button
+            id="book-back"
+            type="button"
+            aria-label="Back to the valley book"
+          >
+            <svg viewBox="0 0 24 24" class="icon">
+              <path d="M3 5q5-2 9 1q4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14" />
+            </svg>
+          </button>
+          <h2 id="book-title"></h2>
+          <button type="button" id="book-close" aria-label="Close book">
+            <svg viewBox="0 0 24 24" class="icon">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+        <div id="book-body"></div>
+        <p id="book-error" role="alert" hidden></p>
+      </div>
     </dialog>
     <script src="home.js"></script>
     <script src="valleys.js"></script>

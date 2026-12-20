@@ -51,19 +51,39 @@ self.addEventListener("push", (event) => {
   try {
     arrival = event.data?.json();
   } catch {}
+  const test = arrival?.test === true;
   const valid =
     arrival &&
     /^[a-f0-9]{32}$/.test(arrival.id) &&
     /^[a-f0-9]{32}$/.test(arrival.visit);
   event.waitUntil(
-    self.registration.showNotification("Moomin space", {
-      body: valid
-        ? "@" + arrival.username + " is in " + arrival.title + ". Tap to join!"
-        : "A friend is in the valley.",
-      tag: valid ? "walk-" + arrival.id : "valley",
-      icon: "./art/home-192.png",
-      data: valid ? { id: arrival.id, visit: arrival.visit } : null,
-    }),
+    (async () => {
+      await self.registration.showNotification("Moomin space", {
+        body: test
+          ? "Your test alert arrived. You’re ready for a walk!"
+          : valid
+            ? "@" +
+              arrival.username +
+              " is in " +
+              arrival.title +
+              ". Tap to join!"
+            : "A friend is in the valley.",
+        tag: test ? "device-test" : valid ? "walk-" + arrival.id : "valley",
+        icon: "./art/home-192.png",
+        data: valid ? { id: arrival.id, visit: arrival.visit } : null,
+      });
+      // Tell only this app on this device when the OS accepted the test.
+      // The test id cannot open a valley and never leaves this installation again.
+      if (test && /^[a-f0-9]{32}$/.test(arrival.testId)) {
+        const pages = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        for (const page of pages)
+          if (page.url.startsWith(self.registration.scope))
+            page.postMessage({ kind: "test-received", testId: arrival.testId });
+      }
+    })(),
   );
 });
 self.addEventListener("notificationclick", (event) => {
@@ -83,6 +103,7 @@ self.addEventListener("notificationclick", (event) => {
           );
         } catch {}
       }
+      if (!data) return;
       const pages = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true,

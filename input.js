@@ -11,7 +11,15 @@ function showHints() {
   }, 6000);
 }
 onkeydown = (e) => {
-  if (entrance.hidden && !$("dialog").open) {
+  if (entrance.hidden && !$("dialog[open]")) {
+    if (!e.repeat && e.code === "KeyB") {
+      activities.main();
+      return;
+    }
+    if (!e.repeat && e.code === "KeyE") {
+      life.use();
+      return;
+    }
     keys.add(e.code);
     if (
       e.code === "Space" &&
@@ -75,6 +83,7 @@ function walkingVelocity() {
 // player time to look around before the camera starts following again.
 const lookPause = 0.9;
 function turnView(delta) {
+  if (life.room) return;
   yaw += delta;
   if (movementYaw !== undefined) movementYaw += delta;
   followTime = -lookPause;
@@ -131,7 +140,7 @@ stick.onpointerup =
 // steer while a second finger independently turns the camera.
 let tapStart;
 canvas.onpointerdown = (e) => {
-  if (entrance.hidden && !$("dialog").open && pointers.size < 2) {
+  if (entrance.hidden && !$("dialog[open]") && pointers.size < 2) {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
     tapStart = pointers.size === 1 ? e : null;
@@ -167,7 +176,7 @@ canvas.onpointerup = (e) => {
     e.button === 0 &&
     hypot(tapStart.clientX - e.clientX, tapStart.clientY - e.clientY) <= 9
   )
-    swimming.tap(e);
+    if (!life.mode && !life.room) swimming.tap(e);
   tapStart = null;
   pointers.delete(e.pointerId);
 };

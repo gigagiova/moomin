@@ -374,13 +374,22 @@ function woodland() {
     // roots on the curved trunk and leaf clusters at the raised tips.
     const h = size * 1.12 + 0.45;
     const height = h * 1.26 + 0.68;
-    obstacles.push([x, z, h * 0.055 + 0.28]);
+    const obstacle = [x, z, h * 0.055 + 0.28];
+    obstacles.push(obstacle);
     pool(x, z, h * (pine ? 0.29 : 0.46), 0.68);
     pool(x, z, h * 0.133, 0.92);
     const birch = abs(z) < 16 && abs(x) < 11 && !pine;
     const wood = birch ? 0xffead1 : pine ? 0xa57453 : 0xc38d64;
     const scale = pine ? 0.81 : 1;
     stamp(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
+    // Keep a cross-section at paw height for papers pinned to this trunk.
+    const u = 0.82 / (height * scale);
+    obstacle.pin = {
+      x: x + h * scale * trunkX(u),
+      z: z + h * scale * trunkZ(u),
+      y: y + 0.82,
+      r: h * scale * (0.055 - 0.028 * (u + 0.15) + 0.032 * Math.exp(-17 * u)),
+    };
     const first = x === -5.22 && z === 10.45;
     if (
       first ||

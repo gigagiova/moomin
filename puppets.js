@@ -148,7 +148,7 @@ function puppetGeometry(mamma) {
       // A plump, bowed upper arm tapers toward the little curled fingers.
       // Keep the hand clear of the hip, even as the arm swings inwards.
       const a = clamp((1.26 - y) / 0.55, 0, 1);
-      const arm = u - 0.409 - 0.274 * a - 0.079 * sin(PI * a);
+      const arm = u - 0.409 - 0.274 * a - 0.136 * sin(PI * a);
       let limb = egg(arm, y - 1.024, z + 0.109 * a, 0.122, 0.342, 0.143);
       limb = join(
         limb,
@@ -192,8 +192,15 @@ function puppetGeometry(mamma) {
       z = p.getZ(i),
       u = abs(x);
     const head = smooth((y - rise - 1.217) / 0.263);
+    // The thumb curls inward alongside the belly. Keep the whole palm
+    // rigid when a raised hand moves far from the hips.
+    const blend = smooth((y - 0.953) / 0.116);
+    const palm = smooth((hypot(x, z + 0.027) - 0.525) / 0.029);
+    const shoulderWeight = smooth(
+      (u - 0.35 - 0.174 * smooth((1.28 - y) / 0.37)) / 0.069,
+    );
     const arm =
-      smooth((u - 0.35 - 0.174 * smooth((1.28 - y) / 0.37)) / 0.069) *
+      (palm + (shoulderWeight - palm) * blend) *
       smooth((y - 0.54) / 0.073) *
       smooth((1.394 - y) / 0.24) *
       (1 - head);
@@ -678,32 +685,34 @@ function princessDress(pelvis, arms, head) {
   cotton.width = 1536;
   cotton.height = 256;
   const ctx = cotton.getContext("2d");
-  const wash = ctx.createLinearGradient(0, 0, 0, 256);
-  wash.addColorStop(0, "#df4677");
-  wash.addColorStop(0.71, "#fa8aac");
-  wash.addColorStop(1, "#e35e91");
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, 1536, 256);
-  ctx.fillStyle = "#fff3c4";
-  for (let i = 0; i < 24; i++) {
-    ctx.save();
-    ctx.translate(32 + i * 64, 163 + 18 * cos(i * PI));
-    ctx.beginPath();
-    ctx.moveTo(0, -13);
-    for (let j = 0; j < 4; j++) {
-      ctx.quadraticCurveTo(1, -2, j % 2 ? 13 : 9, 0);
-      ctx.rotate(PI / 2);
+  function sewStars([light, middle, shade]) {
+    const wash = ctx.createLinearGradient(0, 0, 0, 256);
+    wash.addColorStop(0, light);
+    wash.addColorStop(0.71, middle);
+    wash.addColorStop(1, shade);
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, 1536, 256);
+    ctx.fillStyle = "#fff3c4";
+    for (let i = 0; i < 24; i++) {
+      ctx.save();
+      ctx.translate(32 + i * 64, 163 + 18 * cos(i * PI));
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      for (let j = 0; j < 4; j++) {
+        ctx.quadraticCurveTo(1, -2, j % 2 ? 13 : 9, 0);
+        ctx.rotate(PI / 2);
+      }
+      ctx.fill();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(i * 64, 181 - 14 * cos(i * PI), 3.2, 0, tau);
+      ctx.fill();
     }
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(i * 64, 181 - 14 * cos(i * PI), 3.2, 0, tau);
-    ctx.fill();
+    ctx.fillStyle = "#ffce72";
+    for (const y of [212, 232]) ctx.fillRect(0, y, 1536, 5);
+    ctx.fillStyle = "#fff3ce";
+    ctx.fillRect(0, 217, 1536, 15);
   }
-  ctx.fillStyle = "#ffce72";
-  for (const y of [212, 232]) ctx.fillRect(0, y, 1536, 5);
-  ctx.fillStyle = "#fff3ce";
-  ctx.fillRect(0, 217, 1536, 15);
   const fabric = velvet(0xffffff);
   fabric.map = new T.CanvasTexture(cotton);
   fabric.map.colorSpace = T.SRGBColorSpace;
@@ -776,12 +785,14 @@ function princessDress(pelvis, arms, head) {
   ribbonCanvas.width = 128;
   ribbonCanvas.height = 16;
   const ink = ribbonCanvas.getContext("2d");
-  ink.fillStyle = "#ca3262";
-  ink.fillRect(0, 0, 128, 16);
-  ink.fillStyle = "#ffe9c9";
-  ink.fillRect(46, 0, 36, 16);
-  ink.fillRect(7, 0, 3, 16);
-  ink.fillRect(118, 0, 3, 16);
+  function weaveRibbon(color) {
+    ink.fillStyle = color;
+    ink.fillRect(0, 0, 128, 16);
+    ink.fillStyle = "#ffe9c9";
+    ink.fillRect(46, 0, 36, 16);
+    ink.fillRect(7, 0, 3, 16);
+    ink.fillRect(118, 0, 3, 16);
+  }
   const satin = velvet(0xffffff);
   satin.map = new T.CanvasTexture(ribbonCanvas);
   satin.map.colorSpace = T.SRGBColorSpace;
@@ -834,14 +845,53 @@ function princessDress(pelvis, arms, head) {
     );
   }
   ball(bow, raspberry, 0, 0, 0.076, 0.082, 0.084, 0.057);
-  return function sway(dt, t, step, amount, angle) {
+  // Repaint the satin underneath the embroidery only when the owner changes
+  // color. Preserve the ivory piping, gold thread, and the skirt's soft rig.
+  function dye(index) {
+    const [main, puff, sash, gem, embroidery, stripe] = [
+      [
+        0xe66592,
+        0xffa4bd,
+        0xbe3360,
+        0xe83161,
+        ["#df4677", "#fa8aac", "#e35e91"],
+        "#ca3262",
+      ],
+      [
+        0x419b89,
+        0x9fe0c5,
+        0x236359,
+        0x3ad6ba,
+        ["#30857d", "#8ddbb9", "#46988b"],
+        "#237b6a",
+      ],
+      [
+        0x8e78c8,
+        0xd1bbf2,
+        0x604796,
+        0x9359ea,
+        ["#7a5fb7", "#c5a6eb", "#8474c4"],
+        "#694e9d",
+      ],
+    ][index];
+    rose.color.set(main);
+    silk.color.set(puff);
+    raspberry.color.set(sash);
+    jewel.color.set(gem);
+    sewStars(embroidery);
+    weaveRibbon(stripe);
+    fabric.map.needsUpdate = satin.map.needsUpdate = true;
+  }
+  dye(0);
+  function sway(dt, t, step, amount, angle) {
     const trail = drape.move(dt, t, step, amount, angle);
     bow.rotation.z = 0.035 * step - 0.28 * trail.y;
     for (let i = 0; i < 2; ++i) {
       ends[i].rotation.x = -0.077 - 0.048 * sin(t * 3 + i) + trail.x;
       ends[i].rotation.z = 0.082 * step + 0.42 * trail.y;
     }
-  };
+  }
+  return { sway, dye, crown, cloth, bow };
 }
 function expression(head, mamma) {
   const eyes = [];
@@ -882,16 +932,32 @@ function expression(head, mamma) {
       points.push([x, y, forehead(x, y) - 0.002]);
     }
     const brow = sweep(head, brows, points, 0.011);
-    eyes.push({ eye, gaze, s, brow });
+    const lid = sweep(
+      head,
+      brows,
+      Array.from({ length: 7 }, (_, i) => {
+        const u = (i - 3) / 3,
+          x = s * (0.157 + u * 0.079),
+          y = 0.589 + 0.022 * u * u;
+        return [x, y, forehead(x, y) - 0.004];
+      }),
+      0.009,
+      7,
+    );
+    lid.visible = false;
+    eyes.push({ eye, gaze, s, brow, lid });
   }
-  return function blink(t, glance) {
+  return function blink(t, glance, closed = false) {
     const phase = (t + (mamma ? 1.57 : 3.1)) % 5.77;
     const blink = Math.exp(-(((phase - 0.12) / 0.063) ** 2));
-    for (const { eye, gaze, s, brow } of eyes) {
+    for (const { eye, gaze, s, brow, lid } of eyes) {
+      eye.visible = !closed;
+      lid.visible = closed;
       eye.scale.y = 1 - 0.96 * blink;
       gaze.position.x = -s * 0.022 - 0.015 * glance + 0.003 * sin(t * 1.52);
       gaze.position.y = -0.011 + 0.005 * cos(t * 1.3);
-      brow.position.y = -0.006 * blink + 0.003 * sin(t * 2.7 + s);
+      brow.position.y =
+        (closed ? -0.029 : 0) - 0.006 * blink + 0.003 * sin(t * 2.7 + s);
     }
   };
 }
@@ -1029,6 +1095,505 @@ function paddle(shaft, tuft, mamma) {
     }
   };
 }
+// Cut and stitch each optional wearable only when someone chooses it. The
+// geometry and fabric are reused across players. Even the flower crown is a
+// single draw, including all the bent petals, stamens, leaves and stitches.
+const wardrobePieces = new Map();
+function tailor(name) {
+  if (wardrobePieces.has(name)) return wardrobePieces.get(name).clone();
+  const geometry = new T.BufferGeometry(),
+    p = [],
+    c = [],
+    n = [],
+    index = [];
+  const transform = new T.Object3D(),
+    normal = new T.Matrix3(),
+    v = vec();
+  function add(
+    shape,
+    color,
+    x = 0,
+    y = 0,
+    z = 0,
+    sx = 1,
+    sy = 1,
+    sz = 1,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) {
+    transform.position.set(x, y, z);
+    transform.scale.set(sx, sy, sz);
+    transform.rotation.set(rx, ry, rz, "YXZ");
+    transform.updateMatrix();
+    normal.getNormalMatrix(transform.matrix);
+    const base = p.length / 3,
+      a = shape.attributes,
+      paint = rgb(color);
+    for (let i = 0; i < a.position.count; i++) {
+      v.fromBufferAttribute(a.position, i).applyMatrix4(transform.matrix);
+      p.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(a.normal, i).applyNormalMatrix(normal);
+      n.push(v.x, v.y, v.z);
+      const shade = 0.91 + 0.09 * v.y;
+      c.push(paint.r * shade, paint.g * shade, paint.b * shade);
+    }
+    for (const i of shape.index.array) index.push(i + base);
+  }
+  const bead = new T.SphereGeometry(1, 12, 8),
+    pearl = (...args) => add(bead, ...args);
+  function piping(color, r, points, closed = false) {
+    const path = new T.CatmullRomCurve3(
+      points.map((q) => vec(...q)),
+      closed,
+    );
+    add(
+      new T.TubeGeometry(path, max(10, points.length * 2), r, 7, closed),
+      color,
+    );
+  }
+  function strip(color, cols, rows, point) {
+    const g = new T.PlaneGeometry(1, 1, cols, rows);
+    const attr = g.attributes.position;
+    for (let i = 0; i < attr.count; i++)
+      attr.setXYZ(i, ...point(attr.getX(i) + 0.5, 0.5 - attr.getY(i)));
+    g.computeVertexNormals();
+    add(g, color);
+  }
+  const around = (count, fn) =>
+    Array.from({ length: count }, (_, i) => fn((i * tau) / count, i));
+  const cream = 0xffefbf,
+    butter = 0xffb637,
+    moss = 0x488b56;
+  if (name === "beret") {
+    // Full slouchy cap with a pinched seam and a tiny sprig of leaves.
+    const cap = new T.SphereGeometry(1, 48, 20);
+    const attr = cap.attributes.position;
+    for (let i = 0; i < attr.count; i++) {
+      const x = attr.getX(i),
+        y = attr.getY(i),
+        z = attr.getZ(i);
+      const a = Math.atan2(z, x);
+      const r =
+        0.451 + 0.014 * cos(8 * a + 0.43 * y) + 0.005 * sin(15 * a) - 0.04 * y;
+      attr.setXYZ(
+        i,
+        x * r + 0.069 * y,
+        y * 0.222 + 0.962 - 0.07 * x - 0.035 * y * y,
+        z * r - 0.085,
+      );
+    }
+    cap.computeVertexNormals();
+    add(cap, 0xcd304e);
+    piping(
+      0x812846,
+      0.04,
+      around(32, (a) => [
+        0.357 * sin(a),
+        0.803 - 0.045 * sin(a),
+        0.347 * cos(a) - 0.085,
+      ]),
+      true,
+    );
+    piping(
+      0xfa7e75,
+      0.011,
+      around(32, (a) => [
+        0.383 * sin(a),
+        0.814 - 0.05 * sin(a),
+        0.379 * cos(a) - 0.085,
+      ]),
+      true,
+    );
+    piping(0x655536, 0.025, [
+      [0.064, 1.103, -0.074],
+      [0.105, 1.204, -0.067],
+      [0.177, 1.242, -0.047],
+    ]);
+    for (const side of [-1, 1]) {
+      pearl(
+        side > 0 ? moss : 0x7db453,
+        0.088 + side * 0.112,
+        1.17,
+        -0.079,
+        0.136,
+        0.041,
+        0.067,
+        0,
+        0.2 * side,
+        -0.23 * side,
+      );
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = (tau * i) / 24;
+      const u = 0.177 * (i % 2) - 0.078,
+        x = sin(a) * Math.sqrt(1 - u * u),
+        z = cos(a) * Math.sqrt(1 - u * u);
+      const b = Math.atan2(z, x);
+      const r =
+        0.45 + 0.014 * cos(8 * b + 0.43 * u) + 0.005 * sin(15 * b) - 0.04 * u;
+      pearl(
+        0xffcd86,
+        r * x + 0.069 * u,
+        0.962 + 0.222 * u - 0.07 * x - 0.035 * u * u,
+        r * z - 0.085,
+        0.012,
+        0.021,
+        0.014,
+        0,
+        a,
+        0.24,
+      );
+    }
+  } else if (name === "wreath" || name === "wreath-ears") {
+    if (name === "wreath-ears")
+      for (const side of [-1, 1]) {
+        pearl(
+          0xfff6e8,
+          side * 0.226,
+          0.842,
+          -0.016,
+          0.098,
+          0.17,
+          0.082,
+          0,
+          0,
+          -side * 0.29,
+        );
+        pearl(
+          0xffc7ba,
+          side * 0.24,
+          0.89,
+          -0.073,
+          0.052,
+          0.095,
+          0.028,
+          0,
+          0,
+          -side * 0.29,
+        );
+      }
+    const ring = (a, dy = 0) => [
+      0.337 * sin(a),
+      0.793 - 0.016 * cos(a) + 0.019 * sin(a) + dy,
+      -0.076 - 0.246 * cos(a),
+    ];
+    piping(
+      moss,
+      0.028,
+      around(30, (a) => ring(a)),
+      true,
+    );
+    piping(
+      0xb3ca64,
+      0.014,
+      around(48, (a) => ring(a, 0.025 * sin(9 * a))),
+      true,
+    );
+    around(12, (a, i) => {
+      const [x, y, z] = ring(a),
+        color = [0xfff8d7, 0xf9959c, 0xffcf5a][i % 3];
+      const size = i % 2 ? 0.69 : 1;
+      const [u, h, w] = ring(a + 0.235);
+      pearl(
+        i % 2 ? 0x759d4b : 0x9aca70,
+        u,
+        h + 0.025,
+        w,
+        0.083,
+        0.034,
+        0.023,
+        0,
+        -a,
+        0.6 * sin(i * 2),
+      );
+      around(6, (b) => {
+        const l = 0.052 * size * cos(b);
+        pearl(
+          color,
+          x + l * cos(a) + 0.021 * sin(a),
+          y + 0.052 * size * sin(b),
+          z + l * sin(a) - 0.021 * cos(a),
+          0.052 * size,
+          0.029 * size,
+          0.024,
+          0,
+          -a,
+          b,
+        );
+      });
+      pearl(
+        i % 3 === 2 ? 0xa26632 : butter,
+        x + 0.038 * sin(a),
+        y,
+        z - 0.038 * cos(a),
+        0.037,
+        0.037,
+        0.028,
+        0,
+        -a,
+      );
+    });
+  } else if (name === "mint" || name === "blueberry") {
+    // The hem follows the belly. A V neck and lapels leave clearance for
+    // the muzzle even when the head nods or glances down.
+    const mint = name === "mint",
+      main = mint ? 0x438b7f : 0x655292,
+      trim = mint ? 0x91cfaa : 0xaba2d9;
+    function vest(a, u, ease = 0) {
+      const front = cos(a),
+        y =
+          0.678 +
+          0.676 * u -
+          0.194 * u * smooth((front - 0.725) / 0.275) +
+          0.068 * (1 - u) * cos(a * 3);
+      const r = 0.541 - 0.125 * smooth((y - 0.82) / 0.618) + ease;
+      return [r * sin(a), y, -0.025 - r * cos(a)];
+    }
+    strip(main, 72, 16, (v, u) => vest(tau * v, u));
+    for (const edge of [0, 1])
+      piping(
+        trim,
+        0.013,
+        around(36, (a) => vest(a, edge)),
+        true,
+      );
+    for (const side of [-1, 1]) {
+      strip(trim, 16, 10, (v, u) =>
+        vest(
+          side * (0.035 + 0.516 * u + sin(PI * u) * 0.18 * v),
+          0.55 + 0.45 * u,
+          0.023,
+        ),
+      );
+      const pocket = Array.from({ length: 9 }, (_, i) =>
+        vest(
+          side * (0.63 + (0.328 * i) / 8),
+          0.353 - 0.03 * sin((PI * i) / 8),
+          0.012,
+        ),
+      );
+      piping(trim, 0.021, pocket);
+    }
+    piping(0x403752, 0.01, [
+      vest(0, 0),
+      vest(0, 0.3),
+      vest(0, 0.57),
+      vest(0, 1),
+    ]);
+    for (const t of [0.18, 0.47, 0.77]) {
+      const [x, y, z] = vest(0, t, 0.024);
+      pearl(butter, x, y, z, 0.033, 0.033, 0.022);
+      pearl(cream, x + 0.008, y + 0.008, z - 0.018, 0.011, 0.011, 0.008);
+    }
+    strip(trim, 32, 4, (v, u) =>
+      vest(PI + (v - 0.5) * 1.57, 0.289 + u * 0.094, 0.008),
+    );
+    pearl(butter, 0, 0.866, 0.529, 0.042, 0.032, 0.018);
+  } else if (name === "scarf" || name === "scarf-high") {
+    const high = name === "scarf-high",
+      y = high ? 1.342 : 1.209;
+    const ring = (a) => [
+      0.464 * sin(a),
+      y + 0.064 * cos(a) + 0.027 * sin(a),
+      0.46 * cos(a) - 0.02,
+    ];
+    piping(0xc03c35, 0.082, around(32, ring), true);
+    for (const dy of [-0.059, 0.063])
+      piping(
+        0xff9662,
+        0.019,
+        around(32, (a) => {
+          const [x, h, z] = ring(a);
+          return [1.124 * x, h + dy, 1.123 * z];
+        }),
+        true,
+      );
+    for (const side of [-1, 1]) {
+      const edge = (u, v) => [
+        0.166 + u * 0.102 + side * 0.143 * v,
+        y - 0.035 - v * (0.46 + 0.085 * side),
+        -0.538 -
+          0.059 * sin(PI * v) +
+          0.036 * side * v +
+          0.018 * u +
+          0.012 * u * u -
+          0.047 * v * v,
+      ];
+      strip(0xde493c, 10, 14, (u, v) => edge(u * 2 - 1, v));
+      for (const h of [0.72, 0.85])
+        strip(cream, 10, 4, (u, v) => {
+          const [x, y, z] = edge(u * 2 - 1, h + 0.064 * v);
+          return [x, y, z - 0.006];
+        });
+      for (let i = -2; i <= 2; i++) {
+        const [x, h, z] = edge(i * 0.42, 0.998);
+        piping(cream, 0.011, [
+          [x, h, z],
+          [x + 0.013 * side, h - 0.026, z - 0.01],
+          [x + 0.021 * side, h - 0.06, z],
+        ]);
+      }
+    }
+    pearl(0xce302e, 0.16, y - 0.064, -0.516, 0.115, 0.118, 0.098, 0, 0, 0.45);
+  } else if (name === "bow") {
+    for (const s of [-1, 1]) {
+      pearl(
+        0xf39b3e,
+        s * 0.135,
+        0.019,
+        0.013,
+        0.149,
+        0.106,
+        0.066,
+        0,
+        s * 0.14,
+        s * 0.23,
+      );
+      pearl(
+        0xffbc53,
+        s * 0.138,
+        0.061,
+        0.001,
+        0.131,
+        0.057,
+        0.063,
+        0,
+        s * 0.137,
+        s * 0.32,
+      );
+      pearl(
+        0xfeba62,
+        s * 0.141,
+        -0.031,
+        0.007,
+        0.123,
+        0.051,
+        0.056,
+        0,
+        s * 0.14,
+        -s * 0.2,
+      );
+      for (const [x, y] of [
+        [0.167, 0.077],
+        [0.208, -0.008],
+        [0.126, -0.034],
+      ])
+        pearl(cream, s * x, y, -0.057, 0.015, 0.015, 0.011);
+      pearl(
+        0xdb7239,
+        s * 0.097,
+        -0.085,
+        -0.012,
+        0.052,
+        0.13,
+        0.027,
+        -0.13,
+        0,
+        s * 0.55,
+      );
+    }
+    pearl(0xcb5a35, 0, 0, -0.045, 0.072, 0.077, 0.055);
+    pearl(cream, 0, 0, -0.092, 0.034, 0.034, 0.021);
+  } else if (name === "paint") {
+    piping(0xa04331, 0.023, [
+      [0, -0.196, 0.143],
+      [0, 0.112, -0.099],
+      [0, 0.255, -0.209],
+    ]);
+    pearl(butter, 0, 0.236, -0.196, 0.033, 0.067, 0.033, -0.68);
+    pearl(cream, 0, 0.305, -0.26, 0.044, 0.069, 0.043, -0.68);
+    pearl(0xca4153, 0, 0.334, -0.287, 0.038, 0.051, 0.036, -0.65);
+  } else if (name === "eat") {
+    const mug = new T.LatheGeometry(
+      [
+        [0.001, -0.09],
+        [0.084, -0.088],
+        [0.106, -0.065],
+        [0.11, 0.105],
+        [0.095, 0.105],
+        [0.092, 0.04],
+        [0.001, 0.04],
+      ].map((a) => new T.Vector2(...a)),
+      24,
+    );
+    add(mug, 0xffdca1);
+    pearl(0x7e452b, 0, 0.076, 0, 0.092, 0.008, 0.092);
+    piping(
+      0x498887,
+      0.012,
+      around(24, (a) => [0.105 * sin(a), 0.083, 0.105 * cos(a)]),
+      true,
+    );
+    piping(cream, 0.021, [
+      [0.095, 0.068, 0],
+      [0.174, 0.058, 0],
+      [0.178, 0.002, 0],
+      [0.095, -0.046, 0],
+    ]);
+  } else if (name === "feed") {
+    for (let i = -1; i <= 1; i++)
+      pearl(
+        i === 0 ? butter : cream,
+        i * 0.047,
+        0.107,
+        0.068 * i * i,
+        0.038,
+        0.029,
+        0.045,
+      );
+  } else if (name === "quilt") {
+    // Wide over the shoulders, tapering to a rounded tuck at the foot.
+    function quiltPoint(a, u, puff = 0) {
+      const scallop = 0.012 * cos(12 * a);
+      const width = 0.851 - 0.089 * u + 0.014 * sin(PI * u * 7);
+      const drop = smooth((u - 0.56) / 0.44);
+      const rise = 1.09 + 0.071 * sin(PI * u) - 0.318 * drop + puff;
+      return [
+        width * cos(a),
+        0.026 + rise * sin(a) ** 0.72,
+        -0.83 + 1.508 * u + scallop,
+      ];
+    }
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 7; j++) {
+        strip((i + j) % 2 ? 0xffdbac : 0xf18a71, 7, 7, (v, u) =>
+          quiltPoint(
+            (PI * (i + v)) / 6,
+            (j + u) / 7,
+            0.052 * sin(PI * u) * sin(PI * v),
+          ),
+        );
+      }
+      strip(i % 2 ? 0xf18a71 : 0xffdbac, 7, 6, (v, u) => {
+        const [x, y, z] = quiltPoint((PI * (i + v)) / 6, 1);
+        return [
+          x * (1 + 0.024 * sin(u * PI)),
+          y * (1 - u),
+          z + 0.138 * sin(u * PI * 0.78),
+        ];
+      });
+    }
+    for (const edge of [0, 1])
+      piping(
+        cream,
+        edge ? 0.019 : 0.05,
+        Array.from({ length: 25 }, (_, i) => quiltPoint((PI * i) / 24, edge)),
+      );
+  }
+  geometry.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  geometry.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(c, 3));
+  geometry.setIndex(index);
+  const fabric = velvet(0xffffff, true);
+  fabric.side = T.DoubleSide;
+  const item = new T.Mesh(geometry, fabric);
+  item.name = name;
+  item.castShadow = item.receiveShadow = true;
+  wardrobePieces.set(name, item);
+  return item.clone();
+}
+
 function walker(mamma) {
   const root = group(),
     bones = [];
@@ -1162,11 +1727,289 @@ function walker(mamma) {
   const soles = [vec(), vec()];
   let phase = 0,
     amount = 0,
-    glance = 0;
+    glance = 0,
+    companionSide = 0;
   const crownAnchor = group(hat || head);
   crownAnchor.position.y = hat ? 0.54 : 1.12;
   root.scale.setScalar(puppetScale);
+  // Style sits on top of the original gait. All adjustments are in rig units,
+  // never in the player's networked position or heading. Keep props attached
+  // to the palm rather than trying to animate them independently.
+  const signature = hat || cloth.crown;
+  const outfits = new Map(),
+    props = new Map();
+  let headpiece = null,
+    neckwear = null,
+    jacket = null;
+  let previousHat = 0,
+    previousNeck = 0,
+    previousOutfit = 0;
+  let cue = "",
+    onset = 0,
+    release = -1,
+    prop;
+  const rest = grips.map((g) => g.position.clone().normalize());
+  const aim = vec(),
+    turn = new T.Quaternion();
+  const hand = group(arms[1]);
+  hand.position.copy(grips[1].position);
+  function fit(name, owner, store = outfits) {
+    if (!store.has(name)) {
+      const item = tailor(name);
+      store.set(name, item);
+      owner.add(item);
+    }
+    const item = store.get(name);
+    item.visible = true;
+    return item;
+  }
+  function choice(key) {
+    return key === 1 || key === 2 ? key : 0;
+  }
+  function dress(costume) {
+    const top = choice(costume?.hat),
+      collar = choice(costume?.accessory),
+      tint = choice(costume?.outfit);
+    if (top !== previousHat) {
+      if (headpiece) headpiece.visible = false;
+      headpiece = top
+        ? fit(top === 1 ? "beret" : mamma ? "wreath" : "wreath-ears", head)
+        : null;
+      if (hat) {
+        (top ? head : hat).add(crownAnchor);
+        crownAnchor.position.set(
+          0,
+          top ? (top === 1 ? 1.27 : 1.074) : 0.54,
+          top ? -0.085 : 0,
+        );
+      } else crownAnchor.position.y = top === 1 ? 1.27 : 1.12;
+      previousHat = top;
+    }
+    if (collar !== previousNeck) {
+      if (neckwear) neckwear.visible = false;
+      neckwear = collar
+        ? fit(collar === 2 ? "bow" : mamma ? "scarf-high" : "scarf", pelvis)
+        : null;
+      if (collar === 2)
+        neckwear.position.set(
+          0,
+          mamma ? 1.246 : 1.131,
+          mamma ? -0.511 : -0.518,
+        );
+      previousNeck = collar;
+    }
+    if (tint !== previousOutfit) {
+      if (cloth) cloth.dye(tint);
+      else {
+        if (jacket) jacket.visible = false;
+        jacket = tint ? fit(tint === 1 ? "mint" : "blueberry", pelvis) : null;
+      }
+      previousOutfit = tint;
+    }
+  }
+  let blend = 0;
+  function reach(i, x, y, z) {
+    // Aim the shoulder along the target vector, allowing a little give
+    // in the stuffing. Keep the radius bounded at both ends of a stroke.
+    const arm = arms[i];
+    aim.set(x, y, z).sub(arm.position);
+    const stretch = clamp(
+      aim.length() / grips[i].position.length(),
+      0.855,
+      1.151,
+    );
+    turn.setFromUnitVectors(rest[i], aim.normalize());
+    arm.quaternion.slerp(turn, blend);
+    arm.scale.setScalar(1 + blend * (stretch - 1));
+  }
+  function style(costume, pose, t) {
+    dress(costume);
+    signature.visible = !headpiece;
+    if (headpiece) headpiece.visible = true;
+    if (neckwear) neckwear.visible = true;
+    if (!pose && !cue) return;
+    if (pose && cue !== pose) {
+      cue = pose;
+      onset = t;
+      release = -1;
+    } else if (!pose && release < 0) release = t;
+    else if (pose && release >= 0) release = -1;
+    // The seat anchor changes immediately. Crossfade gestures on standing
+    // characters, with a shorter recovery as a new walk begins.
+    const sleep = cue === "sleep",
+      seat = cue === "sit" || cue === "row";
+    blend =
+      seat || sleep
+        ? +!!pose
+        : smooth((t - onset) * 5.7) *
+          (release < 0 ? 1 : 1 - smooth((t - release) * 7.5));
+    const a = blend;
+    if (prop) prop.visible = false;
+    prop = null;
+    if (!pose && !blend) {
+      cue = "";
+      return;
+    }
+    const pulse = sin(t * 3.1),
+      sway = sin(t * 1.98),
+      rhythm = sin(t * 4.8);
+    if (a > 0.08 || seat || sleep) {
+      grips[0].visible = grips[1].visible = false;
+      light.intensity = 0;
+    }
+    if (seat) {
+      // The supplied point sits on the cushion, under the hips. Swing
+      // both little feet forwards and gather the lace above the knees.
+      skin.position.set(0, -0.268, 0);
+      pelvis.rotation.x = cue === "row" ? -0.068 * sin(t * 3.6) : 0.061;
+      tail.rotation.x = -0.58;
+      if (cloth) cloth.cloth.scale.set(1.05, 0.81, 1.02);
+      for (let i = 0; i < 2; i++) {
+        legs[i].rotation.x = 1.145 + 0.11 * sin(t * 2.7 + i * PI);
+        legs[i].position.y = 0.555 + 0.023 * sin(t * 2.7 + i * PI);
+        if (cue === "row") {
+          const stroke = t * 3.6;
+          reach(
+            i,
+            (i ? 1 : -1) * 0.696,
+            0.88 + 0.07 * cos(stroke),
+            -0.381 + 0.186 * sin(stroke),
+          );
+        } else reach(i, (i ? 1 : -1) * 0.476, 0.879, -0.454);
+      }
+      head.rotation.x += 0.048 * sin(2.4 * t);
+      return;
+    }
+    if (sleep) {
+      // Rotate the rig onto its back, head toward local -Z. A soft quilt
+      // rests on the sleeping belly and rises a little with each breath.
+      skin.rotation.set(PI / 2 - 0.022, 0, PI);
+      skin.position.set(0, 0.468, 0.4);
+      head.position.z = -0.106;
+      head.rotation.y = 0.16 * sin(t * 0.71);
+      head.rotation.x = -0.086;
+      head.rotation.z = 0.112;
+      blink(t, glance, true);
+      if (headpiece) headpiece.visible = false;
+      signature.visible = false;
+      if (cloth) {
+        cloth.bow.visible = false;
+        cloth.cloth.scale.set(0.795, 0.831, 0.707);
+      }
+      if (neckwear) neckwear.visible = false;
+      tail.visible = false;
+      reach(0, -0.459, 0.76, -0.418);
+      reach(1, 0.459, 0.76, -0.418);
+      prop = fit("quilt", root, props);
+      prop.scale.y = 1 + 0.014 * sin(t * 1.68);
+      return;
+    }
+    switch (cue) {
+      case "hug":
+        // Both noses tuck to their own right as shoulders come together.
+        skin.position.z -= 0.072 * a;
+        head.position.x += 0.127 * a;
+        head.rotation.y += (-0.414 - head.rotation.y) * a;
+        head.rotation.z -= 0.151 * a;
+        pelvis.rotation.z += 0.039 * sway * a;
+        for (let i = 0; i < 2; i++) {
+          const side = i ? 1 : -1;
+          reach(i, 0.514 * side, 1.174 + 0.119 * side + 0.028 * pulse, -0.669);
+        }
+        if (a > 0.8) blink(t, glance, true);
+        break;
+      case "kiss":
+        head.rotation.y *= 1 - a;
+        head.rotation.z -= 0.074 * a;
+        head.rotation.x += (mamma ? -0.079 : 0.075) * a;
+        head.position.z -= a * (0.025 + 0.021 * sway);
+        reach(0, -0.488, 0.908, -0.461);
+        reach(1, 0.488, 0.908, -0.461);
+        if (a > 0.74) blink(t, glance, true);
+        break;
+      case "hold": {
+        // Select the arm on the companion's side, including while walking.
+        const side = companionSide > 0 ? 1 : -1;
+        reach(side > 0 ? 1 : 0, side * 0.916, 0.982, -0.087);
+        head.rotation.y -= side * 0.078 * a;
+        break;
+      }
+      case "dance": {
+        const beat = cos(t * 4.8),
+          lift = 0.126 * rhythm * rhythm;
+        skin.position.y += a * lift;
+        pelvis.rotation.y = 0.36 * rhythm * a;
+        pelvis.rotation.z += 0.089 * beat * a;
+        pelvis.position.x += 0.106 * rhythm * a;
+        head.rotation.z += 0.096 * rhythm * a;
+        for (let i = 0; i < 2; i++) {
+          const s = i ? 1 : -1,
+            step = max(0, s * beat);
+          legs[i].rotation.x += 0.67 * a * step;
+          legs[i].position.y += a * (0.205 * step - lift * 0.64);
+          reach(i, 0.914 * s, 1.272 + 0.235 * s * rhythm, -0.206);
+        }
+        tail.rotation.y += 0.51 * a * beat;
+        break;
+      }
+      case "wave":
+        reach(
+          1,
+          0.714 + 0.195 * sin(t * 9),
+          1.703 + 0.076 * cos(t * 9),
+          -0.212,
+        );
+        head.rotation.z += 0.095 * a;
+        break;
+      case "fly":
+      case "fish":
+        // Match the seed stem and rod at (.325, .445, -.15) in world units.
+        reach(1, 0.325 / puppetScale, 0.445 / puppetScale, -0.15 / puppetScale);
+        if (cue === "fly") {
+          head.rotation.x += 0.21 * a;
+          reach(0, -0.96, 1.17 + 0.09 * rhythm, -0.15);
+          for (let i = 0; i < 2; i++) {
+            legs[i].rotation.x -= a * (0.413 + 0.165 * sin(t * 2.4 + i * PI));
+            legs[i].position.y += a * 0.081;
+          }
+          tail.rotation.x -= 0.33 * a;
+        } else {
+          head.rotation.x -= a * (0.17 + 0.041 * sway);
+          head.rotation.y -= a * 0.24;
+          reach(0, -0.512, 0.856, -0.44);
+        }
+        break;
+      case "paint":
+      case "feed":
+      case "eat":
+        head.rotation.y -= 0.162 * a;
+        hand.position.copy(grips[1].position);
+        if (cue === "paint") {
+          reach(1, 0.505 + 0.19 * rhythm, 1.249 + 0.118 * sin(t * 6.7), -0.559);
+          head.rotation.x += 0.11 * sin(t * 6.7) * a;
+        } else if (cue === "eat") {
+          const sip = 0.5 + 0.5 * cos(t * 2.73);
+          reach(1, 0.321, 1.009 + 0.147 * sip, -0.504 - 0.107 * sip);
+          hand.position.add(
+            aim
+              .set(0, 0.034, -0.131)
+              .applyQuaternion(turn.copy(arms[1].quaternion).invert()),
+          );
+          head.rotation.x -= a * (0.133 - 0.141 * sip);
+        } else {
+          reach(1, 0.378, 0.978 + 0.104 * rhythm, -0.497);
+          pelvis.rotation.x -= a * 0.049;
+          head.rotation.x -= a * 0.184;
+        }
+        hand.quaternion.copy(arms[1].quaternion).invert();
+        if (cue === "paint") hand.rotateZ(0.292 * rhythm);
+        if (cue === "eat") hand.rotateX(0.18 + 0.21 * cos(t * 2.73));
+        if (a > 0.3) prop = fit(cue, hand, props);
+        break;
+    }
+  }
   return {
+    style,
     root,
     water: swimming.make(),
     tailTip: tuft,
@@ -1179,10 +2022,20 @@ function walker(mamma) {
       return cos(phase) >= 0 ? 0 : 1;
     },
     move(speed, dt, night, t, companion) {
+      // Restore the neutral rig before applying locomotion each frame.
+      head.position.x = head.position.z = 0;
+      pelvis.rotation.y = 0;
+      for (const arm of arms) arm.scale.setScalar(1);
+      if (cloth) {
+        cloth.cloth.scale.setScalar(1);
+        cloth.bow.visible = true;
+      }
+      tail.visible = true;
       const w = this.water,
         { swim, air } = w;
       const riding = w.pad ? min(1, w.pad.speed / 1.6) : 0;
       const tilt = swim * (1.035 + 0.034 * w.effort * cos(2 * w.phase));
+      skin.rotation.y = 0;
       skin.rotation.x = -tilt;
       skin.rotation.z =
         swim * (0.085 * w.rudder + 0.036 * w.effort * sin(w.phase));
@@ -1212,6 +2065,7 @@ function walker(mamma) {
         const dx = companion.x - root.position.x;
         const dz = companion.z - root.position.z;
         const side = dz * sin(root.rotation.y) - dx * cos(root.rotation.y);
+        companionSide = -side;
         lean =
           clamp(side / puppetScale, -1, 1) *
           smooth((2.1 - hypot(dx, dz)) / 1.1);
@@ -1235,7 +2089,7 @@ function walker(mamma) {
       );
       blink(t, glance);
       if (hat) hat.rotation.x = 0.003 + 0.043 * rise;
-      if (cloth) cloth(dt, t, step, amount, root.rotation.y);
+      if (cloth) cloth.sway(dt, t, step, amount, root.rotation.y);
       tail.position.set(
         0,
         0.445 - 0.14 * swim,
@@ -1264,13 +2118,14 @@ function walker(mamma) {
         const z =
           pos.z + puppetScale * (-s * 0.235 * sin(rot) + reach * cos(rot));
         const slope =
-          w.pad || swim || air
+          w.pad || swim || air || root.parent !== scene
             ? 0
             : clamp((floor(x, z) - pos.y) / puppetScale, -0.097, 0.097);
         const sole = slope - 0.009 + max(0, s * cos(phase)) * amount * 0.11;
         legs[i].rotation.x = a + 0.68 * air + 0.35 * swim;
         legs[i].position.y = 0.339 * ca - 0.062 * sa + heel + sole + 0.09 * air;
         soles[i].set(x, pos.y + puppetScale * sole, z);
+        arms[i].rotation.y = 0;
         arms[i].rotation.x = -s * step * 0.548 * (i && night > 0.3 ? 0.44 : 1);
         arms[i].rotation.z =
           s *

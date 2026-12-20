@@ -142,7 +142,7 @@ function phone(
     this.open = false;
     this.dispatchEvent(new w.Event("close"));
   };
-  for (const script of ["home.js", "valleys.js", "together.js"])
+  for (const script of ["home.js", "valleys.js", "diary.js", "together.js"])
     vm.runInContext(file(script), dom.getInternalVMContext(), {
       filename: script,
     });
@@ -150,6 +150,7 @@ function phone(
   return {
     $,
     w,
+    run: (s) => vm.runInContext(s, dom.getInternalVMContext()),
     media: () => media,
     clipboard: () => clipboard,
     profile(name, role) {
@@ -194,6 +195,22 @@ test("create, copy a private link, paste it in the other installation and enter 
   assert(guest.$("#copy").hidden);
   assert(!a.$("#status").textContent.includes("code"));
   assert.equal(guest.media(), 0);
+  // Real diary and membership API, with data cues passing over fake PeerJS.
+  for (const client of [a, guest]) client.run("diary.reset(activeValley)");
+  await a.run('diary.set("rug",2)');
+  await wait(() => guest.run("diary.decor.rug") === 2, "shared rug");
+  await guest.run(
+    'diary.save("write",{author:"Lily",kind:"letter",text:"Meet at the bridge",room:"",x:2,z:5})',
+  );
+  await wait(
+    () => a.run("diary.unread()") === 1,
+    "other phone sees new letter",
+  );
+  assert.equal(guest.run("diary.unread()"), 0);
+  assert.equal(a.run("diary.items[0].text"), "Meet at the bridge");
+  a.run("diary.markRead();diary.reset(activeValley)");
+  await wait(() => a.run("diary.items.length") === 1, "reloaded letter");
+  assert.equal(a.run("diary.unread()"), 0);
   guest.$("#leave").click();
   a.$("#leave").click();
   assert(!a.$("#valley-home").hidden);
@@ -331,6 +348,20 @@ test("service worker shows an arrival, wakes an existing window or launches with
   await pending;
   assert.equal(opened, null);
   assert.equal(message, "valley-arrival");
+  const testId = "c".repeat(32);
+  events.push({ data: { json: () => ({ test: true, testId }) }, waitUntil });
+  await pending;
+  assert.equal(notifications[1].tag, "device-test");
+  assert.equal(notifications[1].data, null);
+  assert.equal(message.kind, "test-received");
+  assert.equal(message.testId, testId);
+  opened = null;
+  events.notificationclick({
+    notification: { ...notifications[1], close: noop },
+    waitUntil,
+  });
+  await pending;
+  assert.equal(opened, null);
 });
 
 test("the native prompt only fires on a membership gesture, no in-app switch, denial never blocks play", async (t) => {

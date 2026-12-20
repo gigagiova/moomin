@@ -123,7 +123,8 @@ function presence(id, partner, card) {
     // Listen from the local walker's head, facing along the camera's yaw.
     // Orbiting changes left and right. Zooming never changes the volume.
     if (source && context.state === "running") {
-      partner.head.getWorldPosition(headPoint);
+      if (partner.root.visible) partner.head.getWorldPosition(headPoint);
+      else headPoint.copy(earPoint);
       const now = context.currentTime;
       voice.positionX.setTargetAtTime(headPoint.x, now, 0.035);
       voice.positionY.setTargetAtTime(headPoint.y, now, 0.035);

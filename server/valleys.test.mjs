@@ -142,7 +142,7 @@ test("only other opted-in members get encrypted Web Push, no duplicates on recon
   assert.equal(endpoints.length, 1);
   assert.equal(endpoints[0].url, subB.endpoint);
   const { headers, body, redirect } = endpoints[0];
-  assert.equal(redirect, "error");
+  assert.equal(redirect, "manual");
   assert.equal(headers["content-encoding"], "aes128gcm");
   assert.match(headers.authorization, /^vapid t=.+, k=.+$/);
   assert.equal(headers.ttl, "90");
@@ -161,4 +161,128 @@ test("only other opted-in members get encrypted Web Push, no duplicates on recon
   assert.equal((await request(a, "list")).enabled, false);
   await request(b, "unsubscribe");
   assert.equal((await request(b, "list")).enabled, false);
+});
+test("test push is restricted to this installation and reports provider rejection", async (t) => {
+  const { a, b, request } = await pair();
+  const subA = subscription(),
+    subB = subscription();
+  await request(b, "subscribe", { subscription: subB });
+  await request(a, "test-alert", { endpoint: subB.endpoint }, 409);
+  await request(a, "subscribe", { subscription: subA });
+  let status = 403;
+  const targets = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    targets.push(url);
+    return new Response(null, { status });
+  });
+  assert.equal(
+    (await request(a, "test-alert", { endpoint: subB.endpoint })).result,
+    "provider-403",
+  );
+  status = 201;
+  assert.equal((await request(a, "test-alert")).result, "accepted");
+  assert.deepEqual(targets, [subA.endpoint, subA.endpoint]);
+});
+
+test("the house and its keepsakes persist for valley members and disappear with the valley", async () => {
+  const { request, env, a, b, id } = await pair();
+  const outsider = key();
+  for (const name of [
+    "home",
+    "write",
+    "photo",
+    "decorate",
+    "plant",
+    "paint",
+    "clear",
+    "erase",
+  ])
+    await request(outsider, name, { id }, 403);
+  const item = {
+    id,
+    author: "Lily",
+    room: "kitchen",
+    anchor: "Kitchen table",
+    x: 1.75,
+    z: 1,
+    kind: "note",
+    text: "Tea at dusk!",
+  };
+  const { id: note } = await request(a, "write", item);
+  await request(b, "erase", { id, item: note }, 403);
+  await request(b, "write", { ...item, room: "unknown" }, 400);
+  await request(b, "write", { ...item, x: 300 }, 400);
+  await request(b, "write", { ...item, text: "" }, 400);
+  await request(b, "decorate", { id, name: "rug", value: 3 }, 400);
+  await request(b, "decorate", { id, name: "frame", value: note }, 400);
+  await request(b, "decorate", { id, name: "wallpaper", value: 1 });
+  await request(a, "decorate", { id, name: "houseName", value: "The Nest" });
+  const image = "data:image/jpeg;base64,/9j/AAAA";
+  await request(
+    a,
+    "write",
+    { ...item, kind: "photo", image: "data:text/html;base64,X" },
+    400,
+  );
+  const { id: photo } = await request(b, "write", {
+    ...item,
+    kind: "photo",
+    text: "",
+    image,
+  });
+  await request(a, "decorate", { id, name: "frame", value: photo });
+  const data = await request(b, "home", { id });
+  assert.equal(data.items.length, 2);
+  assert.deepEqual(data.decor, {
+    wallpaper: 1,
+    houseName: "The Nest",
+    frame: photo,
+  });
+  assert.equal(data.items.find((i) => i.id === note).mine, 0);
+  assert.equal(data.items.find((i) => i.id === note).text, item.text);
+  assert.equal(data.items.find((i) => i.id === photo).mine, 1);
+  assert.ok(!JSON.stringify(data).includes("device"));
+  assert.ok(!JSON.stringify(data).includes("base64"));
+  assert.equal((await request(a, "photo", { id, item: photo })).image, image);
+  await request(b, "erase", { id, item: photo });
+  assert.ok(!("frame" in (await request(a, "home", { id })).decor));
+  await request(b, "photo", { id, item: photo }, 404);
+  await request(b, "remove", { id });
+  await request(b, "home", { id }, 403);
+  await request(a, "remove", { id });
+  for (const table of ["keepsakes", "home_decor", "brushstrokes"])
+    assert.equal(
+      env.DB.prepare("SELECT COUNT(*) AS n FROM " + table)
+        .bind()
+        .first().n,
+      0,
+    );
+});
+test("friends can take turns painting and growing a garden", async () => {
+  const { request, a, b, id } = await pair();
+  await request(a, "plant", { id, crop: "carrots" });
+  await request(b, "plant", { id, crop: "flowers" }, 409);
+  await request(b, "plant", { id, crop: "pick" }, 409);
+  for (const phone of [a, b, a])
+    await request(phone, "plant", { id, crop: "water" });
+  assert.equal((await request(b, "home", { id })).decor.garden.water, 3);
+  await request(b, "plant", { id, crop: "pick" });
+  await request(a, "plant", { id, crop: "flowers" });
+  const stroke = {
+    id: key().slice(0, 16),
+    color: 2,
+    width: 1,
+    points: [900, 230, 1000, 690],
+  };
+  await request(a, "paint", { id, stroke });
+  await request(
+    b,
+    "paint",
+    { id, stroke: { ...stroke, points: [-2, 1000] } },
+    400,
+  );
+  await request(b, "paint", { id, stroke: { ...stroke, width: 7 } }, 400);
+  assert.deepEqual((await request(b, "home", { id })).strokes, [stroke]);
+  await request(b, "clear", { id });
+  assert.deepEqual((await request(a, "home", { id })).strokes, []);
 });

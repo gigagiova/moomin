@@ -18,14 +18,29 @@ On iPhone, leave **Open as Web App** on if Safari shows that option. The lobby a
 2. On one phone choose **Create a valley**, give it a name, then **Invite** and **Copy invite**. Send the link privately to one friend. Each link works once for 24 hours. The creator can make another link for each additional friend.
 3. On the other phone tap **Use an invite** in the installed app, paste the link and choose **Join valley**. For browser play you can open the link directly.
 4. Allow the phone’s notification prompt if you want arrival alerts. You can still play if you decline. To change it later use system notification settings. iPhone notifications require iOS 16.4 or newer and the Home Screen app. Focus, network conditions and device settings can delay alerts.
-5. Next time, tap **Enter valley**. The first player to arrive starts a walk and the service sends an alert to other subscribed members. An arrival alert shows the username and valley name on the lock screen. A quick reconnect by the same person within two minutes won’t repeat the alert.
+5. Next time, tap **Enter valley**. The first player to arrive starts a walk and the service sends an alert to other subscribed members. An arrival alert shows the username and valley name on the lock screen. A quick reconnect by the same person within 30 seconds won’t repeat the alert.
 6. Tap the alert to join the same walk with your camera and microphone off. You can turn them on from the controls above the game. If the walk has ended, you’ll return to the valley list. You can also tap the live card there to join using your usual profile preferences.
 
 Keep the first player’s game open during the walk. When the host leaves, the current walk ends. Any member can start the next one. After a sudden disconnect, allow about a minute for the host to time out.
 
 The list belongs to that browser or app installation. A random key is saved on the device. Usernames are display labels and can be shared by multiple players. Changing a username does not change memberships. Clearing app data can remove your access, so use the valley menu to leave or delete a valley first. Members need a new invite on a replacement device. Only the original creator can delete a valley or invite a new member.
 
-The service stores memberships, one-time invites, active walk details and notification subscriptions. Decorations, positions and other changes to the world last only for the current walk.
+**Your valleys → Notifications → Test this device** checks the phone you’re holding. iOS asks for permission only if it hasn’t already made a decision. **Test sent** means the push service accepted the alert. **Test received** means the app on this device received the push and asked the system to show it. If you see that confirmation without a banner, check Notification Center, Focus and the game’s notification settings. The test only goes to this device.
+
+## The valley book
+
+Tap the little heart book on the left, or press **B**. A nearby action appears beside it as you walk. Tap the action or press **E** to use it.
+
+- **Visit home** takes you to the blue house. You can also walk to the porch and choose **Go inside**. Tap the room name to move between the living room, kitchen, bedroom, library, attic and balcony. Choose **Step outside** to return to the porch. Use **… → Find my friends** to meet up again.
+- **Decorate** inside the house to name it, swap furnishings and fabrics, or hang anniversary hearts. Light the fire, play a record, share the sofa, serve breakfast, bake cake or curl up in bed. Your **Wardrobe** choices stay on this device.
+- **Mailbox** lets you send letters, leave bouquets, float a bottle or send a firefly. Try a sticky note by the front door, a tree or a piece of furniture. A red badge and the mailbox flag tell you there’s post. Messages appear in the game. Phone alerts are for starting a walk.
+- **Scrapbook** holds letters, photos, souvenirs and journal pages. **Take a photo** captures the 3D game only. Neither player’s camera, microphone nor video overlay is included. Select **Hang photo** to put one up in the house. Find the shared easel and journal in the library.
+- **Together** lets you invite a nearby friend to dance, hug, kiss or hold hands. The other player accepts beside their book. While holding hands the person who asked steers. Move away or choose **Let go** to stop.
+- **Adventures → Dandelion flight** takes you above the trees. Steer as usual, then tap **Land** over a clearing. You can also launch from the balcony. Try the rowboat, fish until the **Reel in** prompt, feed the animals or lay out a picnic. Visit **Garden** to plant flowers or carrots. Water three times or return in half an hour to pick them.
+
+The hosted service stores membership records, one-time invites, active walk details and notification subscriptions. It also keeps the house, garden, painting and scrapbook in your shared valley between visits. **All members of that valley can see the contents**, including people invited later. Text and photos are stored on the service without end-to-end encryption. Only the installation that created a scrapbook page can delete it. Leaving a valley keeps your pages there. Deleting the valley removes its shared data. Each valley can hold up to 300 pages, including up to 36 photos. The painting holds 300 strokes. Save a picture of it before clearing the canvas.
+
+In quick rooms, friends still see one another’s walkers, outfits, gestures and rooms. Each player’s decorations, garden, canvas and scrapbook stay local to their visit.
 
 ## Quick rooms
 
@@ -132,6 +147,8 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 - `puppets.js` sculpts and animates the walkers. Moominmamma’s skirt has two rings of spring-driven folds. The scallops respond first, then the heavier satin and lace follow.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights. It samples the sun’s shadow map to draw shafts of light through the trees and matching patches of light on the path.
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
+- `life.js` connects the walkers, room camera, gestures and props. `interiors.js` builds one occupied room at a time. `adventure-props.js` shares models between walkers.
+- `activities.js` and `studio.js` handle the book, album and drawing tools. `diary.js` loads the shared state and fetches each photo on demand. `server/home.mjs` checks and stores each change after valley membership is verified.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
 - `presence.js` anchors each remote video above the matching character and positions their voice using Web Audio.
 - `art/` contains the entrance artwork rendered from the game models and the daisy.

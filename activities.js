@@ -1,0 +1,786 @@
+// A single book keeps the walk clear of menus. The second button comes and
+// goes as the walker approaches a mailbox, a friend, or a piece of furniture.
+const activities = (() => {
+  const dialog = $("#daybook"),
+    body = $("#book-body"),
+    err = $("#book-error");
+  let page = 0,
+    painting = false,
+    previous,
+    inboxOpen = false,
+    photoPending = false;
+  const roomIcons = {
+    lounge: "🛋️",
+    kitchen: "🫖",
+    bedroom: "🌙",
+    library: "📚",
+    attic: "🧸",
+    balcony: "🔭",
+  };
+  const kinds = {
+    letter: "Letter",
+    note: "Sticky note",
+    bottle: "Message in a bottle",
+    flowers: "Bouquet",
+    firefly: "Firefly",
+    journal: "Journal entry",
+  };
+  const icons = {
+    letter: "💌",
+    note: "📝",
+    bottle: "🍾",
+    flowers: "💐",
+    firefly: "✨",
+    journal: "📓",
+  };
+  function node(tag, text = "", cls = "", parent = body) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function error(e) {
+    err.hidden = false;
+    err.textContent = e.message || "Something went wrong. Try again.";
+    err.scrollIntoView?.({ block: "nearest" });
+  }
+  function button(parent, title, icon, fn, cls = "") {
+    const b = node("button", "", "", parent);
+    b.type = "button";
+    b.className = cls;
+    if (icon) node("span", icon, "seal", b).setAttribute("aria-hidden", "true");
+    node("span", title, "", b);
+    b.onclick = async () => {
+      const token = page;
+      err.hidden = true;
+      b.disabled = true;
+      try {
+        await fn();
+      } catch (e) {
+        if (token === page) error(e);
+        else notify(e.message);
+      } finally {
+        b.disabled = false;
+      }
+    };
+    return b;
+  }
+  const action = (title, fn, cls = "") =>
+    button(body, title, "", fn, cls || "primary");
+  const grid = () => node("div", "", "book-grid");
+  const hint = (text) => node("p", text, "book-hint");
+  function release() {
+    inboxOpen = false;
+    studio.dispose();
+    if (painting) {
+      painting = false;
+      if (life.pose === "paint") life.stop();
+      life.furnish();
+    }
+  }
+  function open(title, back = main) {
+    resetInput();
+    release();
+    page++;
+    body.replaceChildren();
+    err.hidden = true;
+    $("#book-title").textContent = title;
+    $("#book-back").hidden = !back;
+    $("#book-back").onclick = () => back?.();
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector(".book-scroll").scrollTop = 0;
+    $("#book-close").focus({ preventScroll: true });
+  }
+  function close() {
+    release();
+    dialog.close();
+    page++;
+    body.replaceChildren();
+    resetInput();
+  }
+  function go(fn) {
+    return () => {
+      close();
+      return fn();
+    };
+  }
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  $("#book-close").onclick = close;
+  $("#open-book").onclick = () => main();
+  $("#floor-label").onclick = () => house();
+  $("#interact").onclick = () => life.use();
+  function reset() {
+    if (dialog.open) close();
+    $("#interact").hidden = $("#floor-label").hidden = true;
+    previous = null;
+    photoPending = false;
+    mail();
+  }
+  function mail() {
+    const n = diary.unread();
+    if (inboxOpen && n) return mailbox();
+    const label = body.querySelector(".mailbox-label");
+    if (label) label.textContent = "Mailbox" + (n ? " · " + n : "");
+    $("#post-count").textContent = n > 9 ? "9+" : String(n);
+    $("#post-count").hidden = !n;
+    $("#open-book").setAttribute(
+      "aria-label",
+      n ? "Valley book · " + n + " new letters" : "Valley book",
+    );
+  }
+  function location() {
+    const room = life.rooms[life.room];
+    $("#floor-label").hidden = !room;
+    $("#floor-label").textContent = room || "";
+    document.body.classList.add("walking");
+  }
+  function show(option) {
+    const label = option?.label || "";
+    if (previous === label) return;
+    previous = label;
+    $("#interact").hidden = !label;
+    $("#interact").textContent = label;
+  }
+  function main() {
+    open(diary.decor.houseName || "Valley book", null);
+    if (life.room) {
+      const g = grid();
+      for (const s of life.model.spots)
+        button(
+          g,
+          life.labels[s.id] || s.id,
+          "✦",
+          go(() => life.use({ id: s.id })),
+          "local-task",
+        );
+    }
+    const g = grid();
+    button(
+      g,
+      life.room ? "Change room" : "Visit home",
+      "🏡",
+      life.room ? house : go(() => life.goto("house")),
+    );
+    button(
+      g,
+      "Mailbox" + (diary.unread() ? " · " + diary.unread() : ""),
+      "💌",
+      () => mailbox(),
+    ).lastElementChild.className = "mailbox-label";
+    button(g, "Together", "💞", () => together());
+    button(g, "Adventures", "🌼", adventures);
+    button(g, "Take a photo", "📷", cameraShot);
+    button(g, "Scrapbook", "📖", () => album());
+    button(g, "Wardrobe", "🎀", wardrobe);
+    button(
+      g,
+      life.room ? "Decorate" : "Garden",
+      life.room ? "🪴" : "🌱",
+      life.room ? decorate : garden,
+    );
+    if (life.room)
+      action(
+        "Step outside",
+        go(() => life.travel()),
+        "paper-link",
+      );
+    if (!diary.shared)
+      hint(
+        "Quick room · This visit’s keepsakes stay on this device until you leave. Enter a shared valley to save them together.",
+      );
+  }
+  function house() {
+    open(diary.decor.houseName || "Our house");
+    const g = grid();
+    for (const [id, title] of Object.entries(life.rooms)) {
+      const b = button(
+        g,
+        title,
+        roomIcons[id],
+        go(() => life.travel(id)),
+      );
+      if (id === life.room) b.classList.add("book-selected");
+    }
+    action("Decorate the house", decorate);
+    action(
+      "Step outside",
+      go(() => life.travel()),
+      "paper-link",
+    );
+  }
+  function select(title, names, value, choose) {
+    const set = node("fieldset", "", "swatches");
+    node("legend", title, "", set);
+    names.forEach((s, i) => {
+      const b = button(set, s, "", async () => {
+        await choose(i);
+        for (const [idx, btn] of [...set.querySelectorAll("button")].entries())
+          btn.setAttribute("aria-pressed", String(idx === i));
+      });
+      const swatch = {
+        Honey: "#e9ba73",
+        Mint: "#90ccb9",
+        Blush: "#e9a29e",
+        Sage: "#72ab99",
+        Rose: "#cf7777",
+        Sky: "#7da4cd",
+        Cider: "#cc7751",
+        Lagoon: "#57989b",
+        Lilac: "#9d81b1",
+        Peach: "#ffad85",
+        Fern: "#74985a",
+        Iris: "#8e77bd",
+        Petal: "#ffb3ba",
+        Apple: "#9dbc63",
+        Berry: "#8473a8",
+      }[s];
+      if (swatch) b.style.setProperty("--fabric", swatch);
+      b.setAttribute("aria-pressed", String((value || 0) === i));
+    });
+  }
+  function wardrobe() {
+    open("Wardrobe");
+    const choose = (key, title, values) =>
+      select(title, values, life.costume[key], (i) => life.putOn(key, i));
+    choose("hat", "Headwear", ["Classic", "Beret", "Daisies"]);
+    choose("outfit", "Outfit", ["Classic", "Mint", "Berry"]);
+    choose("accessory", "Accessories", ["None", "Scarf", "Bow"]);
+    action("Wear it", close);
+  }
+  function decorate() {
+    open("Make it yours", house);
+    const d = diary.decor;
+    const choose = (key, title, values) =>
+      select(title, values, d[key], (i) => diary.set(key, i));
+    choose("wallpaper", "Wallpaper", ["Honey", "Mint", "Blush"]);
+    choose("furniture", "Furniture", ["Sage", "Rose", "Sky"]);
+    choose("layout", "Furniture spots", ["Classic", "Mirror", "Cozy"]);
+    choose("rug", "Rug", ["Cider", "Lagoon", "Lilac"]);
+    choose("curtains", "Curtains", ["Peach", "Fern", "Iris"]);
+    choose("bedding", "Bedding", ["Petal", "Sky", "Apple"]);
+    action(
+      d.anniversary ? "Put away the hearts" : "Hang anniversary hearts",
+      async () => {
+        await diary.set("anniversary", !d.anniversary);
+        decorate();
+      },
+      "paper-link",
+    );
+    action(
+      "Name your house",
+      () =>
+        written(
+          "House name",
+          "Our little house",
+          32,
+          d.houseName || "",
+          async (value) => {
+            await diary.set("houseName", value);
+            house();
+          },
+          decorate,
+        ),
+      "paper-link",
+    );
+    if (d.frame)
+      action(
+        "Take down the photo",
+        async () => {
+          await diary.set("frame", "");
+          decorate();
+        },
+        "paper-link",
+      );
+    action("Done", close);
+  }
+  function written(
+    title,
+    placeholder,
+    limit,
+    value,
+    save,
+    back,
+    help,
+    submit = "Save name",
+  ) {
+    open(title, back);
+    if (help) hint(help);
+    const field = node(limit === 32 ? "input" : "textarea", "", "stationery");
+    field.maxLength = limit;
+    field.value = value;
+    field.placeholder = placeholder;
+    field.setAttribute("aria-label", title);
+    field.dir = "auto";
+    action(submit, async () => {
+      if (!field.value.trim()) throw new Error("Write a few words first.");
+      await save(field.value.trim());
+    });
+    field.focus();
+  }
+  function compose(kind, anchor = "") {
+    const attached =
+      anchor ||
+      (kind === "note" ? life.noteAnchor() : life.rooms[life.room] || "Valley");
+    const detail =
+      kind === "bottle"
+        ? "Your bottle floats along the river."
+        : kind === "flowers"
+          ? "Leave your flowers and note here."
+          : kind === "firefly"
+            ? "A glowing firefly carries your message."
+            : kind === "note"
+              ? "Pinned here · " + attached
+              : "";
+    const submit = {
+      letter: "Send letter",
+      note: "Pin note",
+      bottle: "Float downriver",
+      flowers: "Leave bouquet",
+      firefly: "Send by firefly",
+      journal: "Save journal entry",
+    }[kind];
+    written(
+      kinds[kind],
+      "A few words for your favourite person…",
+      500,
+      "",
+      async (text) => {
+        await diary.write(kind, text, attached);
+        close();
+        valleySounds.chime();
+        notify(
+          diary.shared ? "Saved for your valley ♡" : "Saved for this visit",
+        );
+      },
+      () => mailbox(),
+      detail +
+        " " +
+        (diary.shared
+          ? "Everyone in this valley can read this."
+          : "Only you can read this in a quick room."),
+      submit,
+    );
+  }
+  function mailbox(first) {
+    open("Mailbox");
+    diary.markRead();
+    inboxOpen = true;
+    mail();
+    const rows = diary.items.filter(diary.letter);
+    if (first) rows.sort((a, b) => (a === first ? -1 : b === first ? 1 : 0));
+    if (rows.length) {
+      const inbox = node("div");
+      studio.album(inbox, rows, null, erase);
+    } else hint("Leave a little something for their next walk.");
+    const g = grid();
+    for (const kind of [
+      "letter",
+      "note",
+      "flowers",
+      "bottle",
+      "firefly",
+      "journal",
+    ])
+      button(g, kinds[kind], icons[kind], () => compose(kind));
+  }
+  async function erase(id) {
+    await diary.save("erase", { item: id });
+    mail();
+  }
+  function album(type = "all") {
+    open(
+      type === "journal"
+        ? "Our journal"
+        : type === "souvenir"
+          ? "Little treasures"
+          : "Scrapbook",
+    );
+    const items = diary.items.filter((i) => type === "all" || i.kind === type);
+    if (type === "souvenir" && !items.length)
+      hint("Look for golden hearts on the trails, or try fishing near water.");
+    const mount = node("div");
+    studio.album(
+      mount,
+      items,
+      async (id) => {
+        await diary.set("frame", id);
+      },
+      erase,
+      diary.photo,
+    );
+    if (type === "journal") action("Write a page", () => compose("journal"));
+    if (type === "all") action("Take a photo", cameraShot);
+  }
+  function easel() {
+    open("Paint together");
+    life.act("paint");
+    painting = true;
+    const holder = node("div");
+    studio.paint(
+      holder,
+      diary.strokes,
+      (stroke) => diary.save("paint", { stroke }),
+      () => diary.save("clear", {}),
+    );
+    action(
+      "Save painting to album",
+      async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 360;
+        // Include wet brushstrokes still on their way to the valley.
+        canvas.getContext("2d").drawImage(studio.paper, 0, 0, 480, 360);
+        await diary.write(
+          "photo",
+          "Our painting",
+          "Library",
+          canvas.toDataURL("image/jpeg", 0.76),
+        );
+        close();
+        notify("Painting saved in the scrapbook.");
+      },
+      "paper-link",
+    );
+  }
+  function cameraShot() {
+    if (photoPending) return;
+    close();
+    photoPending = true;
+    life.capture((source) => {
+      photoPending = false;
+      try {
+        const shot = document.createElement("canvas"),
+          ratio = min(1, 640 / max(source.width, source.height));
+        shot.width = Math.round(source.width * ratio);
+        shot.height = Math.round(source.height * ratio);
+        // Only the rendered valley is copied. The other player's video element
+        // lives in the HTML overlay and cannot appear in the photo.
+        shot.getContext("2d").drawImage(source, 0, 0, shot.width, shot.height);
+        let url,
+          quality = 0.83;
+        do {
+          url = shot.toDataURL("image/jpeg", quality);
+          quality -= 0.1;
+        } while (url.length > 123000 && quality > 0.18);
+        open("A little memory");
+        const img = node("img", "", "developed");
+        img.alt = "Your valley photo";
+        img.src = url;
+        const caption = node("input", "", "stationery");
+        caption.maxLength = 120;
+        caption.placeholder = "A caption, if you like";
+        caption.setAttribute("aria-label", "Photo caption");
+        hint(
+          diary.shared
+            ? "Saved photos are visible to everyone in this valley. Video calls stay out of the picture."
+            : "Saved until this quick room ends.",
+        );
+        action("Save to scrapbook", async () => {
+          await diary.write(
+            "photo",
+            caption.value.trim(),
+            life.rooms[life.room] || "Valley",
+            url,
+          );
+          album();
+        });
+        action("Retake", cameraShot, "paper-link");
+      } catch {
+        notify("Couldn’t take that photo. Try a different view.");
+      }
+    });
+  }
+  function together(g) {
+    open("Together");
+    const nearby = [...guests.values()].filter(
+      (x) =>
+        x.state &&
+        x.model.root.visible &&
+        x.model.root.position.distanceTo(me.root.position) < 3.6,
+    );
+    if (!g) g = nearby[0];
+    if (g) {
+      hint(
+        "Ask @" + g.name + " to join you. They can accept beside their book.",
+      );
+      if (nearby.length > 1) {
+        const friends = grid();
+        for (const friend of nearby)
+          button(
+            friends,
+            "@" + friend.name,
+            "",
+            () => together(friend),
+            friend === g ? "book-selected" : "",
+          );
+      }
+      const menu = grid();
+      for (const [id, label, icon] of [
+        ["hold", "Hold hands", "🤝"],
+        ["hug", "Hug", "🤗"],
+        ["kiss", "Kiss", "💗"],
+        ["dance", "Dance", "🎵"],
+      ])
+        button(
+          menu,
+          label,
+          icon,
+          go(() => life.ask(g, id)),
+        );
+    } else hint("Stand close to a friend to hug, kiss, dance or hold hands.");
+    if (guests.size && !nearby.length)
+      action(
+        "Find my friends",
+        go(() => regroup()),
+      );
+    action(
+      "Wave",
+      go(() => life.act("wave", 2.5)),
+      "paper-link",
+    );
+    action(
+      "Dance",
+      go(() => life.act("dance", 9)),
+      "paper-link",
+    );
+  }
+  function garden() {
+    open("Kitchen garden");
+    const patch = diary.decor.garden,
+      stage = life.growth();
+    if (!patch) {
+      hint(
+        "Plant by the front steps. Water together, or come back in half an hour.",
+      );
+      const g = grid();
+      for (const seed of ["flowers", "carrots"])
+        button(
+          g,
+          seed === "flowers" ? "Plant flowers" : "Plant carrots",
+          seed === "flowers" ? "🌷" : "🥕",
+          async () => {
+            await diary.save("plant", { crop: seed });
+            close();
+            life.goto("garden");
+            life.act("feed", 2);
+          },
+        );
+    } else {
+      hint(
+        "Your " +
+          patch.crop +
+          (stage === 3
+            ? " are ready to pick!"
+            : " are growing. " + stage + " of 3 stages."),
+      );
+      const bar = node("div", "", "garden-steps");
+      for (let i = 0; i < 3; i++)
+        node(
+          "span",
+          i < stage ? (patch.crop === "flowers" ? "🌷" : "🥕") : "🌱",
+          "",
+          bar,
+        );
+      action(
+        stage === 3 ? "Pick " + patch.crop : "Water the garden",
+        async () => {
+          const harvest = stage === 3;
+          await diary.save("plant", { crop: harvest ? "pick" : "water" });
+          close();
+          life.goto("garden");
+          life.act("feed", 2);
+          if (harvest && patch.crop === "flowers")
+            compose("flowers", "Kitchen garden");
+          else if (harvest) {
+            await diary.write("souvenir", "Homegrown carrots", "Garden");
+            notify("Carrots harvested! Feed the animals by the bridge.");
+          } else
+            valleySounds.animal(
+              "splash",
+              me.root.position.x,
+              me.root.position.z,
+            );
+        },
+      );
+    }
+    action(
+      "Walk to the beds",
+      go(() => life.goto("garden")),
+      "paper-link",
+    );
+  }
+  function adventures() {
+    open("Out for a walk");
+    const g = grid();
+    const jump = (title, icon, run) => button(g, title, icon, go(run));
+    jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
+      life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),
+    );
+    jump("Fishing", "🎣", () => {
+      if (!life.nearWater() || life.mode) life.goto("water");
+      if (!life.nearWater()) {
+        notify("Step closer to the water to cast.");
+        return;
+      }
+      life.fish();
+    });
+    jump(life.mode === "row" ? "Leave boat" : "Rowboat", "🛶", () => {
+      if (life.mode === "row") return life.use({ id: "beach" });
+      if (!life.nearWater() || life.mode) life.goto("water");
+      life.row();
+    });
+    jump("Picnic", "🧺", () => {
+      if (life.room || life.mode || me.water.swim || me.water.pad)
+        life.travel("", -2.8, 13.4);
+      life.act("picnic");
+    });
+    jump("Feed animals", "🐑", () => {
+      if (life.room || life.mode || !wildlife.nearby()) life.goto("animal");
+      const animal = wildlife.nearby();
+      if (animal) life.use({ id: "feed", subject: animal });
+      else notify("Move close to the sheep or ducks.");
+    });
+    button(g, "Pick flowers", "💐", () =>
+      compose("flowers", "Wildflower meadow"),
+    );
+    button(g, "Treasures", "💛", () => album("souvenir"));
+    jump("Stargaze", "✨", () => {
+      life.travel("balcony");
+      sky();
+    });
+    action(
+      "Back to the trail",
+      go(() => life.travel("", -0.85, 13.8)),
+      "paper-link",
+    );
+  }
+  function sky() {
+    open("Through the telescope");
+    const field = node("div", "", "telescope");
+    field.setAttribute("role", "img");
+    field.setAttribute(
+      "aria-label",
+      "A moving star field and a hidden constellation",
+    );
+    const sky = node("canvas", "", "", field),
+      ctx = sky.getContext("2d");
+    sky.width = sky.height = 480;
+    const start = performance.now(),
+      ticket = page;
+    const stars = [
+      [0.2, 0.43],
+      [0.38, 0.26],
+      [0.5, 0.4],
+      [0.64, 0.26],
+      [0.8, 0.43],
+      [0.5, 0.72],
+      [0.2, 0.43],
+    ];
+    function paint(now) {
+      if (page !== ticket || !dialog.open) return;
+      const elapsed = (now - start) * 0.001;
+      ctx.fillStyle = "#23355b";
+      ctx.fillRect(0, 0, 480, 480);
+      ctx.fillStyle = "#ffe6aa";
+      for (let i = 1; i < 200; i++) {
+        ctx.globalAlpha = 0.6 + 0.37 * sin(elapsed * 2 + i);
+        const x = (i * 347.36 + elapsed * 2) % 480,
+          y = (i * i * 31.49) % 480;
+        ctx.fillRect(x, y, (i % 3) + 1, (i % 3) + 1);
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      for (let i = 0; i < stars.length; i++) {
+        const [x, y] = stars[i];
+        ctx.lineTo(x * 480, y * 480);
+        ctx.fillRect(x * 480 - 4, y * 480 - 4, 9, 9);
+      }
+      ctx.strokeStyle = "#ffe9ad";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.stroke();
+      requestAnimationFrame(paint);
+    }
+    requestAnimationFrame(paint);
+    hint("The heart constellation shines over the valley.");
+    action("Keep a star", async () => {
+      await diary.write(
+        "souvenir",
+        "A star from the heart constellation",
+        "Balcony",
+      );
+      close();
+      valleySounds.chime();
+    });
+  }
+  function food() {
+    open("Kitchen");
+    const g = grid();
+    for (const [meal, name, icon] of [
+      ["tea", "Brew tea", "🫖"],
+      ["cake", "Bake a cake", "🍰"],
+      ["breakfast", "Make breakfast", "🍳"],
+    ])
+      button(g, name, icon, async () => {
+        await diary.set("meal", meal);
+        close();
+        life.act("eat", 3);
+        valleySounds.chime();
+        notify("Served on the kitchen table.");
+      });
+    button(g, "Leave a note", "📝", () => compose("note", "Kitchen table"));
+    if (diary.decor.meal)
+      action("Enjoy the " + diary.decor.meal, async () => {
+        await diary.set("meal", "");
+        close();
+        life.act("eat", 4);
+      });
+  }
+  function spot(id) {
+    switch (id) {
+      case "stove":
+      case "table":
+        return food();
+      case "books":
+        return album("journal");
+      case "desk":
+        return compose("letter", "Writing desk");
+      case "easel":
+        return easel();
+      case "album":
+        return album();
+      case "trunk":
+        return album("souvenir");
+      case "telescope":
+      case "stars":
+        return sky();
+      case "bedside":
+        return compose("note", "Bedside");
+      case "wardrobe":
+        return wardrobe();
+      case "fireplace":
+      case "record": {
+        const k = id === "record" ? "playing" : "fire";
+        return diary.set(k, !diary.decor[k]).catch((e) => notify(e.message));
+      }
+    }
+  }
+  return {
+    main,
+    spot,
+    together,
+    garden,
+    mailbox,
+    show,
+    location,
+    reset,
+    mail,
+    get painting() {
+      return painting;
+    },
+  };
+})();

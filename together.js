@@ -74,6 +74,8 @@ $("#leave").onclick = () => {
 
 function regroup(slot = 1) {
   if (!other) return;
+  const g = [...guests.values()].find((g) => g.state === other);
+  if (g && life.meet(g)) return;
   const afloat = other.swim > 0.5 || !!other.ride;
   for (let i = 0; i < 64; i++) {
     const n = (slot + i - 1) % 64;
@@ -126,6 +128,7 @@ function report(message) {
 }
 function end(message = "") {
   const old = peer;
+  if (typeof life !== "undefined") life.reset();
   activeValley = null;
   if (guests.size) $("#code").value = "";
   peer = link = null;
@@ -240,6 +243,14 @@ function describe(id = peer.id, name = nickname, mamma = me === mammaModel) {
 function onPacket(id, d) {
   const guest = guests.get(id);
   if (!guest) return;
+  if (d.kind === "household") {
+    diary.incoming();
+    return;
+  }
+  if (d.kind === "gesture") {
+    life.receive(id, d);
+    return;
+  }
   if (d.kind === "ready") {
     guest.start();
     return;
@@ -250,6 +261,7 @@ function onPacket(id, d) {
   }
   if (
     ![d.x, d.z, d.r, d.s, d.time].every(Number.isFinite) ||
+    !life.validPacket(d.h) ||
     d.x * d.x + d.z * d.z > (valleyRadius + 1) ** 2 ||
     d.s < 0 ||
     d.s > 6.01
@@ -261,15 +273,22 @@ function onPacket(id, d) {
     if (d.pads) lilies.receive(d.pads);
     offset = d.time * 1800 - 370 - (Date.now() - start) / 1000;
   }
-  if (!guest.state) {
+  if (
+    !guest.state ||
+    guest.state.h?.room !== d.h?.room ||
+    guest.state.h?.mode !== d.h?.mode
+  ) {
     guest.model.root.visible = true;
     guest.model.root.position.set(
       d.x,
-      floor(d.x, d.z, d.swim > 0 || !!d.ride || d.air > 0),
+      d.h?.room || d.h?.mode
+        ? d.h.y
+        : floor(d.x, d.z, d.swim > 0 || !!d.ride || d.air > 0),
       d.z,
     );
     guest.model.root.rotation.y = d.r;
-    swimming.reset(guest.model);
+    if (d.h?.room || d.h?.mode) guest.model.water = swimming.make();
+    else swimming.reset(guest.model);
   }
   guest.state = d;
   focusGuest();
@@ -344,7 +363,9 @@ function connect(c) {
         sharingControls();
       }
       onPacket(id, d);
-      if (["ready", "sharing", undefined].includes(d.kind))
+      if (
+        ["ready", "sharing", "household", "gesture", undefined].includes(d.kind)
+      )
         broadcast({ ...d, from: id }, id);
     } else {
       if (d.kind === "welcome" && !guests.size && Array.isArray(d.roster)) {
@@ -417,12 +438,16 @@ function openRoom() {
       previous.z === p.z &&
       previous.r === r &&
       previous.size === guests.size &&
+      previous.version === life.version &&
+      previous.y === p.y &&
       abs(previous.time - time) < 0.01 &&
       now - lastSent < 700
     )
       return;
     lastSent = now;
     previous = {
+      version: life.version,
+      y: p.y,
       x: p.x,
       z: p.z,
       r,
@@ -440,6 +465,7 @@ function openRoom() {
       s,
       time,
       ...swimming.packet(me.water),
+      h: life.packet(),
     };
     if (pads) message.pads = pads;
     broadcast(message);
@@ -582,6 +608,7 @@ function startWalk(handle, id, walk) {
     if (!context) audioMode("auto");
     notify("Your browser couldn’t start audio.");
   }
+  if (typeof life !== "undefined") life.startTrip(walk);
   openRoom();
 }
 window.addEventListener("pagehide", () => {

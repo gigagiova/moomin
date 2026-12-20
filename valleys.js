@@ -1,5 +1,5 @@
 // Optional hosted lobby. The downloaded game and quick rooms still use plain
-// PeerJS. Never send a temporary room code, camera or world data to this API.
+// PeerJS. Quick room codes and live camera and microphone streams stay off this API.
 const valleyHome = (() => {
   if (!document.documentElement.hasAttribute("data-valleys")) return null;
   const $ = (id) => document.getElementById(id);
@@ -29,7 +29,7 @@ const valleyHome = (() => {
     subscriptionChecked = false,
     sheetNumber = 0,
     submission,
-    syncing = false;
+    syncing = null;
   const rooms = new Map();
   function device() {
     if (!privateKey) {
@@ -199,6 +199,7 @@ const valleyHome = (() => {
     rendered = snapshot;
     rooms.clear();
     list.replaceChildren();
+    $("v-notifications").hidden = !rows.length;
     home.classList.toggle("has-valleys", !!rows.length);
     $("v-create").classList.toggle("primary", !rows.length);
     $("v-create").textContent = rows.length
@@ -251,6 +252,8 @@ const valleyHome = (() => {
       if (!$("v-retry").hidden) message();
       publicKey = result.publicKey;
       if (!result.valleys.length) subscriptionChecked = false;
+      else if (!result.enabled && subscriptionChecked)
+        subscriptionChecked = false;
       else if (
         !subscriptionChecked &&
         window.Notification?.permission === "granted"
@@ -398,36 +401,165 @@ const valleyHome = (() => {
       return;
     }
   }
-  async function syncAlerts() {
-    if (
-      !publicKey ||
-      !navigator.serviceWorker ||
-      syncing ||
-      subscriptionChecked
-    )
-      return;
-    syncing = true;
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      if (!reg.pushManager) return;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        const bytes = atob(
-          publicKey.replace(/-/g, "+").replace(/_/g, "/") + "=",
+  function syncAlerts(force = false) {
+    if (syncing) return syncing;
+    if (subscriptionChecked && !force) return Promise.resolve();
+    syncing = registerAlerts()
+      .catch((error) => {
+        if (force) throw error;
+        message(
+          "Alerts need attention. Tap Notifications to check this device.",
         );
+      })
+      .finally(() => {
+        syncing = null;
+      });
+    return syncing;
+  }
+  async function registerAlerts() {
+    if (!publicKey || !navigator.serviceWorker)
+      throw new Error(
+        "The notification service isn’t available. Reopen the app and try again.",
+      );
+    let timeout;
+    try {
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () =>
+              reject(
+                new Error("The app is still installing. Close and reopen it."),
+              ),
+            8000,
+          );
+        }),
+      ]);
+      if (!reg.pushManager)
+        throw new Error(
+          "Open Moomin space from the Home Screen to set up alerts.",
+        );
+      let sub = await reg.pushManager.getSubscription();
+      const bytes = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/") + "=");
+      const applicationServerKey = Uint8Array.from(bytes, (c) =>
+        c.charCodeAt(0),
+      );
+      if (
+        sub?.options?.applicationServerKey &&
+        new Uint8Array(sub.options.applicationServerKey).some(
+          (b, i) => b !== applicationServerKey[i],
+        )
+      ) {
+        await sub.unsubscribe();
+        sub = null;
+      }
+      if (!sub)
         sub = await reg.pushManager.subscribe({
-          applicationServerKey: Uint8Array.from(bytes, (c) => c.charCodeAt(0)),
+          applicationServerKey,
           userVisibleOnly: true,
         });
-      }
       await api("subscribe", { subscription: sub.toJSON() });
       subscriptionChecked = true;
-    } catch {
-      message("Couldn’t set up alerts. You can still enter your valley.");
+      return sub;
     } finally {
-      syncing = false;
+      clearTimeout(timeout);
     }
   }
+  let pendingTest;
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (
+      event.data?.kind !== "test-received" ||
+      !pendingTest ||
+      pendingTest.id !== event.data.testId ||
+      pendingTest.sheet !== sheetNumber ||
+      !dialog.open
+    )
+      return;
+    pendingTest = null;
+    sheet({
+      title: "Test received",
+      detail:
+        "This device received the alert. If you didn’t see a banner, check Notification Center and Focus settings.",
+      submit: "Done",
+      cancel: "Close",
+      action: () => {},
+    });
+  });
+  $("v-notifications").onclick = () => {
+    const available =
+      "Notification" in window &&
+      "PushManager" in window &&
+      !!navigator.serviceWorker;
+    const permission = available ? Notification.permission : "unsupported";
+    const blocked = permission === "denied",
+      unsupported = permission === "unsupported";
+    const detail = unsupported
+      ? "On iPhone, add this game to the Home Screen from Safari on iOS 16.4 or newer. Open the installed icon to get alerts."
+      : blocked
+        ? "This device has blocked notifications. Allow Moomin space in Settings under Notifications, then return to test."
+        : permission === "default"
+          ? "Allow notifications on this phone to hear when a friend starts a walk. Your phone will ask for permission."
+          : "Permission is on. You get an alert when a friend starts a new walk. This test goes only to your device.";
+    sheet({
+      title: "Notifications",
+      detail,
+      submit:
+        unsupported || blocked
+          ? "Got it"
+          : permission === "default"
+            ? "Allow and test"
+            : "Test this device",
+      cancel: "Close",
+      action: async () => {
+        if (unsupported || blocked) return;
+        if (
+          Notification.permission !== "granted" &&
+          (await Notification.requestPermission()) !== "granted"
+        ) {
+          throw new Error(
+            "No permission yet. Check notifications in your device settings.",
+          );
+        }
+        const ticket = sheetNumber;
+        const sub = await syncAlerts(true);
+        if (ticket !== sheetNumber || !dialog.open) return;
+        const testId = hex(16);
+        pendingTest = { id: testId, sheet: ticket };
+        let { result } = await api("test-alert", { testId });
+        if (result === "expired" && sub) {
+          await sub.unsubscribe();
+          subscriptionChecked = false;
+          await syncAlerts(true);
+          if (ticket !== sheetNumber || !dialog.open) return;
+          result = (await api("test-alert", { testId })).result;
+        }
+        if (result !== "accepted")
+          throw new Error(
+            "The test could not reach your phone (" +
+              result +
+              "). Please try again.",
+          );
+        if (ticket !== sheetNumber || !dialog.open) return;
+        pendingTest.sheet = sheet({
+          title: "Test sent",
+          detail:
+            "Your push service accepted the alert. Waiting for this device to confirm delivery. You can close this window at any time.",
+          submit: "Done",
+          cancel: "Close",
+          action: () => {},
+        });
+        setTimeout(() => {
+          if (
+            pendingTest?.id === testId &&
+            pendingTest.sheet === sheetNumber &&
+            dialog.open
+          )
+            $("v-detail").textContent =
+              "Your push service accepted the test. This device hasn’t confirmed it yet. Check Notification Center, then reopen the Home Screen app and test again if needed.";
+        }, 15000);
+      },
+    });
+  };
 
   $("v-save-invite").onclick = async () => {
     if (!pendingLink) return;
@@ -550,6 +682,11 @@ const valleyHome = (() => {
         .catch(() => {});
   }
   return {
+    inside(action, payload = {}) {
+      if (!current)
+        return Promise.reject(new Error("Enter a shared valley to save this."));
+      return api(action, { ...payload, id: current.id });
+    },
     connectWalk,
     invite,
     ready() {

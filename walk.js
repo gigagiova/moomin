@@ -246,7 +246,10 @@ function follow(p, dt) {
   // composition when the two get close, on either side of one another.
   // Look down over the tail and the next landing. The lens follows the
   // waterline, leaving the hop arc free to move within the frame.
-  const afloat = me.water.pad || me.water.hop?.afloat ? 1 : me.water.swim;
+  const afloat =
+    life.mode === "row" || me.water.pad || me.water.hop?.afloat
+      ? 1
+      : me.water.swim;
   const overhead = max(afloat, smooth((2.55 - bankDistance(p.x, p.z)) / 2.7));
   const under = afloat > 0 && abs(p.z) < 6;
   const angle = pitch + overhead * 0.33 * (1 - smooth((pitch - 0.45) / 0.64));
@@ -261,7 +264,7 @@ function follow(p, dt) {
   let bias = room,
     blend = 0,
     watchBoth = false;
-  if (other) {
+  if (other && !other.h?.room) {
     const buddy = partner.root.position;
     const x = buddy.x - p.x,
       z = buddy.z - p.z;
@@ -410,13 +413,13 @@ function frame(now) {
   const turn = down("ArrowLeft") - down("ArrowRight");
   if (turn) turnView(turn * dt * 2);
   const p = me.root.position;
-  const v = swimming.position(walkingVelocity(), dt);
+  const v = life.step(walkingVelocity(), dt, t);
   if (v && hintsTimer) {
     document.body.classList.add("walking");
     clearTimeout(hintsTimer);
     hintsTimer = null;
   }
-  followHeading(me.root.rotation.y, v, dt);
+  if (!life.room) followHeading(me.root.rotation.y, v, dt);
   sendState(now, p, me.root.rotation.y, v);
   for (const guest of guests.values()) {
     if (!guest.state) continue;
@@ -425,38 +428,46 @@ function frame(now) {
       k = 1 - Math.exp(-dt * 13),
       a = r - partner.root.rotation.y;
     if (!guest.state.ride)
-      partner.root.position.lerp(
-        vec(x, floor(x, z, guest.state.swim > 0 || guest.state.air > 0), z),
-        k,
-      );
+      partner.root.position.lerp(vec(x, life.orientation(guest), z), k);
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
-    swimming.remote(partner, guest.state, k, dt);
+    if (!guest.state.h?.room && !guest.state.h?.mode)
+      swimming.remote(partner, guest.state, k, dt);
   }
-  const distance = follow(p, dt);
+  const distance = life.cameraPosition(dt);
   for (const g of guests.values())
     if (g.state) {
       g.model.light.visible = g.model === partner;
       g.model.move(g.state.s, dt, night, t, p);
     }
 
-  me.move(v, dt, night, t, other && partner.root.position);
+  const togetherHere = other && (other.h?.room || "") === life.room;
+  me.move(v, dt, night, t, togetherHere && partner.root.position);
+  life.move(t, dt, v, night);
   contact[0].value.copy(p);
   contact[1].value.copy(partner.root.position);
-  if (!other) contact[1].value.set(300, 300, 300);
+  if (!togetherHere) contact[1].value.set(300, 300, 300);
   for (let i = 0; i < 2; i++) {
     footfalls.value[i].copy(me.soles[i]);
-    footfalls.value[i + 2].copy(other ? partner.soles[i] : contact[1].value);
+    footfalls.value[i + 2].copy(
+      togetherHere ? partner.soles[i] : contact[1].value,
+    );
   }
-  sky.position.copy(camera.position);
-  stars.position.copy(camera.position);
-  trackSun(p, night);
-  cullMeadow(camera.position);
-  pollinate(t, night, camera.position);
-  valleySounds.move(dt, v, night);
-  story.move(dt, night);
-  pond.moveWake(dt);
-  wildlife.move(dt, v, night);
-  shoot(scene, distance, night);
+  valleySounds.move(dt, life.mode ? 0 : v, night);
+  if (life.room) {
+    shoot(life.stage, distance, 1);
+  } else {
+    sky.position.copy(camera.position);
+    stars.position.copy(camera.position);
+    trackSun(p, night);
+    cullMeadow(camera.position);
+    pollinate(t, night, camera.position);
+
+    story.move(dt, night);
+    pond.moveWake(dt);
+    wildlife.move(dt, v, night);
+    shoot(scene, distance, night);
+  }
+  life.afterFrame();
   if (other) updatePresence();
   requestAnimationFrame(frame);
 }

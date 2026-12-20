@@ -47,7 +47,15 @@ const swimming = (() => {
   function jump(selected, aim) {
     const { root, water: w } = me,
       p = root.position;
-    if (!entrance.hidden || $("dialog").open || w.hop || !canHop(p, w)) return;
+    if (
+      !entrance.hidden ||
+      $("dialog[open]") ||
+      life.room ||
+      life.mode ||
+      w.hop ||
+      !canHop(p, w)
+    )
+      return;
     const move = walkingVelocity(),
       directed = move.lengthSq() > 0;
     const a = aim

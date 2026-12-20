@@ -1,9 +1,10 @@
+import { homeAPI } from "./home.mjs";
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 
 // A phone holds a random, unlisted membership key. The server stores its digest,
 // never the key itself. Usernames are labels, never authorization.
 const LEASE = 55000;
-const COOLDOWN = 120000;
+const COOLDOWN = 30000;
 const HEX = /^[0-9a-f]{32}$/;
 const KEY = /^[0-9a-f]{64}$/;
 function hex(bytes) {
@@ -67,6 +68,59 @@ function validSubscription(s) {
     return false;
   }
 }
+// A provider acknowledgement is different from a notification being displayed.
+// Return a small diagnostic code, never a private push endpoint or a response body.
+async function sendPush(env, row, data, topic) {
+  const { device, endpoint, p256dh, auth } = row;
+  const sub = { endpoint, keys: { p256dh, auth } };
+  if (!validSubscription(sub)) return "expired";
+  let stage = "prepare";
+  try {
+    const payload = await buildPushPayload(
+      {
+        data,
+        options: { ttl: 90, urgency: "high", topic },
+      },
+      sub,
+      JSON.parse(env.VALLEY_PUSH),
+    );
+    // Workers support manual or follow. Never forward a signed push to a
+    // redirect target. Let the runtime calculate Content-Length for the body.
+    stage = "transport";
+    delete payload.headers["content-length"];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        ...payload,
+        redirect: "manual",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+    await res.body?.cancel().catch(() => {});
+    if (res.status === 404 || res.status === 410) {
+      await env.DB.prepare(
+        "DELETE FROM subscriptions WHERE device=? AND endpoint=?",
+      )
+        .bind(device, endpoint)
+        .run();
+      return "expired";
+    }
+    return res.ok ? "accepted" : "provider-" + res.status;
+  } catch (error) {
+    if (error?.name === "AbortError") return "timeout";
+    if (/redirect/i.test(error?.message)) return "redirect";
+    if (/denied|blocked|not allowed|disallowed/i.test(error?.message))
+      return "restricted";
+    if (/dns|resolve/i.test(error?.message)) return "dns";
+    if (/ssl|tls|certificate/i.test(error?.message)) return "tls";
+    return stage;
+  }
+}
+
 async function alertMembers(env, visit, device) {
   const { results } = await env.DB.prepare(
     `SELECT s.* FROM subscriptions s JOIN members m ON m.device=s.device
@@ -74,43 +128,23 @@ async function alertMembers(env, visit, device) {
   )
     .bind(visit.id, visit.visit, Date.now(), device)
     .all();
-  const vapid = JSON.parse(env.VALLEY_PUSH);
-  const pending = results.slice();
+  let accepted = 0;
   async function sendNext() {
-    while (pending.length) {
-      const { device, endpoint, p256dh, auth } = pending.pop();
-      try {
-        const sub = { endpoint, keys: { p256dh, auth } };
-        if (!validSubscription(sub)) continue;
-        const payload = await buildPushPayload(
-          {
-            data: visit,
-            options: { ttl: 90, urgency: "high", topic: visit.id },
-          },
-          sub,
-          vapid,
-        );
-        const res = await fetch(endpoint, {
-          ...payload,
-          redirect: "error",
-          signal: AbortSignal.timeout(9000),
-        });
-        if ([404, 410].includes(res.status)) {
-          await env.DB.prepare(
-            "DELETE FROM subscriptions WHERE device=? AND endpoint=?",
-          )
-            .bind(device, endpoint)
-            .run();
-        } else if (!res.ok) console.warn("Push provider status", res.status);
-        await res.body?.cancel();
-      } catch {
-        console.warn("Could not deliver a valley alert");
-      }
+    while (results.length) {
+      const outcome = await sendPush(env, results.pop(), visit, visit.id);
+      if (outcome === "accepted") accepted++;
+      else console.error("Arrival push", outcome);
     }
   }
   await Promise.all(
-    Array.from({ length: Math.min(4, pending.length) }, sendNext),
+    Array.from({ length: Math.min(4, results.length) }, sendNext),
   );
+  if (!accepted)
+    await env.DB.prepare(
+      "UPDATE members SET last_alert=0 WHERE valley=? AND device=? AND EXISTS(SELECT 1 FROM valleys WHERE id=? AND visit=?)",
+    )
+      .bind(visit.id, device, visit.id, visit.visit)
+      .run();
 }
 
 export async function api(request, env, ctx) {
@@ -121,10 +155,11 @@ export async function api(request, env, ctx) {
     request.headers.get("sec-fetch-site") === "cross-site"
   )
     return fail("Use the game to open a valley.", 403);
-  if (Number(request.headers.get("content-length")) > 8192)
+  const limit = action === "write" ? 132000 : 8192;
+  if (Number(request.headers.get("content-length")) > limit)
     return fail("Request is too large.", 413);
   const raw = await request.text();
-  if (raw.length > 8192) return fail("Request is too large.", 413);
+  if (raw.length > limit) return fail("Request is too large.", 413);
   let body;
   try {
     body = JSON.parse(raw);
@@ -237,11 +272,56 @@ export async function api(request, env, ctx) {
       ? reply({ enabled: true })
       : fail("Reset notifications on this device and try again.", 409);
   }
+  if (action === "test-alert") {
+    if (!env.VALLEY_PUSH)
+      return fail("This installation has no notification service.", 503);
+    // Always use the requesting installation's registered endpoint.
+    const sub = await sql(
+      "SELECT * FROM subscriptions WHERE device=?",
+      device,
+    ).first();
+    if (!sub)
+      return fail("Save a valley on this phone first, then retry.", 409);
+    const testId =
+      typeof body.testId === "string" && HEX.test(body.testId)
+        ? body.testId
+        : random();
+    const result = await sendPush(
+      env,
+      sub,
+      { test: true, testId },
+      "device-test",
+    );
+    if (result !== "accepted") console.error("Notification test", result);
+    return reply({ result });
+  }
   if (action === "unsubscribe") {
     await sql("DELETE FROM subscriptions WHERE device=?", device).run();
     return reply({ enabled: false });
   }
   if (typeof id !== "string" || !HEX.test(id)) return unavailable();
+  if (
+    [
+      "home",
+      "decorate",
+      "plant",
+      "write",
+      "photo",
+      "erase",
+      "paint",
+      "clear",
+    ].includes(action)
+  ) {
+    if (
+      !(await sql(
+        "SELECT 1 AS yes FROM members WHERE valley=? AND device=?",
+        id,
+        device,
+      ).first())
+    )
+      return unavailable();
+    return homeAPI(action, body, { device, sql, reply, fail, now, random, db });
+  }
   if (action === "invite") {
     const token = random(32);
     const [, issued] = await db.batch([

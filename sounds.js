@@ -222,7 +222,9 @@ const valleySounds = (() => {
     if (!own && hypot(x - me.root.position.x, z - me.root.position.z) > 5)
       return;
     if (!ready(own ? "step" : "friend", own ? 0.1 : 0.18)) return;
-    const wood = abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47;
+    const wood =
+      (typeof life !== "undefined" && life.room) ||
+      (abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47);
     const name = wood ? "plank" : trailWidth(x, z) < 1.36 ? "path" : "moss";
     // Running already increases the cadence. Keep the same gentle volume.
     const strength = clamp(speed / walkSpeed, 0.4, 1) * (1 - night * 0.22);
@@ -234,7 +236,8 @@ const valleySounds = (() => {
     if (bus && bus.context === context) mix();
     step(me, speed, night);
     for (const g of guests.values())
-      if (g.state) step(g.model, g.state.s, night);
+      if (g.state && g.model.root.visible && !g.state.h?.mode)
+        step(g.model, g.state.s, night);
   }
   // The recurring duet keeps its pitch and tempo. Other animals respond
   // to a change in behaviour, with a rest if a walker paces on a boundary.
@@ -330,5 +333,13 @@ const valleySounds = (() => {
         break;
     }
   }
-  return { enable, reset, chime, move, animal, visit };
+  const melody = [0, 4, 7, 11, 9, 7, 4, 2, 0, 2, 4, 7, 4, 2, -3, -5];
+  function record() {
+    if (!ready("record", 0.39)) return;
+    const i = Math.floor((cycle() * 1800) / 0.42) % melody.length;
+    const { x, z } = me.root.position;
+    play("drop", x, z, 0.075, 0.63 * 2 ** (melody[i] / 12));
+    if (i % 4 === 0) play("drop", x, z, 0.048, 0.31, 0.06);
+  }
+  return { enable, reset, chime, move, animal, visit, record };
 })();
