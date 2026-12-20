@@ -246,11 +246,9 @@ function follow(p, dt) {
   // composition when the two get close, on either side of one another.
   // Look down over the tail and the next landing. The lens follows the
   // waterline, leaving the hop arc free to move within the frame.
-  const overhead = max(
-    me.water.swim,
-    smooth((2.55 - bankDistance(p.x, p.z)) / 2.7),
-  );
-  const under = me.water.swim > 0 && abs(p.z) < 6;
+  const afloat = me.water.pad || me.water.hop?.afloat ? 1 : me.water.swim;
+  const overhead = max(afloat, smooth((2.55 - bankDistance(p.x, p.z)) / 2.7));
+  const under = afloat > 0 && abs(p.z) < 6;
   const angle = pitch + overhead * 0.33 * (1 - smooth((pitch - 0.45) / 0.64));
   const room =
     clamp((zoom - 1.8) * 0.5, 0, 0.85) *
@@ -375,8 +373,7 @@ function follow(p, dt) {
   // has cleared the far rail, including when heading back upstream.
   if (under) {
     const gap = abs(across(p.x, p.z));
-    const duck =
-      me.water.swim * (1 - smooth((gap - 4.65) / max(2.5, zoom - 1.6)));
+    const duck = afloat * (1 - smooth((gap - 4.65) / max(2.5, zoom - 1.6)));
     if (duck > 0) {
       const u = sin(yaw),
         v = cos(yaw);
@@ -389,7 +386,7 @@ function follow(p, dt) {
         vec(p.x + u * trail, p.y + h, p.z + v * trail),
         duck,
       );
-      target.lerp(vec(p.x, p.y + 0.39, p.z), duck);
+      target.lerp(vec(p.x, p.y + (me.water.pad ? 0.71 : 0.39), p.z), duck);
     }
   }
   camera.lookAt(target);
@@ -427,7 +424,11 @@ function frame(now) {
     let { x, z, r } = guest.state,
       k = 1 - Math.exp(-dt * 13),
       a = r - partner.root.rotation.y;
-    partner.root.position.lerp(vec(x, floor(x, z, guest.state.swim > 0), z), k);
+    if (!guest.state.ride)
+      partner.root.position.lerp(
+        vec(x, floor(x, z, guest.state.swim > 0 || guest.state.air > 0), z),
+        k,
+      );
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
     swimming.remote(partner, guest.state, k, dt);
   }

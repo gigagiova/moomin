@@ -1181,6 +1181,7 @@ function walker(mamma) {
     move(speed, dt, night, t, companion) {
       const w = this.water,
         { swim, air } = w;
+      const riding = w.pad ? min(1, w.pad.speed / 1.6) : 0;
       const tilt = swim * (1.035 + 0.034 * w.effort * cos(2 * w.phase));
       skin.rotation.x = -tilt;
       skin.rotation.z =
@@ -1192,7 +1193,7 @@ function walker(mamma) {
       );
       nap.visible = root.position.distanceToSquared(camera.position) < 70;
       const idle = t + (mamma ? 0 : 1.91);
-      const stride = w.hop || air || swim ? 0 : speed / walkSpeed;
+      const stride = w.pad || w.hop || air || swim ? 0 : speed / walkSpeed;
       amount += (min(1, stride) - amount) * (1 - Math.exp(-dt * 12));
       phase += dt * min(stride * 11.1, 16);
       const step = sin(phase) * amount,
@@ -1203,7 +1204,7 @@ function walker(mamma) {
       pelvis.position.y = 0.037 * rise - stretch * 0.43;
       pelvis.position.x = step * 0.038;
       pelvis.rotation.z = step * 0.044;
-      pelvis.rotation.x = -0.028 * amount;
+      pelvis.rotation.x = -0.028 * amount - 0.075 * riding;
       // When the two stop side by side, turn and lean a little toward
       // each other. Use the actual positions so either can walk on the left.
       let lean = 0;
@@ -1278,6 +1279,7 @@ function walker(mamma) {
             0.066 * rise +
             (i ? 0.34 * night * (1 - swim) : 0) +
             0.58 * swim +
+            riding * (0.53 + 0.09 * sin(idle * 4)) +
             0.77 * air);
       }
       for (let i = 0; i < 2; i++) {

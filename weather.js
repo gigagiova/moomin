@@ -352,6 +352,13 @@ const waterMat = new T.ShaderMaterial({
     // shallows into the current along both channels on the same mesh.
     float shelter=smoothstep(3.,9.,p.y)*(1.-smoothstep(18.9,21.5,p.x))
                   *smoothstep(1.,4.,p.x)*(1.-smoothstep(24.,26.,p.y));
+    // A ridden leaf casts its halo on the river as well as in the pond.
+    float d=10.;
+    if(dist<50.){
+      for(int i=0;i<${lilyPads.length};i++){
+        d=min(d,length(p-pads[i].xy)-pads[i].z);
+      }
+    }
     vec3 pool=vec3(0.);
     if(shelter>0.){
       // Short ripples cross in the sheltered basin. The long streaks
@@ -373,10 +380,6 @@ const waterMat = new T.ShaderMaterial({
       pool=mix(pool,sky,clamp(pow(1.-abs(dir.y),3.)*.67+.38*smoothstep(.43,.75,ripple),0.,1.));
       float canopy=texture2D(shadeMap,.5+(p+dir.xz*(.3+1.6*ripple))/320.).r;
       pool*=.59+.41*canopy;
-      float d=10.;
-      for(int i=0;i<${lilyPads.length};i++){
-        d=min(d,length(p-pads[i].xy)-pads[i].z);
-      }
       pool*=.48+.52*smoothstep(-.03,.31,d);
       float lap=min((.71-level)*3.9,d)+.04*sin(5.*p.x+time*2.)+.13*(eddy-.5);
       float rim=(1.-smoothstep(.009,.046,abs(lap-.095)))*smoothstep(.33,.71,glints.r);
@@ -432,6 +435,7 @@ const waterMat = new T.ShaderMaterial({
     c=mix(c,mix(vec3(1.02,1.33,1.23),vec3(.202,.28,.574),night),min(1.,foam));
     vec3 mist=fog+mix(vec3(.17,.18,.09),vec3(.032,.009,.014),night);
     mist=mix(mist,vec3(1.,.51,.34),.75*dusk);
+    c*=.48+.52*smoothstep(-.03,.31,d);
     c=mix(c,pool,shelter)*occlusionAt(point);
     gl_FragColor=vec4(mix(c,mist,smoothstep(48.,189.,dist)),1.);
   }`,

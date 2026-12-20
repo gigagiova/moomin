@@ -3,6 +3,7 @@
 const swimming = (() => {
   const button = $("#hop");
   const reach = 2.86;
+  let taught = false;
   function padAt(x, z) {
     return pond.pads.find(
       (p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r * 0.93) ** 2,
@@ -11,6 +12,7 @@ const swimming = (() => {
   function make() {
     return {
       pad: null,
+      ride: null,
       hop: null,
       air: 0,
       swim: 0,
@@ -24,31 +26,41 @@ const swimming = (() => {
   function reset(actor) {
     const p = actor.root.position;
     const w = (actor.water = make());
-    w.pad = padAt(p.x, p.z);
-    if (w.pad) p.y = w.pad.level;
-    else if (p.y === 0) w.swim = 1;
+    w.pad = (p.y === 0 && padAt(p.x, p.z)) || null;
+    if (w.pad) {
+      w.ride = lilies.board(w.pad, p);
+      p.y = w.pad.level;
+    } else if (p.y === 0) w.swim = 1;
+  }
+  function canHop(p, w) {
+    return (
+      w.pad ||
+      pondEdge(p.x, p.z) <= 1.45 ||
+      ((p.y === 0 ||
+        abs(along(p.x, p.z)) > 5.47 ||
+        abs(across(p.x, p.z)) > 1.825) &&
+        pond.pads.some((pad) => hypot(pad.x - p.x, pad.z - p.z) <= reach))
+    );
   }
   // Start with the aim direction. A still player can hop along the chain
   // just by tapping Hop again. A tap on the scenery selects a specific pad.
-  function jump(selected) {
+  function jump(selected, aim) {
     const { root, water: w } = me,
       p = root.position;
-    if (
-      !entrance.hidden ||
-      $("dialog").open ||
-      w.hop ||
-      pondEdge(p.x, p.z) > 1.45
-    )
-      return;
+    if (!entrance.hidden || $("dialog").open || w.hop || !canHop(p, w)) return;
     const move = walkingVelocity(),
       directed = move.lengthSq() > 0;
-    const a = directed ? Math.atan2(-move.x, -move.z) : root.rotation.y;
+    const a = aim
+      ? Math.atan2(p.x - aim.x, p.z - aim.z)
+      : directed
+        ? Math.atan2(-move.x, -move.z)
+        : root.rotation.y;
     const u = -sin(a),
       v = -cos(a);
     let best = -Infinity,
       target;
     for (const pad of pond.pads) {
-      if (pad === w.pad || (selected && pad !== selected)) continue;
+      if (aim || pad === w.pad || (selected && pad !== selected)) continue;
       const dx = pad.x - p.x,
         dz = pad.z - p.z,
         dist = hypot(dx, dz);
@@ -65,45 +77,40 @@ const swimming = (() => {
     if (selected && !target) return;
     let x = p.x,
       z = p.z;
+    const afloat = !!w.pad || !!target || p.y === 0;
     if (target) {
-      ({ x, z } = target);
-      if (!roomToStand(x, z, 0.5)) {
-        // Share the leaf. The open lobes are either side of the notch,
-        // clear of the blossom on the far edge.
-        for (const a of [1.32, -1.32, 2.4]) {
-          const angle = a - target.node.rotation.y;
-          const u = x + 0.56 * cos(angle),
-            v = z + 0.56 * sin(angle);
-          if (hypot(p.x - u, p.z - v) <= reach && roomToStand(u, v, 0.5)) {
-            x = u;
-            z = v;
-            break;
-          }
-        }
-      }
+      const seat = lilies.landing(target, p, reach);
+      if (!seat) return;
+      ({ x, z } = seat);
     } else {
       // Check the whole arc so a hop cannot skip a tree trunk or a wall.
       for (let i = 1; i <= 16; i++) {
         const nextX = p.x + u * 0.125 * i,
           nextZ = p.z + v * 0.125 * i;
-        if (!valid(nextX, nextZ)) break;
+        if (!valid(nextX, nextZ, afloat)) break;
         x = nextX;
         z = nextZ;
       }
     }
     const distance = hypot(x - p.x, z - p.z);
-    if (distance < 0.1) return;
+    if (distance < 0.1 || (w.pad && padAt(x, z) === w.pad)) return;
     const heading = Math.atan2(p.x - x, p.z - z);
     w.hop = {
       from: p.clone(),
       x,
       z,
+      target,
+      offsetX: target ? x - target.x : 0,
+      offsetZ: target ? z - target.z : 0,
+      afloat,
       heading,
       elapsed: 0,
       duration: 0.35 + 0.089 * distance,
     };
     if (w.pad) w.pad.pressed = 0.68;
     else if (w.swim) pond.splash(p.x, p.z, 0.52);
+    w.ride = null;
+    w.pad = null;
     w.speed = 0;
   }
   function tap(e) {
@@ -120,6 +127,7 @@ const swimming = (() => {
     const point = ray.ray.intersectPlane(new T.Plane(up, -0.1), vec());
     const pad = point && padAt(point.x, point.z);
     if (pad) jump(pad);
+    else if (point && me.water.pad) jump(null, point);
   }
   // A second finger can press Hop while the first is still captured by
   // the joystick. Mobile browsers may suppress the corresponding click.
@@ -165,7 +173,7 @@ const swimming = (() => {
         dz = z - pad.z,
         d = hypot(dx, dz);
       if (d < pad.r + 0.1 && d > 0) {
-        const radius = min(pad.r + 0.1, hypot(p.x - pad.x, p.z - pad.z) + s);
+        const radius = pad.r + 0.1;
         x = pad.x + (radius * dx) / d;
         z = pad.z + (radius * dz) / d;
       }
@@ -181,19 +189,34 @@ const swimming = (() => {
   function position(move, dt) {
     const { root, water: w } = me,
       p = root.position;
+    lilies.move(move, dt);
     let speed = move.length();
+    let riding = w.pad;
     if (w.hop) {
       const h = w.hop;
       h.elapsed += dt;
+      if (h.target) {
+        h.x = h.target.x + h.offsetX;
+        h.z = h.target.z + h.offsetZ;
+      }
       const f = min(1, h.elapsed / h.duration);
       const x = h.from.x + (h.x - h.from.x) * f,
         z = h.from.z + (h.z - h.from.z) * f;
-      speed = hypot(h.x - h.from.x, h.z - h.from.z) / h.duration;
-      p.set(x, floor(x, z), z);
+      speed = min(6, hypot(h.x - h.from.x, h.z - h.from.z) / h.duration);
+      p.set(x, floor(x, z, h.afloat), z);
       steer(root, h.heading, dt * 14);
       w.air = 4 * f * (1 - f);
-      if (f === 1) w.hop = null;
-    } else if (!w.pad && p.y === 0) {
+      if (h.afloat && abs(across(x, z)) < 2.1 && abs(along(x, z)) < 3)
+        w.air *= 0.26;
+      if (f === 1) {
+        riding = h.target || (p.y === 0 ? padAt(p.x, p.z) : null);
+        w.hop = null;
+      }
+    } else if (w.ride) {
+      lilies.seat(p, w.ride);
+      if (speed) steer(root, Math.atan2(-move.x, -move.z), dt * 10);
+      speed = min(2.8, w.pad.speed);
+    } else if (p.y === 0) {
       speed = stroke(w, root, move, dt);
     } else {
       w.speed = w.effort = w.rudder = 0;
@@ -206,27 +229,33 @@ const swimming = (() => {
         p.set(next.x, floor(next.x, next.z), next.z);
       }
     }
-    const edge = pondEdge(p.x, p.z);
-    const hide = edge > 1.45 && !w.hop;
+    const hide = !canHop(p, w) && !w.hop;
     if (button.hidden !== hide) button.hidden = hide;
-    const swim = p.y === 0 && !w.hop && !padAt(p.x, p.z);
+    const swim = p.y === 0 && !w.hop && !riding;
     const blend = clamp(w.swim + dt * (swim ? 4.7 : -5.8), 0, 1);
-    update(me, blend, w.air, dt);
+    update(me, blend, w.air, dt, riding);
     return speed;
   }
 
-  function update(actor, blend, air, dt) {
+  function update(actor, blend, air, dt, pad = null) {
     const w = actor.water,
       p = actor.root.position;
-    const pad =
-      air || blend > 0.5 || bankDistance(p.x, p.z) > 0 ? null : padAt(p.x, p.z);
     if (pad) {
       if (pad !== w.pad) {
         pad.pressed = 1;
         pond.splash(pad.x, pad.z, pad.r * 1.27);
+        if (actor === me && !taught) {
+          taught = true;
+          notify(
+            touchScreen
+              ? "Drag to steer · Tap water to hop off"
+              : "WASD to steer · Click water to hop off",
+          );
+        }
       }
+      if (!w.ride || w.ride.id !== pad.id) w.ride = lilies.board(pad, p);
       p.y = pad.level;
-    }
+    } else w.ride = null;
     if (blend > 0 && !w.swim) {
       pond.splash(p.x, p.z, 0.66);
       valleySounds.animal("splash", p.x, p.z);
@@ -240,6 +269,7 @@ const swimming = (() => {
   // Pack the stroke into normal movement messages. Interpolate through
   // the wrap from 2π to zero, including on slow or irregular connections.
   function packet(w) {
+    if (w.ride) return { ride: w.ride };
     if (!w.swim && !w.air) return {};
     return {
       swim: w.swim,
@@ -251,6 +281,13 @@ const swimming = (() => {
   }
   function remote(actor, state, k, dt) {
     const w = actor.water;
+    if (state.ride) {
+      w.ride = state.ride;
+      lilies.seat(actor.root.position, w.ride);
+      update(actor, 0, 0, dt, pond.pads[w.ride.id]);
+      return;
+    }
+    w.ride = null;
     if (
       !w.swim &&
       !w.air &&

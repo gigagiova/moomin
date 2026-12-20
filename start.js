@@ -60,6 +60,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "critters",
     "sounds",
     "wildlife",
+    "lilies",
     "swimming",
     "input",
     "walk",

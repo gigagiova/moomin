@@ -645,7 +645,7 @@ function woodland() {
   // Frame the new water from the far shore, beyond the last landing.
   tree(18.47, 10.48, 7.7, false);
   // Face the squirrel's run along the dry bank toward the south trail.
-  tree(18.71, 18.33, 6.6, false, -0.57);
+  tree(19.75, 18.33, 6.6, false, -0.57);
   tree(4.44, 22.02, 6.2, false);
 }
 woodland();

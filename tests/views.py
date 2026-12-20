@@ -173,8 +173,9 @@ with sync_playwright() as pw:
             }
             const [x,z,r] = guest
             const s = walking ? walkSpeed : 0
-            other = demo.state = {x,z,r,s,swim:floor(x,z)===0?1:0}
             partner.root.position.set(x,floor(x,z),z)
+            swimming.reset(partner)
+            other = demo.state = {x,z,r,s,...swimming.packet(partner.water)}
             partner.root.rotation.y = r
             partner.root.visible = true
             const dt = 1/16

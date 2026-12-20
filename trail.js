@@ -15,6 +15,7 @@
     theatre: 0xcc5142,
     comet: 0x474078,
     herbarium: 0x38856b,
+    pond: 0x238477,
   };
   const outline = new T.Shape();
   outline.moveTo(-0.12, -0.093);
@@ -51,6 +52,25 @@
         5,
       );
     switch (id) {
+      case "pond":
+        bead(0x9cd45c, 0, -0.055, 0.129, 0.032);
+        for (let i = -2; i <= 2; i++) {
+          const petal = oval(
+            parent,
+            abs(i) === 2 ? 0xff8eab : i ? 0xffbfd2 : milk,
+            i * 0.036,
+            0.027 - abs(i) * 0.019,
+            0.016,
+            0.03,
+            0.071,
+            0.016,
+            10,
+            7,
+          );
+          petal.rotation.z = -i * 0.55;
+        }
+        oval(parent, honey, 0, -0.028, 0.034, 0.033, 0.022, 0.014);
+        break;
       case "camp":
         line([
           [-0.09, -0.061],
@@ -139,12 +159,14 @@
         5,
       );
     to.forEach((id, i) => {
-      const target = story.sites.find((s) => s.sound === id);
+      const target =
+        id === "pond" ? lilyPond : story.sites.find((s) => s.sound === id);
       const arm = group(root);
       arm.position.y = h - 0.344 * i;
       arm.rotation.order = "YXZ";
       arm.rotation.y = Math.atan2(z - target.z, target.x - x);
       arm.rotation.z = 0.036 + 0.057 * sin(i * 4 + x);
+      if (id === "pond") arm.scale.setScalar(1.32);
       solid(arm, arrow, signPaint[id], 0, 0, -0.026);
       for (const side of [-1, 1]) {
         const face = group(arm);
@@ -156,6 +178,7 @@
     });
   }
   pointer(-3.64, 14.72, "comet", "tea");
+  pointer(0.31, 11.45, "pond");
   pointer(8.42, -9.41, "tea", "sea", "camp");
   pointer(-17, 11, "comet", "camp");
   pointer(-24.8, -11.8, "comet", "tea");

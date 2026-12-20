@@ -128,10 +128,12 @@ function headland() {
 headland();
 
 function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
-  // Keep the mouths of both channels and the central swimming lane open.
+  // Keep a full leaf's radius plus clearance along the central line
+  // through the three arches. Leave the meandering swim route open too.
   if (
     bankDistance(x, z) < r * 0.8 ||
-    (abs(z) < 5 && min(abs(z - river(x)), abs(z)) < r * 1.14 + 0.26)
+    (abs(z) < 5 &&
+      (abs(z - river(x)) < r * 1.14 + 0.26 || abs(z) < r * 1.12 + 1.24))
   ) {
     // A skipped stone still uses its tint, width and rotation draws.
     rand();
@@ -164,7 +166,7 @@ for (const [x, z, r] of [
   [6, -3.02, 1.1],
   [12, -2.62, 1.23],
   [-3.46, 10.43, 0.59],
-  [1.43, 12.76, 0.46],
+  [1.65, 12.16, 0.46],
 ])
   boulder(x, ground(x, z) - 0.06, z, r, 0.79);
 

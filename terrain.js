@@ -45,10 +45,18 @@ const path = (z) =>
     : z < -5
       ? 3.12 + 7.88 * smooth((-z - 5) / 14) + 1.03 * sin((-z - 5) * 0.36)
       : bridgeX(z);
+const lilyTrail = (z) =>
+  18.45 + 0.25 * sin((z - 14) * 0.7) - 1.94 * smooth((z - 17.5) / 7);
 const road = (x, z) =>
   min(
     hillRoad(x, z),
     abs(x - path(z)) * (z < -6 ? 0.83 : 1),
+    // A fork in the starting path leads down to the first lily. Carve
+    // both banks so the route continues towards the coastal trail.
+    x > -1 && x < 5 ? 1.32 * abs(z - 13.68 + 0.29 * sin(0.94 * x)) : 99,
+    x > 14 && x < 21
+      ? 1.37 * abs(x - lilyTrail(z)) + max(0, 14.1 - z, z - 25.5)
+      : 99,
     x > 2 ? abs(z + 6.6 + 1.7 * sin(x * 0.38)) : 99,
     z < -6 ? abs(x - shore(z) + 5.24 + 0.28 * sin(z * 0.53)) + 0.31 : 99,
     // Take the south trail around the lake to the coastal meadow.
@@ -184,6 +192,12 @@ function ground(x, z) {
   if (edge < 3.65) {
     const bank = max(-1.32, edge * 0.51);
     y += (min(y, bank) - y) * (1 - smooth((edge - 0.48) / 3.17));
+  }
+  if (x > 14 && edge > 0 && edge < 5.2) {
+    // Let the landing climb alongside the water before joining the high path.
+    const grade =
+      (1 - smooth((road(x, z) - 0.58) / 1.77)) * smooth((x - 14) / 2);
+    y += (min(y, edge * 0.47) - y) * grade * (1 - smooth((edge - 2.7) / 2.5));
   }
   return y;
 }

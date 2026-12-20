@@ -58,28 +58,15 @@ $("#room").onclick = () => {
 $("#close").onclick = () => panel.close();
 function roomToStand(x, z, radius) {
   for (const { state } of guests.values()) {
-    if (state && hypot(x - state.x, z - state.z) < radius) return false;
+    if (!state) continue;
+    const seat = state.ride;
+    if (seat) {
+      const pad = pond.pads[seat.id];
+      if (hypot(pad.x + seat.x - x, pad.z + seat.z - z) < radius) return false;
+    } else if (hypot(state.x - x, state.z - z) < radius) return false;
   }
   return true;
 }
-$("#visit-pond").onclick = () => {
-  resetInput();
-  // Give the host and a friend different first choices even when they
-  // both use the shortcut before receiving the other's next position.
-  const spots = hosting ? [13.72, 12.82, 14.62] : [12.82, 13.72, 14.62];
-  const x = 3.42,
-    z = spots.find((v) => valid(x, v) && roomToStand(x, v, 0.83)) ?? spots[0];
-  place(x, z);
-  const first = pond.pads[0];
-  me.root.rotation.y = yaw = Math.atan2(x - first.x, z - first.z);
-  pitch = view.pitch;
-  zoom = previousDistance = view.distance;
-  framing = undefined;
-  lift = 0;
-  panel.close();
-  $("#room").blur();
-  document.body.classList.add("walking");
-};
 $("#leave").onclick = () => {
   $("#code").value = "";
   end();
@@ -87,7 +74,7 @@ $("#leave").onclick = () => {
 
 function regroup(slot = 1) {
   if (!other) return;
-  const afloat = other.swim > 0.5;
+  const afloat = other.swim > 0.5 || !!other.ride;
   for (let i = 0; i < 64; i++) {
     const n = (slot + i - 1) % 64;
     const angle = n * 2.4,
@@ -147,6 +134,7 @@ function end(message = "") {
   clearTimeout(copyTimer);
   clearTimeout(toastTimer);
   resetPresence();
+  lilies.reset();
   wildlife.reset();
   valleySounds.reset();
   old?.destroy();
@@ -264,11 +252,19 @@ function onPacket(id, d) {
     d.s > 6.01
   )
     return;
-  if (!hosting && id === link.peer)
+  if (d.ride && !lilies.validSeat(d.ride)) delete d.ride;
+  if (d.ride) guest.lastPush = performance.now();
+  if (!hosting && id === link.peer) {
+    if (d.pads) lilies.receive(d.pads);
     offset = d.time * 1800 - 370 - (Date.now() - start) / 1000;
+  }
   if (!guest.state) {
     guest.model.root.visible = true;
-    guest.model.root.position.set(d.x, floor(d.x, d.z, d.swim > 0), d.z);
+    guest.model.root.position.set(
+      d.x,
+      floor(d.x, d.z, d.swim > 0 || !!d.ride || d.air > 0),
+      d.z,
+    );
     guest.model.root.rotation.y = d.r;
     swimming.reset(guest.model);
   }
@@ -307,7 +303,7 @@ function connect(c) {
         ];
         const g = addGuest({ ...d, id });
         if (!g) return;
-        c.send({ kind: "welcome", roster });
+        c.send({ kind: "welcome", roster, pads: lilies.snapshot() });
         broadcast(describe(id, g.name, g.mamma), id);
         return;
       }
@@ -329,6 +325,7 @@ function connect(c) {
       if (d.kind === "welcome" && !guests.size && Array.isArray(d.roster)) {
         clearTimeout(deadline);
         arrivalSlot = d.roster.length;
+        lilies.receive(d.pads, true);
         // Data and media use separate transports. Start calls only after
         // both ends have installed the other player's locket and audio node.
         d.roster.forEach(addGuest);
@@ -373,10 +370,17 @@ function openRoom() {
   sendState = (now, p, r, s) => {
     if (!guests.size || now - lastSent < 50) return;
     const time = cycle();
+    const pads = hosting && lilies.changes();
+    const ride = me.water.ride;
     if (
       !s &&
       previous &&
       !previous.s &&
+      !pads &&
+      !ride?.u &&
+      !ride?.v &&
+      previous.pad === ride?.id &&
+      !previous.pushing &&
       previous.swim === me.water.swim &&
       previous.x === p.x &&
       previous.z === p.z &&
@@ -395,8 +399,19 @@ function openRoom() {
       time,
       size: guests.size,
       swim: me.water.swim,
+      pad: ride?.id,
+      pushing: !!(ride?.u || ride?.v),
     };
-    broadcast({ x: p.x, z: p.z, r, s, time, ...swimming.packet(me.water) });
+    const message = {
+      x: p.x,
+      z: p.z,
+      r,
+      s,
+      time,
+      ...swimming.packet(me.water),
+    };
+    if (pads) message.pads = pads;
+    broadcast(message);
   };
   copy.hidden = false;
   $("#meet").hidden = true;

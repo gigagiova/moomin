@@ -2,8 +2,13 @@
 // are baked with it, so they all give together under a landing.
 const pond = (() => {
   const { x, z, width, depth } = lilyPond;
-  const { root, layer, respond } = story.site("Lily pond", x, z, 46);
+  const { root } = story.site("Lily pond", x, z, 46);
   root.position.y = 0;
+  // The bank can leave the draw range while a leaf is still travelling
+  // downstream. Bake and cull the six moving leaves independently.
+  const fleet = story.site("Water lilies", 0, 0, Infinity);
+  fleet.roaming = true;
+  fleet.root.position.y = 0;
   const { oval, cord, patch } = story;
 
   function leaf(parent, r, big, shade) {
@@ -138,13 +143,27 @@ const pond = (() => {
   }
 
   const pads = lilyPads.map(([px, pz, r, angle], i) => {
-    const node = layer(root);
-    node.position.set(px - x, 0, pz - z);
-    node.rotation.y = angle;
+    const node = fleet.layer(fleet.root);
+    node.position.set(px, 0, pz);
+    node.rotation.set(0, angle, 0, "ZXY");
     leaf(node, r, true, i % 2 ? 0x63b94d : 0x81bf46);
     // Keep an open landing spot between the flower and the split.
     lily(node, -r * 0.62, 0.088 * r, -r * 0.35, i === 2 ? 1.2 : 0.88, i % 2);
-    return { node, x: px, z: pz, r, level: 0.1 * r, pressed: 0 };
+    return {
+      id: i,
+      node,
+      x: px,
+      z: pz,
+      r,
+      level: 0.1 * r,
+      pressed: 0,
+      vx: 0,
+      vz: 0,
+      speed: 0,
+      wake: 0,
+      targetX: px,
+      targetZ: pz,
+    };
   });
 
   // Fringes of little leaves grow in the quiet coves. Leave the two
@@ -283,15 +302,31 @@ const pond = (() => {
     if (ripples.length >= rings.instanceMatrix.count) ripples.shift();
     ripples.push({ u, v, r, age: 0 });
   }
-  respond((time, nearest, night, dt) => {
-    for (let i = 0; i < pads.length; i++) {
-      const pad = pads[i];
-      pad.pressed *= Math.exp(-dt * 5);
-      const dip = 0.051 * pad.pressed;
-      pad.node.position.y = 0.014 * sin(time * 1.9 + i * 2.5) - dip;
-      pad.level = pad.node.position.y + pad.r * 0.1;
+  function floatLeaf(pad, dt) {
+    const { id, node, x, z, r, vx, vz, speed } = pad;
+    waterMat.uniforms.pads.value[id].set(x, z, r);
+    node.visible =
+      (me.root.position.x - x) ** 2 + (me.root.position.z - z) ** 2 < 46 ** 2;
+    pad.pressed *= Math.exp(-dt * 5);
+    const bob =
+      0.014 * sin(clockTime.value * 1.9 + id * 2.5) - 0.051 * pad.pressed;
+    node.position.set(x, bob, z);
+    // The lip lifts into the current. Keep the centre under the rider.
+    node.rotation.z = vx * 0.016;
+    node.rotation.x = -vz * 0.016;
+    pad.level = bob + r * 0.1;
+    if (!node.visible || speed < 0.15) return;
+    pad.wake -= speed * dt;
+    if (pad.wake > 0) return;
+    pad.wake = 0.46;
+    for (const side of [-1, 1]) {
+      splash(
+        x - ((0.73 * vx + side * 0.68 * vz) * r) / speed,
+        z - ((0.73 * vz - side * 0.68 * vx) * r) / speed,
+        0.29 + 0.052 * speed,
+      );
     }
-  });
+  }
   // Wake rings must still advance far upriver when this site is culled.
   function moveWake(dt) {
     if (!ripples.length && !rings.count) return;
@@ -310,5 +345,5 @@ const pond = (() => {
     }
     if (rings.count) rings.instanceMatrix.needsUpdate = true;
   }
-  return { pads, splash, moveWake };
+  return { pads, splash, moveWake, floatLeaf };
 })();

@@ -35,13 +35,15 @@ While you walk, each friend’s username and video follow their character. Turn 
 
 [Catch the sunlight in the flowers](views/sunshine.png) · [Watch the lanterns come on](views/dusk.png) · [Cross the western bridge](views/west.png) · [Visit the windmill at night](views/windmill.png)
 
-## Swim across the lily pond
+## Ride a lily pad
 
-Turn right from the starting path, or open **… → Visit lily pond** to go straight to the bank. Tap a nearby giant leaf to jump to it. Tap **Hop** or press **Space** repeatedly to follow the six leaves across. Each one dips when you land.
+Follow the green arrow with the pink lily to the right of the starting path. The fork leads down to the pond. Tap a giant leaf, tap **Hop** or press **Space** to jump aboard. The path on the far bank continues to the coast.
 
-Walk into the pond or step off a leaf to start swimming. Use the right-hand joystick or WASD to steer. Each sweep of your tail pushes you forward and leaves a ripple. Release to glide, then tap **Hop** to climb onto the nearest leaf in reach. You can swim straight back onto either bank.
+**Drag the right-hand flower or use WASD to steer the whole leaf.** Push farther or hold Shift to go faster. Let go to coast to a stop. A friend can hop onto the same leaf and steer too. If you both steer, the leaf follows your combined direction. Leaves stay where you park them for the duration of the room.
 
-For a loop, swim past [the giant lilies](views/pond.jpg) toward the tree on the little island. Take one channel out to the river and come back through the other. For a longer swim, follow the river west [under all three bridges](views/underpass.jpg). You can swim below a friend walking across the planks.
+Tap open water to hop off and swim with your tail. Tap a nearby pad to switch leaves, or aim at the shore and press **Hop** or **Space** to jump onto land. You can also follow the original six leaves across by pressing **Hop** repeatedly while standing still.
+
+Ride or swim past [the giant lilies](views/pond.jpg) toward the tree on the little island. Take one channel out to the river and come back through the other. For a longer trip, follow the river west [under all three bridges](views/underpass.jpg).
 
 ![The two channels to the river on either side of the birch island](views/channels.jpg)
 
@@ -103,7 +105,7 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `home.js` loads and saves the device profile and handles installation. `manifest.webmanifest` launches the lobby. `service-worker.js` offers a retry page when the network is down.
 - `start.js` checks WebGL 2 availability before loading the game. `world.js` creates the renderer, shared textures and lights. If the frame rate stays low, the game reduces the drawing resolution and restores it when there is enough headroom.
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` draws the sky, drifting pollen and reflections on the water.
-- `pond.js` draws the lilies, shallows and a shared pool of wake rings. `swimming.js` handles jumps, landings and tail propulsion. The stroke and hop travel with the usual multiplayer movement updates.
+- `pond.js` draws the lilies, shallows and wake rings. `swimming.js` handles jumps, landings and tail propulsion. `lilies.js` combines rider steering on the room host and moves leaves around banks and piers. The host shares positions with new arrivals and sends changes with normal movement updates.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse.
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
 - `storybook.js` merges each discovery into a static mesh and a few moving parts. It skips distant fine detail. `camp.js`, `magic.js`, `teatime.js`, `seaside.js`, `observatory.js`, `fartrails.js` and `trail.js` model the places along the routes.
@@ -127,7 +129,7 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 - `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and video frames when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
-- `python tests/pond.py` checks the lily crossing, both tails, coasting, steering, the swim through both channels and camera clearance under every arch. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
+- `python tests/pond.py` checks the marked path, lily crossing, steering and dismounts, both tails, both channels and camera clearance while riding and swimming under all three bridges. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.

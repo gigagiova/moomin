@@ -64,6 +64,13 @@ with sync_playwright() as pw:
     a.wait_for_function("!copy.disabled", timeout=20000)
     code = a.evaluate("code")
     assert a.evaluate("!!peer && !!peer.open")
+    # Park a leaf elsewhere before the room has any guests. The landing
+    # positions must be part of the welcome even with no current rider.
+    a.evaluate('place(5.52,13.7);yaw=PI;keys.add("KeyW")')
+    a.wait_for_function("pond.pads[0].z>15", timeout=6000)
+    a.evaluate("keys.clear(); place(-.85,13.8)")
+    a.wait_for_function("!pond.pads[0].speed")
+    parked = a.evaluate("pond.pads[0].z")
     for p in pages[1:]:
         p.evaluate('code=>{$("#code").value=code;$("#enter").click()}', code)
     for p in pages:
@@ -77,6 +84,9 @@ with sync_playwright() as pw:
             count - 1,
         )
     print(count, "simultaneous players and repeated characters passed")
+    for p in pages:
+        assert abs(p.evaluate("pond.pads[0].z") - parked) < 0.01
+    print("Unoccupied leaf position shared with all arrivals")
     d.evaluate("place(-62,73)")
     for p in [a, c]:
         p.wait_for_function(

@@ -210,8 +210,14 @@ with sync_playwright() as pw:
     print("bridge crossing passed")
     # Float a video call through the crossing. The remote rig must receive
     # the arc, settle on the leaf and then start the same swimming stroke.
-    c.evaluate('$("#visit-pond").click()')
-    a.evaluate('$("#visit-pond").click()')
+    for i, player in enumerate(pages):
+        player.evaluate(
+            """i=>{
+            resetInput();place(3.35,13.8+i*.85)
+            yaw=me.root.rotation.y=-PI/2
+        }""",
+            i,
+        )
     c.wait_for_function("other.x>3 && other.z>13")
     assert c.evaluate("abs(me.root.position.z-other.z)>.8")
     a.evaluate('$("#hop").click()')
@@ -220,12 +226,34 @@ with sync_playwright() as pw:
     c.evaluate('$("#hop").click()')
     a.wait_for_function("partner.water.pad===pond.pads[0]")
     assert a.evaluate("me.root.position.distanceTo(partner.root.position)>.48")
-    a.evaluate('yaw=PI;keys.add("KeyW")')
+    # Either rider can steer. The guest controls the shared leaf first,
+    # then the host turns without losing the passenger or their video.
+    c.evaluate('yaw=PI;keys.add("KeyW")')
+    a.wait_for_function("pond.pads[0].z>15.45", timeout=6000)
+    c.evaluate("keys.clear()")
+    c.wait_for_function("pond.pads[0].z>15.4 && pond.pads[0].speed<.03")
+    a.evaluate('yaw=-PI/2;keys.add("KeyW")')
+    c.wait_for_function("pond.pads[0].x>7.5", timeout=6000)
+    a.evaluate("keys.clear()")
+    for p in pages:
+        p.wait_for_function("pond.pads[0].speed<.02 && !other.s", timeout=8000)
+        assert p.evaluate("""()=>{
+          const pad=pond.pads[0],distance=me.root.position.distanceTo(partner.root.position)
+          return me.water.pad===pad && partner.water.pad===pad &&
+            distance>.48 && distance<.63 && theirs.videoWidth && !locket.hidden &&
+            [me,partner].every(m=>abs(m.root.position.y-pad.level)<.01)
+        }""")
+    assert abs(a.evaluate("pond.pads[0].x") - c.evaluate("pond.pads[0].x")) < 0.02
+    print("Both players steered the same moving lily during a two-way call")
+    a.evaluate('yaw=PI;keys.add("KeyW");swimming.jump()')
     c.wait_for_function("partner.water.swim>.8 && partner.water.effort>.6")
     a.evaluate("keys.clear()")
     c.wait_for_function("other.s===0 && partner.water.swim>.95")
+    assert c.evaluate("me.water.pad===pond.pads[0] && !me.water.swim")
     assert c.evaluate("theirs.videoWidth>0 && !locket.hidden && !!source")
-    print("Remote hop, pad landing and tail swimming during two-way video passed")
+    print(
+        "Remote hop, independent dismount and tail swimming during two-way video passed"
+    )
     # At the same map location one player can be on the deck while the
     # other is swimming. Also check regrouping on the lower level.
     c.evaluate("place(1.62,0)")
