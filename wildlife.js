@@ -54,9 +54,7 @@ function valleyWildlife() {
   ])
     site(x, z, "sheep");
 
-  let lastNote = -1;
   function reset() {
-    lastNote = -1;
     for (const s of sites) {
       s.near = false;
       s.phase = 0;
@@ -86,37 +84,6 @@ function valleyWildlife() {
     consider(local);
     for (const guest of guests.values()) consider(guest);
     return result;
-  }
-
-  // A little two-part croak. The tone goes only to the local speakers.
-  // Distance and pan follow the walker's ear, independently of camera zoom.
-
-  function play(x, z, hz, pitch = 1.38, duration = 0.29) {
-    if (context?.state !== "running" || context.currentTime - lastNote < 0.055)
-      return;
-    const dx = x - local.state.x,
-      dz = z - local.state.z;
-    const r = hypot(dx, dz);
-    if (r > 14) return;
-    const t = context.currentTime;
-    lastNote = t;
-    const source = context.createOscillator(),
-      gain = context.createGain();
-    const pan = context.createStereoPanner();
-    pan.pan.value = clamp((dx * cos(yaw) - dz * sin(yaw)) / max(1, r), -1, 1);
-    source.type = "sine";
-    source.frequency.setValueAtTime(hz * pitch, t);
-    source.frequency.exponentialRampToValueAtTime(hz, t + duration * 0.26);
-    source.frequency.exponentialRampToValueAtTime(hz * 0.97, t + duration);
-    const volume = 0.06 / (1 + 0.24 * r);
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(volume, t + 0.018);
-    gain.gain.exponentialRampToValueAtTime(volume * 0.28, t + duration * 0.38);
-    gain.gain.linearRampToValueAtTime(volume * 0.65, t + duration * 0.54);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    source.connect(gain).connect(pan).connect(context.destination);
-    source.start(t);
-    source.stop(t + duration + 0.01);
   }
 
   let time, dt, day, mobile;
@@ -156,7 +123,12 @@ function valleyWildlife() {
     if (!s.phase) s.pair = friend ? 1 : 0;
     if (friend || land)
       s.pair = clamp(s.pair + dt * (friend ? 1.26 : -1.26), 0, 1);
+    const previous = s.phase;
     s.phase = clamp(s.phase + dt * (friend || land ? 0.78 : -1.3), 0, 1);
+    if (previous < 1 && s.phase === 1) {
+      const point = friend ? center : perch;
+      valleySounds.animal("butterfly", point.x, point.z);
+    }
     const mix = smooth(s.phase),
       pair = smooth(s.pair);
     const count = s.flurry > 0 ? (mobile ? 5 : 9) : 2;
@@ -213,7 +185,7 @@ function valleyWildlife() {
     const visitor = closest(s.x, s.z, 2.1);
     if (visitor && !s.near && s.phase === 0) {
       s.alarm = 3.65;
-      play(s.x, s.z, 1230, 0.67, 0.119);
+      valleySounds.animal("squirrel", s.x, s.z);
     }
     s.near = !!visitor;
     s.alarm = max(0, s.alarm - dt);
@@ -260,6 +232,7 @@ function valleyWildlife() {
       const d = 0.36 + 0.9 * t;
       const cx = x + d * sin(s.a + 0.4),
         cz = z + d * cos(s.a + 0.4);
+      if (f >= 0.71 && f - dt < 0.71) valleySounds.animal("cone", cx, cz);
       const bounce =
         f > 0.71
           ? 0.21 * abs(sin((f - 0.71) * 11)) * max(0, 1 - (f - 0.71) * 1.5)
@@ -294,12 +267,12 @@ function valleyWildlife() {
       if (north) {
         const singer = choir[(step % 2) * 2 + (Math.floor(step / 2) % 2)];
         singer.phase = 0.8;
-        play(singer.x, singer.z, notes[singer.i]);
+        valleySounds.animal("frog", singer.x, singer.z, notes[singer.i]);
       }
     }
     if (near && !s.near && !choir.duet) {
       s.phase = 0.8;
-      play(s.x, s.z, notes[i]);
+      valleySounds.animal("frog", s.x, s.z, notes[i]);
     }
     s.near = near;
     s.phase = max(0, s.phase - dt);
@@ -331,7 +304,8 @@ function valleyWildlife() {
         step: i * 1.41,
         splash: 0,
       }));
-    if (slow && !s.near) play(s.flock[0].x, s.flock[0].z, 783.99, 1.31, 0.165);
+    if (slow && !s.near)
+      valleySounds.animal("duck", s.flock[0].x, s.flock[0].z);
     s.near = !!slow;
     // Escort slow walkers along the open strip of path, then return to
     // the pool via the same little gap between the rocks and rail.
@@ -414,7 +388,10 @@ function valleyWildlife() {
       const wet = bird.z <= 1.78;
       const afloat = -0.14 * size + 0.023 * sin(time * 2.7 + i);
       const y = max(land, afloat + hop * 0.78);
-      if (wet !== bird.wet && bird.wet !== undefined) bird.splash = 0.48;
+      if (wet !== bird.wet && bird.wet !== undefined) {
+        bird.splash = 0.48;
+        if (wet) valleySounds.animal("splash", bird.x, bird.z);
+      }
       bird.wet = wet;
       draw.duck(
         bird.x,
@@ -451,7 +428,7 @@ function valleyWildlife() {
       near = !!g && hypot(g.x - s.x, g.z - s.z) < 1.17;
     if (near && !s.near) {
       s.alarm = 0.94;
-      play(s.x, s.z, 659.25, 0.84, 0.44);
+      valleySounds.animal("sheep", s.x, s.z);
     }
     s.near = near;
     s.alarm = max(0, s.alarm - dt);
@@ -500,6 +477,8 @@ function valleyWildlife() {
     if (s.flurry > 0) {
       s.flurry = max(0, s.flurry - dt);
       const shower = 5 - s.flurry;
+      if (shower >= 0.88 && shower - dt < 0.88)
+        valleySounds.animal("rainbow", s.rainX, s.rainZ);
       const rain = smooth(shower * 2.5) * smooth((3.5 - shower) * 1.6);
       const bow = smooth((shower - 0.76) / 1.3) * smooth(s.flurry);
       draw.shower(s.rainX, s.rainY, s.rainZ, shower, rain * fade, bow * fade);

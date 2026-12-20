@@ -719,6 +719,12 @@ dialog button:not(#close) {
   margin-top: 12px;
   background-color: #eee3c8;
 }
+.sounds {
+  min-height: 44px;
+  margin-top: 9px;
+  padding-inline: 8px;
+  font-weight: 850;
+}
 dialog small {
   display: block;
   margin-top: 16px;
@@ -907,6 +913,10 @@ body:has(aside:not([hidden])) footer {
 @media (orientation: landscape) and (max-height: 520px) {
   .touch dialog {
     padding: 21px 26px 26px;
+  }
+  .touch .sounds {
+    margin-top: 3px;
+    min-height: 36px;
   }
   .touch dialog h2 {
     margin-bottom: 5px;

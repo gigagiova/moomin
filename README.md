@@ -33,6 +33,22 @@ While you walk, each friend’s username and video follow their character. Turn 
 
 [Catch the sunlight in the flowers](views/sunshine.png) · [Watch the lanterns come on](views/dusk.png) · [Cross the western bridge](views/west.png) · [Visit the windmill at night](views/windmill.png)
 
+## Seven places to discover
+
+The painted signs point to real places. Look for red mushroom caps on their posts, paper boats under the bridges and kites near the windmills. Walk up to a landmark to see it respond. Friends nearby can see the same little scene unfold.
+
+| Where to go | What to look for |
+|---|---|
+| [Riverside camp](views/camp.jpg) | Turn left just before the first bridge. Look for Snufkin’s green tent and listen for the harmonica by the kettle. Try it after dark. |
+| [Magic hat](views/hat.jpg) | Cross the bridge and look left for an upturned hat. Eggshells turn into little clouds alongside a suitcase holding the King’s Ruby, a nod to *Finn Family Moomintroll*. |
+| [Tea for two](views/tea.jpg) | Follow the path toward the blue house. Watch the steam above Moominmamma’s teapot as you get closer. Her handbag is on a stool. |
+| [Bathing house](views/sea.jpg) | Turn toward the coast at the sailboat sign. Approach the pinwheel to catch a breeze. The pier and rowboat are visible from the bank. |
+| [Observatory](views/comet.jpg) | Cross the second bridge going north and look uphill to your left. Watch the telescope and the sky for a visitor from *Comet in Moominland*. |
+| [Midsummer theatre](views/theatre.jpg) | Find the velvet curtains on the south bank at the third bridge. Stand in front of the stage to start the show. |
+| [Botanist’s desk](views/herbarium.jpg) | Follow the southern trail from the second bridge to the windmill. Stand near the Hemulen’s pressed flowers and watch a butterfly settle. |
+
+[Hear a 25-second preview of the valley](views/valley-sounds.mp3). The preview is amplified. In the game, listen for softer footfalls on moss, the tap of the wooden planks, animal calls and short tunes at the landmarks. **… → Valley sounds** mutes these effects independently of the call. The setting is remembered on the device. When voice or video is active, the game automatically reduces the effects to 40% of normal amplitude.
+
 ## Meet the animals
 
 - **Butterflies** visit the daisies by the path during the day. Stand still and one can land on your hat or crown. Stand together and watch them circle you both.
@@ -53,6 +69,7 @@ The camera eases behind you as you walk. Hold a direction to keep going straight
 |---|---|
 | Jump ahead 15 minutes | Sun or moon button (host) |
 | Toggle your camera or microphone | Camera or mic button |
+| Toggle footsteps, animal sounds and landmark cues | … → Valley sounds |
 | Regroup | … → Find my friends |
 | Stop sending media | … → Stop sharing camera & mic |
 | Leave | … → Leave room or close the tab |
@@ -74,6 +91,8 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places the rocks and lighthouse island. `weather.js` draws the sky, drifting pollen and reflections on the water.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse.
 - `meadow.js` and `woods.js` grow the plants. `garden.js` batches repeated shapes and switches fine details out in the distance. `bees.js` flies bees between pairs of daisy heads.
+- `storybook.js` merges each discovery into a static mesh and a few moving parts. It skips distant fine detail. `camp.js`, `magic.js`, `teatime.js`, `seaside.js`, `observatory.js`, `fartrails.js` and `trail.js` model the places along the routes.
+- `sounds.js` synthesizes short waveforms once, reuses them with positional stereo and keeps them separate from call audio. The listening preview in `views/` is for the guide only.
 - `critters.js` draws the nearby animals with shared instanced meshes. `wildlife.js` animates them locally using the room clock and walker positions. Encounters add no network traffic and their timing can vary slightly across devices.
 - `puppets.js` sculpts and animates the walkers. Moominmamma’s skirt has two rings of spring-driven folds. The scallops respond first, then the heavier satin and lace follow.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights. It samples the sun’s shadow map to draw shafts of light through the trees and matching patches of light on the path.
@@ -86,13 +105,14 @@ If you lose the connection, create a fresh room. Some firewalls, VPNs and restri
 The optional tests use Python Playwright and Chromium. Install the Playwright Python package and its Chromium browser first. Set `CHROMIUM` to override the browser path. To test the live invite flow, set `GAME_URL` to the published HTTPS address and `LIVE_SIGNALING=1` to use PeerJS Cloud.
 
 - `python tests/home.py` checks profile validation, storage, media preferences and relaunch. On HTTPS it also checks the install manifest, icons, service worker and invite handling.
+- `python tests/sounds.py` renders footsteps from the real walk cycle and checks stereo, muting, call volume and delays between sound cues offline.
 - `python tests/wildlife.py` checks butterfly landings, the sheep's rainbow, the squirrel's perch, frog audio and instance limits.
 - `python tests/walk.py` checks room entry, walking between touch and desktop players, time sync, bridge traversal, spatial stereo output, permissions and two-way calls using fake media devices and local signaling. It skips drawing the frames.
 - `python tests/touch.py` checks portrait and landscape controls with emulated touch input. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
-- `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges.
+- `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.
-- `python tests/views.py` renders the entrance and thirteen scenes in `views/`. Set `VIEWS="day squirrel rainbow"` to render only the entrance and those three scenes. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.
+- `python tests/views.py` renders the entrance and twenty scenes in `views/`. Set `VIEWS="entry day camp tea comet"` to render only those views. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

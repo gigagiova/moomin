@@ -1109,6 +1109,9 @@ function walker(mamma) {
     mamma,
     light,
     soles,
+    get plantedFoot() {
+      return cos(phase) >= 0 ? 0 : 1;
+    },
     move(speed, dt, night, t, companion) {
       nap.visible = root.position.distanceToSquared(camera.position) < 70;
       const idle = t + (mamma ? 0 : 1.91);

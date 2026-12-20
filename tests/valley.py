@@ -37,7 +37,18 @@ with sync_playwright() as pw:
           }
           crossings.push([dx,visited[i(dx+1.62,0)]===2,p.z,rise])
         }
-        return {area:queue.length/4,crossings}
+        // A prop may block its own centre. Check that the player can walk
+        // close enough to trigger each encounter, starting from the lobby.
+        const encounters={}
+        if(typeof story!=="undefined") for(const s of story.sites){
+          if(!s.sound)continue
+          let closest=Infinity
+          for(let x=Math.floor(s.x)-4;x<=s.x+4;x+=.5)
+            for(let z=Math.floor(s.z)-4;z<=s.z+4;z+=.5)
+              if(visited[i(x,z)]===2)closest=min(closest,hypot(x-s.x,z-s.z))
+          encounters[s.sound]=closest
+        }
+        return {area:queue.length/4,crossings,encounters}
     }""")
     print(result)
     if not os.getenv("BASELINE"):
@@ -45,4 +56,14 @@ with sync_playwright() as pw:
         assert len(result["crossings"]) == 3
         for dx, reached, z, slope in result["crossings"]:
             assert reached and z < -6 and slope < 0.18, (dx, reached, z, slope)
+        assert set(result["encounters"]) == {
+            "camp",
+            "tea",
+            "hat",
+            "sea",
+            "comet",
+            "theatre",
+            "herbarium",
+        }
+        assert max(result["encounters"].values()) < 3
     browser.close()

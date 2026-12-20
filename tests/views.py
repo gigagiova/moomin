@@ -53,6 +53,17 @@ VIEWS = {
     "rainbow": ((1.3, 10.6, 0), None, (0, 0.06, 3.64), 0, 4.65),
 }
 
+# Stand by each object for long enough to show its response.
+DISCOVERIES = {
+    "camp": ((-3.25, 7.68, 0.46), None, (0.46, 0.17, 2.75), 900, 2.7),
+    "hat": ((4.02, -7.89, 0.95), None, (0.96, 0.005, 2.85), 0, 2.54),
+    "tea": ((7.37, -13.43, 0.19), None, (0.19, 0.116, 2.4), 0, 2.4),
+    "sea": ((16.95, -12.9, -1.673), None, (-1.673, 0.21, 2.75), 0, 2.1),
+    "comet": ((-47.48, -9.6, 0.245), None, (0.245, -0.34, 4.2), 900, 0.53),
+    "theatre": ((-92.55, 14.2, -0.12), None, (-0.12, -0.061, 2.52), 0, 2.3),
+    "herbarium": ((-50, 55.25, 1.35), None, (1.35, 0.116, 2.31), 0, 2.23),
+}
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=os.environ.get("CHROMIUM"),
@@ -74,8 +85,10 @@ with sync_playwright() as pw:
     page.goto(
         os.environ.get("GAME_URL") or (ROOT / "index.html").as_uri(), timeout=60000
     )
-    page.screenshot(path=ROOT / "views" / "entry.png", animations="disabled")
-    print("Rendered entry")
+    selected = os.getenv("VIEWS", "").split()
+    if not selected or "entry" in selected:
+        page.screenshot(path=ROOT / "views" / "entry.png", animations="disabled")
+        print("Rendered entry")
     # A local test card keeps faces out of the documentation. It reaches
     # the video element as a MediaStream, only for the daytime screenshot.
     page.evaluate("""async () => {
@@ -112,8 +125,7 @@ with sync_playwright() as pw:
         await theirs.play()
     }""")
     page.evaluate('document.body.classList.add("walking")')
-    selected = os.getenv("VIEWS", "").split()
-    for name, view in VIEWS.items():
+    for name, view in (VIEWS | DISCOVERIES).items():
         if selected and name not in selected:
             continue
         page.evaluate(
@@ -135,19 +147,24 @@ with sync_playwright() as pw:
             wildlife.reset()
             if (!guest) {
               // Let the local encounter play out before drawing the photo.
+              // A scripted clock shouldn't trigger the slow-device fallback.
+              frameTime=frames=0
+              drawScale=1
+              resize()
               guests.clear()
               other = null
               partner.root.visible = false
               const draw = renderer.render
               renderer.render = () => {}
-              for (let i=0; i<Math.floor(t*20); i++) {
-                Date.now = () => start + i*50
-                last = i*50-50
-                renderFrame(i*50)
+              for (let i=0; i<Math.floor(t*60); i++) {
+                const now=i*1000/60
+                Date.now = () => start + now
+                last = now-1000/60
+                renderFrame(now)
               }
               renderer.render = draw
               Date.now = () => start + t*1000
-              last = t*1000-50
+              last = t*1000-1000/60
               renderFrame(t*1000)
               return renderer.getContext().getError()
             }
@@ -174,7 +191,12 @@ with sync_playwright() as pw:
             [name not in ("front", "river"), view],
         )
         assert error == 0 and not errors, (error, errors)
-        page.screenshot(path=ROOT / "views" / f"{name}.png", timeout=120000)
+        if name in DISCOVERIES:
+            page.screenshot(
+                path=ROOT / "views" / f"{name}.jpg", quality=94, timeout=120000
+            )
+        else:
+            page.screenshot(path=ROOT / "views" / f"{name}.png", timeout=120000)
         if name == "day":
             assert page.is_visible("#theirs")
             page.evaluate(

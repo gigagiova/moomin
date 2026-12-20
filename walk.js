@@ -10,6 +10,35 @@ partner.root.visible = false;
 function place(x, z) {
   me.root.position.set(x, floor(x, z), z);
 }
+// Both lists are static once the landmarks are built. Each cell has the
+// same margin used by the longest camera probe, including at a cell edge.
+function obstacleIndex(list) {
+  const size = 16,
+    cells = new Map(),
+    empty = [];
+  for (const entry of list) {
+    const [x, z, r] = entry,
+      reach = max(16, r + 0.12);
+    for (
+      let i = Math.floor((x - reach) / size);
+      i <= Math.floor((x + reach) / size);
+      i++
+    )
+      for (
+        let j = Math.floor((z - reach) / size);
+        j <= Math.floor((z + reach) / size);
+        j++
+      ) {
+        const key = i + 1024 * j;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(entry);
+      }
+  }
+  return (x, z) =>
+    cells.get(Math.floor(x / size) + 1024 * Math.floor(z / size)) || empty;
+}
+const tallAt = obstacleIndex(obstacles),
+  lowAt = obstacleIndex(lowObstacles);
 function valid(x, z) {
   return (
     x * x + z * z < valleyRadius * valleyRadius &&
@@ -20,8 +49,8 @@ function valid(x, z) {
       abs(across(x, z)) > 1.19 &&
       abs(across(x, z)) < 1.98
     ) &&
-    !obstacles.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
-    !lowObstacles.some(
+    !tallAt(x, z).some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
+    !lowAt(x, z).some(
       ([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.12) ** 2,
     )
   );
@@ -237,7 +266,7 @@ function follow(p, dt) {
     const lengthSq = u * u + v * v;
     if (lengthSq < 0.0001) return zoom;
     let limit = 1;
-    for (const [a, b, r] of obstacles) {
+    for (const [a, b, r] of tallAt(origin.x, origin.z)) {
       if (abs(a - origin.x) > 16 || abs(b - origin.z) > 16) continue;
       const x = a - origin.x,
         z = b - origin.z;
@@ -309,7 +338,7 @@ function follow(p, dt) {
     }
   }
   const lengthSq = u * u + v * v;
-  for (const [x, z, r, top] of lowObstacles) {
+  for (const [x, z, r, top] of lowAt(p.x, p.z)) {
     const a = x - p.x,
       b = z - p.z;
     if (abs(a) > distance + 4 || abs(b) > distance + 4) continue;
@@ -394,6 +423,8 @@ function frame(now) {
   trackSun(p, night);
   cullMeadow(camera.position);
   pollinate(t, night, camera.position);
+  valleySounds.move(dt, v, night);
+  story.move(dt, night);
   wildlife.move(dt, v, night);
   shoot(scene, distance, night);
   if (other) updatePresence();

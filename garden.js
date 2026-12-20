@@ -1,3 +1,36 @@
+story.bake();
+// Cut back the undergrowth at the actual footprints, leaving the seeded
+// planting sequence (and every other stretch of meadow) undisturbed.
+{
+  const clearings = [
+    [-5.66, 5.86, 1.53],
+    [-5.01, 7.98, 0.77],
+    [-4.65, 7.02, 0.71],
+    [1.75, -9.48, 0.89],
+    [2.57, -10.0, 0.62],
+    [5.09, -14.45, 0.49],
+    [6.2, -14.9, 1.18],
+    [-52.1, -18.7, 2.45],
+    [-91.5, 11.45, 2.3],
+    [-53.4, 54.2, 1.34],
+  ];
+  function clear(x, z) {
+    for (const [u, v, r] of clearings)
+      if ((u - x) ** 2 + (v - z) ** 2 < r * r) return true;
+    return false;
+  }
+  for (const geo of new Set([grass, foliagePlant, ...palette, mushroom])) {
+    const plants = batches.get(geo);
+    if (plants)
+      batches.set(
+        geo,
+        plants.filter(([m]) => !clear(m.elements[12], m.elements[14])),
+      );
+  }
+  for (let i = blossoms.length - 1; i >= 0; i--)
+    if (clear(blossoms[i].x, blossoms[i].z)) blossoms.splice(i, 1);
+}
+
 const nearby = [];
 // Keep nearby instances together so the frustum can discard whole groves.
 for (let [geo, all] of batches) {
@@ -38,7 +71,11 @@ for (let [geo, all] of batches) {
 }
 batches.clear();
 
+// These are whole patches, so most footsteps do not change their detail.
+const lastMeadowEye = vec(0, 1000, 0);
 function cullMeadow(eye) {
+  if (eye.distanceToSquared(lastMeadowEye) < 0.04) return;
+  lastMeadowEye.copy(eye);
   for (const item of nearby) {
     const bounds = item.boundingSphere;
     const d = bounds.center.distanceTo(eye);

@@ -73,7 +73,12 @@ with sync_playwright() as pw:
     assert page.evaluate("nickname==='Moss' && me===mammaModel && !stream")
     expected = {"username": "Moss", "character": "mamma", "media": False}
     assert page.evaluate(saved) == expected
+    page.locator("#room").tap()
+    assert page.is_checked("#effects")
+    page.locator("#effects").tap()
+    assert not page.is_checked("#effects") and page.evaluate(saved) == expected
     page.reload(timeout=60000)
+    assert not page.is_checked("#effects")
     assert page.is_visible("#forget")
     assert page.input_value("#username") == "Moss" and page.is_checked("#mamma")
     assert not page.input_value("#code") and not page.is_checked("#with-media")

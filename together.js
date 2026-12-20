@@ -28,6 +28,27 @@ function acceptInvite() {
 window.addEventListener("hashchange", acceptInvite);
 acceptInvite();
 
+// Separate from voice controls. Muting the valley never silences a friend.
+const effects = $("#effects");
+try {
+  effects.checked = localStorage.getItem("moomin-space.effects") !== "off";
+} catch {
+  // A private browsing session may have no storage.
+}
+effects.onchange = () => {
+  valleySounds.enable(effects.checked);
+  if (effects.checked && context?.state === "suspended")
+    context.resume().catch(soundState);
+  try {
+    localStorage.setItem(
+      "moomin-space.effects",
+      effects.checked ? "on" : "off",
+    );
+  } catch {
+    // The preference still works for the current walk.
+  }
+};
+
 $("#room").onclick = () => {
   resetInput();
   panel.showModal();
@@ -101,6 +122,7 @@ function end(message = "") {
   clearTimeout(toastTimer);
   resetPresence();
   wildlife.reset();
+  valleySounds.reset();
   old?.destroy();
   other = null;
   partner.root.visible = false;
@@ -428,6 +450,7 @@ entry.onsubmit = (e) => {
   showHints();
   try {
     setupAudio();
+    valleySounds.enable(effects.checked);
   } catch {
     notify("Your browser couldn’t start spatial audio.");
   }
