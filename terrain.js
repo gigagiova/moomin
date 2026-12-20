@@ -51,7 +51,15 @@ const road = (x, z) =>
     abs(x - path(z)) * (z < -6 ? 0.83 : 1),
     x > 2 ? abs(z + 6.6 + 1.7 * sin(x * 0.38)) : 99,
     z < -6 ? abs(x - shore(z) + 5.24 + 0.28 * sin(z * 0.53)) + 0.31 : 99,
-    x > 0 ? abs(z - 20 - 2 * cos(x * 0.29)) : 99,
+    // Take the south trail around the lake to the coastal meadow.
+    x > 0
+      ? abs(
+          z -
+            20 -
+            2 * cos(x * 0.29) -
+            7.7 * smooth((x - 1) / 8) * smooth((21 - x) / 7),
+        )
+      : 99,
   );
 // The trail tucks under the bridge landing and tapers at the lookouts.
 // Keep the planting margin clear so the walkers can see out to sea.
@@ -65,19 +73,45 @@ function trailWidth(x, z) {
   );
 }
 const ridge = (x, z) => smooth((hypot(x, z) - 28) / 30);
-// A scalloped basin in the meadow east of the first bridge. The mesh,
-// floating leaves, shallows and movement all use this same waterline.
-const lilyPond = { x: 9.7, z: 13.45, y: 2.04, width: 5.7, depth: 4.05 };
+// The pond and river share one surface at sea level. The leaf positions
+// also drive the little pools of shade and skirts of foam on that surface.
+const lilyPond = { x: 10.85, z: 15.6, width: 7.24, depth: 7.6 };
+const lilyPads = [
+  // x, z, radius, rotation
+  [5.52, 13.7, 0.83, 1.3],
+  [7.49, 12.71, 0.94, -1.7],
+  [9.77, 11.99, 1.02, 2.25],
+  [11.9, 12.9, 0.9, -2.16],
+  [13.96, 13.82, 0.86, 0.57],
+  [16.29, 14.24, 0.94, 1.86],
+];
 function pondRadius(a) {
   return (
     1 + 0.045 * sin(3 * a - 0.5) + 0.032 * cos(5 * a + 0.6) + 0.018 * sin(8 * a)
   );
 }
-function bankDistance(x, z) {
+function pondEdge(x, z) {
   const u = (x - lilyPond.x) / lilyPond.width,
     v = (z - lilyPond.z) / lilyPond.depth;
   if (abs(u) > 2 || abs(v) > 2) return Infinity;
   return (hypot(u, v) - pondRadius(Math.atan2(v, u))) * lilyPond.depth;
+}
+// Two gently curved channels wrap around the old birch and rejoin the
+// river upstream and downstream. Round the corners where the waters meet.
+function channelDistance(x, z) {
+  const t = clamp(z, 1, 11);
+  const west = hypot(x - 6.64 + 0.47 * sin(0.66 * t), z - t) - 1.56;
+  const east = hypot(x - 13.62 - 0.51 * cos(0.64 * t), z - t) - 1.78;
+  return min(west, east);
+}
+function bankDistance(x, z) {
+  if (x < -0.5 || x > 23 || z < -5 || z > 28) return Infinity;
+  const edge = pondEdge(x, z);
+  if (z > 16) return edge;
+  const channel = channelDistance(x, z);
+  return (
+    min(edge, channel) - 0.26 * max(0, 1 - abs(edge - channel) / 1.04) ** 2
+  );
 }
 function ground(x, z) {
   const bank = smooth((abs(z - river(x)) - 1.4) / 3.7);
@@ -147,21 +181,21 @@ function ground(x, z) {
       smooth((hypot(x - 11, z + 22) - 3.8) / 2.5);
   }
   const edge = bankDistance(x, z);
-  if (edge < 1.65) {
-    const bank = lilyPond.y + 0.38 * clamp(edge, -1.65, 0.6);
-    y += (bank - y) * (1 - smooth((edge - 0.48) / 1.17));
+  if (edge < 3.65) {
+    const bank = max(-1.32, edge * 0.51);
+    y += (min(y, bank) - y) * (1 - smooth((edge - 0.48) / 3.17));
   }
   return y;
 }
 const span = (z) => 1.235 + 1.12 * cos(z * 0.294);
 const along = (x, z) => z - ((x - nearestBridge(x) - bridgeX(z)) * 0.3) / 1.09;
 const across = (x, z) => (x - nearestBridge(x) - bridgeX(z)) / Math.sqrt(1.09);
-const floor = (x, z) =>
-  abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47
+// Feet use the upper deck. A swimmer already in the river continues
+// beneath the arch, including when both players share the same x and z.
+const floor = (x, z, swimming = false) =>
+  !swimming && abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47
     ? span(along(x, z))
-    : bankDistance(x, z) < 0
-      ? lilyPond.y
-      : ground(x, z);
+    : max(0, ground(x, z));
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {
@@ -319,7 +353,7 @@ function soil() {
     cols.push(
       trailWidth(x, z),
       noise(x * 0.17, z * 0.17),
-      smooth((y + 0.07) / 1.08),
+      smooth((y + 0.07) / (bankDistance(x, z) < 2 ? 0.4 : 1.08)),
     );
   }
   terrain.setAttribute("color", new T.Float32BufferAttribute(cols, 3));

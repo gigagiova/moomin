@@ -128,6 +128,17 @@ function headland() {
 headland();
 
 function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
+  // Keep the mouths of both channels and the central swimming lane open.
+  if (
+    bankDistance(x, z) < r * 0.8 ||
+    (abs(z) < 5 && min(abs(z - river(x)), abs(z)) < r * 1.14 + 0.26)
+  ) {
+    // A skipped stone still uses its tint, width and rotation draws.
+    rand();
+    rand();
+    rand();
+    return;
+  }
   // Only outcrops above the walking surface block a step. Bridge supports
   // rise above the riverbed but stay completely below the planks.
   if (r * h > 0.35 && x < shore(z) - 2 && y + r * h > floor(x, z) + 0.3)

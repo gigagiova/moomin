@@ -31,6 +31,8 @@ with sync_playwright() as pw:
         step()
     }""")
     assert page.is_hidden("#hop")
+    assert page.evaluate("""squirrelHomes.every(s=>
+        bankDistance(s.x,s.z)>.4 && wildlifeGround(s.x,s.z)>0)""")
     page.keyboard.down("d")
     assert page.evaluate("step(103)[0]") > 3.1
     page.keyboard.up("d")
@@ -48,7 +50,7 @@ with sync_playwright() as pw:
         return [(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2]
     }""")
     page.touchscreen.tap(*point)
-    for i in range(5):
+    for i in range(6):
         if i == 1:
             page.locator("#hop").tap()
         elif i > 1:
@@ -63,10 +65,10 @@ with sync_playwright() as pw:
         ), i
     page.keyboard.press("Space")
     page.evaluate("step(30)")
-    assert page.evaluate("""!me.water.swim && !me.water.pad && me.root.position.x>15 &&
+    assert page.evaluate("""!me.water.swim && !me.water.pad && me.root.position.x>18 &&
                               valid(me.root.position.x,me.root.position.z)""")
     print(
-        "Both shores, tap targeting, Hop, Space, five landings and phone control spacing passed"
+        "Both shores, tap targeting, Hop, Space, six landings and phone control spacing passed"
     )
 
     # Walk off a leaf, then swim into clear water. Test the stroke with both
@@ -135,12 +137,12 @@ with sync_playwright() as pw:
         page.keyboard.down("d")
     page.evaluate("step(7)")
     assert page.evaluate("abs(me.water.rudder)>.45")
-    page.evaluate("step(140)")
+    page.evaluate("step(270)")
     if os.getenv("WEBKIT"):
         page.keyboard.up("d")
     else:
         finger("End", x, y)
-    assert page.evaluate("!me.water.swim && me.root.position.z>19 && !steering")
+    assert page.evaluate("!me.water.swim && me.root.position.z>24 && !steering")
     assert page.is_hidden("#hop")
     page.evaluate("""()=>{
         place(7.5,14.4);step(3);
@@ -169,5 +171,51 @@ with sync_playwright() as pw:
         page.evaluate("step(30)")
         assert page.evaluate("me.water.pad===pond.pads[2] && !steering")
         print("One thumb can hop while the other aims")
+
+    # Walkers use the decks. Starting in the water we should be able to
+    # swim underneath every bridge in both directions without climbing it.
+    routes = page.evaluate("""()=>{
+        const p=me.root.position
+        let passes=0,minGap=Infinity
+        function traverse(heading,axis,end,limit){
+            resetInput()
+            yaw=me.root.rotation.y=heading
+            keys.add("KeyW")
+            keys.add("ShiftLeft")
+            const sign=Math.sign(end-p[axis])
+            let below=false
+            for(let i=0;i<limit;++i){
+                step(1,20)
+                if(me.water.swim<.99 || p.y!==0)
+                    throw Error("Left water near "+p.toArray())
+                const deck=abs(across(p.x,p.z))<1.6
+                if(deck && !below)passes++
+                below=deck
+                const eye=camera.position
+                if(abs(across(eye.x,eye.z))<1.98){
+                    const gap=span(along(eye.x,eye.z))-.5-eye.y
+                    minGap=min(gap,minGap)
+                    if(gap<.15 || eye.y<.3)throw Error("Camera hit bridge near "+eye.toArray())
+                }
+                if(sign*(p[axis]-end)>=0)return
+            }
+            throw Error("Blocked near "+p.toArray())
+        }
+        for(const x of [6.64,13.62]){
+            place(x,10.76)
+            traverse(0,"z",0,125)
+            traverse(PI,"z",10.76,125)
+        }
+        // The entire trip uses the regular game loop, including far
+        // beyond the pond's draw distance. Don't reposition at bridges.
+        traverse(0,"z",0,125)
+        traverse(PI/2,"x",-103,1140)
+        traverse(-PI/2,"x",6.64,1140)
+        traverse(PI,"z",10.76,125)
+        resetInput()
+        return {passes,minGap}
+    }""")
+    assert routes["passes"] == 6 and routes["minGap"] > 0.15, routes
+    print("Both channels and a round trip under all three bridges passed", routes)
     assert not errors, errors
     browser.close()

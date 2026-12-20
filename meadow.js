@@ -592,4 +592,25 @@ for (let i = 0; i < 126000; i++) {
     pool(x, z, 0.37 * s, 0.52);
   }
 }
+// A lower band of sedge grows below the meadow's planting line. Use the
+// actual triangles at the water's edge so tufts stay rooted on the slopes.
+seed = 159137;
+for (let i = 0; i < 6200; i++) {
+  const x = 2 + rand() * 18,
+    z = 3.9 + rand() * 20.5;
+  const edge = bankDistance(x, z);
+  if (edge < 0.16 || edge > 1.19 || road(x, z) < 1.55) continue;
+  const y = wildlifeGround(x, z);
+  if (y < 0.055 || y > 0.56) continue;
+  const n = noise(x * 1.27, z * 1.27);
+  const size = 0.11 + 0.19 * n + 0.1 * rand();
+  const tint = rgb(0x398b61).lerp(rgb(0xb9db50), n * 0.73 + rand() * 0.21);
+  stamp(grass, tint, x, y - 0.02, z, 0.29, size, 0.29, 0, rand() * tau);
+  if (i % 6 === 0)
+    stamp(foliagePlant, 0xddfdae, x, y, z, size, size, size, 0, rand() * tau);
+  if (i % 16 === 0 && n > 0.4) {
+    const flower = pick([gold, spike, daisy, poppy]);
+    stamp(flower, 0xffefe3, x, y, z, 0.31, size * 1.55, 0.31, 0, rand() * tau);
+  }
+}
 flowerCells.clear();

@@ -87,14 +87,19 @@ $("#leave").onclick = () => {
 
 function regroup(slot = 1) {
   if (!other) return;
+  const afloat = other.swim > 0.5;
   for (let i = 0; i < 64; i++) {
     const n = (slot + i - 1) % 64;
     const angle = n * 2.4,
       r = 1.04 + 0.45 * Math.sqrt(n);
     const x = other.x + r * cos(angle),
       z = other.z + r * sin(angle);
-    if (valid(x, z) && roomToStand(x, z, 0.87)) {
-      place(x, z);
+    if (
+      valid(x, z, afloat) &&
+      (!afloat || floor(x, z, true) === 0) &&
+      roomToStand(x, z, 0.87)
+    ) {
+      place(x, z, afloat);
       break;
     }
   }
@@ -263,7 +268,7 @@ function onPacket(id, d) {
     offset = d.time * 1800 - 370 - (Date.now() - start) / 1000;
   if (!guest.state) {
     guest.model.root.visible = true;
-    guest.model.root.position.set(d.x, floor(d.x, d.z), d.z);
+    guest.model.root.position.set(d.x, floor(d.x, d.z, d.swim > 0), d.z);
     guest.model.root.rotation.y = d.r;
     swimming.reset(guest.model);
   }

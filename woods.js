@@ -363,7 +363,8 @@ function woodland() {
     return [sin(a) * r, top - r * (1 + cos(a)), 1.6 * t, c];
   });
   perchBranch.finish = new T.MeshLambertMaterial({ vertexColors: true });
-  function tree(x, z, size, pine) {
+  function tree(x, z, size, pine, squirrelAngle) {
+    if (bankDistance(x, z) < 0.56) return;
     const y = ground(x, z),
       twist = tau * rand();
     if (occupied.some(([u, v, r]) => hypot(x - u, z - v) < 0.154 * (size + r)))
@@ -385,7 +386,8 @@ function woodland() {
       first ||
       (!pine && abs(z) > 6 && road(x, z) < 6.6 && abs(sin(x * 9 + z)) > 0.935)
     ) {
-      const a = first ? 1.06 : Math.atan2(-x, -z) + sin(x) * 0.68;
+      const a =
+        squirrelAngle ?? (first ? 1.06 : Math.atan2(-x, -z) + sin(x) * 0.68);
       const reach = first ? 3.15 : 2.04;
       const branchAngle = a + 0.79;
       const tx = x + trunkX(1.2 / height) * h,
@@ -640,5 +642,10 @@ function woodland() {
       true,
     );
   }
+  // Frame the new water from the far shore, beyond the last landing.
+  tree(18.47, 10.48, 7.7, false);
+  // Face the squirrel's run along the dry bank toward the south trail.
+  tree(18.71, 18.33, 6.6, false, -0.57);
+  tree(4.44, 22.02, 6.2, false);
 }
 woodland();

@@ -226,6 +226,18 @@ with sync_playwright() as pw:
     c.wait_for_function("other.s===0 && partner.water.swim>.95")
     assert c.evaluate("theirs.videoWidth>0 && !locket.hidden && !!source")
     print("Remote hop, pad landing and tail swimming during two-way video passed")
+    # At the same map location one player can be on the deck while the
+    # other is swimming. Also check regrouping on the lower level.
+    c.evaluate("place(1.62,0)")
+    a.evaluate('place(5,0);yaw=me.root.rotation.y=PI/2;keys.add("KeyW")')
+    a.wait_for_function("me.root.position.x<2.1")
+    a.evaluate("keys.clear()")
+    c.wait_for_function("!other.s && other.x<2.1 && partner.water.swim>.95")
+    assert c.evaluate("""me.root.position.y>2 && partner.root.position.y<.01 &&
+                           abs(across(partner.root.position.x,partner.root.position.z))<1.1""")
+    c.evaluate("regroup()")
+    assert c.evaluate("me.water.swim===1 && me.root.position.y===0")
+    print("Deck and river heights synchronized independently, including regrouping")
     # Exercise the slow and recovered frame rates without a real GPU or
     # waiting for a long performance sample. Keep the two peers connected.
     scales = a.evaluate("""() => {

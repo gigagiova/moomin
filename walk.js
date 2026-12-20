@@ -7,8 +7,8 @@ let me = walker(true),
   zoom = view.distance;
 place(-0.85, 13.8);
 partner.root.visible = false;
-function place(x, z) {
-  me.root.position.set(x, floor(x, z), z);
+function place(x, z, afloat = false) {
+  me.root.position.set(x, floor(x, z, afloat), z);
   swimming.reset(me);
 }
 // Both lists are static once the landmarks are built. Each cell has the
@@ -40,16 +40,18 @@ function obstacleIndex(list) {
 }
 const tallAt = obstacleIndex(obstacles),
   lowAt = obstacleIndex(lowObstacles);
-function valid(x, z) {
+function valid(x, z, afloat = false) {
+  const a = abs(across(x, z)),
+    t = abs(along(x, z));
+  // Below the deck, leave clearance round the piers. Above it the rails
+  // guide walkers across the planks in either direction.
+  if (
+    afloat ? a < 2.17 && t > 2.35 && t < 5.4 : t < 5.4 && a > 1.19 && a < 1.98
+  )
+    return false;
   return (
     x * x + z * z < valleyRadius * valleyRadius &&
     x < shore(z) - 4 &&
-    floor(x, z) > 0.16 &&
-    !(
-      abs(along(x, z)) < 5.4 &&
-      abs(across(x, z)) > 1.19 &&
-      abs(across(x, z)) < 1.98
-    ) &&
     !tallAt(x, z).some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
     !lowAt(x, z).some(
       ([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.12) ** 2,
@@ -244,7 +246,11 @@ function follow(p, dt) {
   // composition when the two get close, on either side of one another.
   // Look down over the tail and the next landing. The lens follows the
   // waterline, leaving the hop arc free to move within the frame.
-  const overhead = smooth((2.55 - bankDistance(p.x, p.z)) / 2.7);
+  const overhead = max(
+    me.water.swim,
+    smooth((2.55 - bankDistance(p.x, p.z)) / 2.7),
+  );
+  const under = me.water.swim > 0 && abs(p.z) < 6;
   const angle = pitch + overhead * 0.33 * (1 - smooth((pitch - 0.45) / 0.64));
   const room =
     clamp((zoom - 1.8) * 0.5, 0, 0.85) *
@@ -332,10 +338,10 @@ function follow(p, dt) {
       z = p.z + v * f;
     // Trace from the ankles so a convex hill does not hide the little
     // feet just below the crest. Allow more space close to the lens.
-    const height = floor(x, z) + 0.07 + 0.6 * smooth(f);
+    const height = floor(x, z, under) + 0.07 + 0.6 * smooth(f);
     const ankle = p.y + 0.11;
     clearance = max(clearance, (height - ankle) / f + ankle - eyeY);
-    if (abs(z) > 7) continue;
+    if (under || abs(z) > 7) continue;
     const t = along(x, z),
       rail = abs(abs(across(x, z)) - 1.7);
     if (rail < 0.62 && abs(t) < 6.1) {
@@ -364,6 +370,28 @@ function follow(p, dt) {
     eyeY + lift,
     target.z + dz * distance,
   );
+  // Follow the swimmer through the arch. Tuck the camera below the
+  // beams before the swimmer enters and keep it there until the lens
+  // has cleared the far rail, including when heading back upstream.
+  if (under) {
+    const gap = abs(across(p.x, p.z));
+    const duck =
+      me.water.swim * (1 - smooth((gap - 4.65) / max(2.5, zoom - 1.6)));
+    if (duck > 0) {
+      const u = sin(yaw),
+        v = cos(yaw);
+      const slope = (v - 0.3 * u) / 1.09;
+      const wall =
+        (2.44 - Math.sign(slope) * along(p.x, p.z)) / max(0.001, abs(slope));
+      const trail = clamp(wall, 1.08, min(2.32, zoom));
+      const h = clamp(1.02 + 0.55 * pitch, 0.84, 1.22);
+      camera.position.lerp(
+        vec(p.x + u * trail, p.y + h, p.z + v * trail),
+        duck,
+      );
+      target.lerp(vec(p.x, p.y + 0.39, p.z), duck);
+    }
+  }
   camera.lookAt(target);
   return camera.position.distanceTo(target);
 }
@@ -399,7 +427,7 @@ function frame(now) {
     let { x, z, r } = guest.state,
       k = 1 - Math.exp(-dt * 13),
       a = r - partner.root.rotation.y;
-    partner.root.position.lerp(vec(x, floor(x, z), z), k);
+    partner.root.position.lerp(vec(x, floor(x, z, guest.state.swim > 0), z), k);
     partner.root.rotation.y += k * Math.atan2(sin(a), cos(a));
     swimming.remote(partner, guest.state, k, dt);
   }
@@ -425,6 +453,7 @@ function frame(now) {
   pollinate(t, night, camera.position);
   valleySounds.move(dt, v, night);
   story.move(dt, night);
+  pond.moveWake(dt);
   wildlife.move(dt, v, night);
   shoot(scene, distance, night);
   if (other) updatePresence();

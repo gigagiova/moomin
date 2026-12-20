@@ -210,17 +210,36 @@
     ]);
     oval(bob, honey, 0, 0.186, 0, 0.026, 0.026, 0.026, 8, 5);
   }
-  flotilla.respond((time) => {
+  // A passing swimmer's wake nudges a paper boat to one side. Keep the
+  // same side until clear, even when the swimmer turns across its path.
+  function yieldToSwimmer(boat, x, z, actor) {
+    if (actor.water.swim < 0.5) return 0;
+    const p = actor.root.position;
+    const d = hypot((x - p.x) * 0.59, z - p.z);
+    if (d > 1.3) return 0;
+    const side = Math.sign(boat.userData.drift) || (p.z > z ? -1 : 1);
+    return side * 0.86 * smooth((1.3 - d) / 0.82);
+  }
+  flotilla.respond((time, nearest, night, dt) => {
     for (let i = 0; i < boats.length; i++) {
       const m = boats[i],
         x = ((time * 0.56 + i * 18) % 144) - 119;
       m.visible = abs(x - me.root.position.x) < 22;
       if (!m.visible) continue;
       const z = river(x) + 0.36 * sin(0.64 * x + i);
+      let nudge = yieldToSwimmer(m, x, z, me);
+      for (const guest of guests.values()) {
+        if (!guest.state) continue;
+        const push = yieldToSwimmer(m, x, z, guest.model);
+        if (abs(push) > abs(nudge)) nudge = push;
+      }
+      const previous = m.userData.drift || 0;
+      const drift = previous + (nudge - previous) * (1 - Math.exp(-dt * 9));
+      m.userData.drift = abs(drift) < 0.001 ? 0 : drift;
       m.position.set(
         x + 47,
         0.022 + 0.021 * sin(2 * time + i) - flotilla.root.position.y,
-        z,
+        z + drift,
       );
       m.rotation.order = "YXZ";
       m.rotation.set(

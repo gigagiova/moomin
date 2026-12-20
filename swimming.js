@@ -26,7 +26,7 @@ const swimming = (() => {
     const w = (actor.water = make());
     w.pad = padAt(p.x, p.z);
     if (w.pad) p.y = w.pad.level;
-    else if (bankDistance(p.x, p.z) < 0) w.swim = 1;
+    else if (p.y === 0) w.swim = 1;
   }
   // Start with the aim direction. A still player can hop along the chain
   // just by tapping Hop again. A tap on the scenery selects a specific pad.
@@ -37,7 +37,7 @@ const swimming = (() => {
       !entrance.hidden ||
       $("dialog").open ||
       w.hop ||
-      bankDistance(p.x, p.z) > 1.45
+      pondEdge(p.x, p.z) > 1.45
     )
       return;
     const move = walkingVelocity(),
@@ -117,10 +117,7 @@ const swimming = (() => {
       },
       camera,
     );
-    const point = ray.ray.intersectPlane(
-      new T.Plane(up, -lilyPond.y - 0.1),
-      vec(),
-    );
+    const point = ray.ray.intersectPlane(new T.Plane(up, -0.1), vec());
     const pad = point && padAt(point.x, point.z);
     if (pad) jump(pad);
   }
@@ -173,7 +170,12 @@ const swimming = (() => {
         z = pad.z + (radius * dz) / d;
       }
     }
-    if (valid(x, z)) p.set(x, floor(x, z), z);
+    if (!valid(x, z, true)) {
+      if (valid(x, p.z, true)) z = p.z;
+      else if (valid(p.x, z, true)) x = p.x;
+      else return 0;
+    }
+    p.set(x, floor(x, z, true), z);
     return w.speed;
   }
   function position(move, dt) {
@@ -191,7 +193,7 @@ const swimming = (() => {
       steer(root, h.heading, dt * 14);
       w.air = 4 * f * (1 - f);
       if (f === 1) w.hop = null;
-    } else if (!w.pad && bankDistance(p.x, p.z) < 0) {
+    } else if (!w.pad && p.y === 0) {
       speed = stroke(w, root, move, dt);
     } else {
       w.speed = w.effort = w.rudder = 0;
@@ -204,10 +206,10 @@ const swimming = (() => {
         p.set(next.x, floor(next.x, next.z), next.z);
       }
     }
-    const edge = bankDistance(p.x, p.z);
+    const edge = pondEdge(p.x, p.z);
     const hide = edge > 1.45 && !w.hop;
     if (button.hidden !== hide) button.hidden = hide;
-    const swim = edge < 0 && !w.hop && !padAt(p.x, p.z);
+    const swim = p.y === 0 && !w.hop && !padAt(p.x, p.z);
     const blend = clamp(w.swim + dt * (swim ? 4.7 : -5.8), 0, 1);
     update(me, blend, w.air, dt);
     return speed;

@@ -260,7 +260,7 @@ function wetEdges() {
         z = (j + 0.5) * step - 160;
       // Outside these bands, open water and deep land have no visible edge.
       if (x > 29 && (z > -47 || abs(x - 40) > 12)) continue;
-      if (x < 15 && abs(z) > 9) continue;
+      if (x < 15 && abs(z) > 9 && !(x > 1 && z > 0 && z < 26)) continue;
       const h = x > 29 ? islandGround(x, z) : ground(x, z);
       data[i + j * size] = 255 * clamp(h * 0.5 + 0.71, 0, 1);
     }
@@ -309,6 +309,10 @@ const waterMat = new T.ShaderMaterial({
     fog: { value: scene.fog.color },
     shoreMap: { value: null },
     shadeMap: { value: groundShade },
+    pads: { value: lilyPads.map(([x, z, r]) => vec(x, z, r)) },
+    foot1: contact[0],
+    foot2: contact[1],
+    footfalls,
   },
   vertexShader: `
   varying vec3 point;
@@ -319,8 +323,9 @@ const waterMat = new T.ShaderMaterial({
     vec2 p=point.xz;
     float swell=dot(p,vec2(.53,.87))*1.12 - 1.12*time;
     float tide=dot(p,vec2(.968,-.251))*.81 + .83*time;
-    float rough=smoothstep(18.,31.,p.x);
-    float h=.033+.079*rough;
+    float rough=smoothstep(21.,31.,p.x);
+    // Keep the sheltered water within the height of the swimmers' wakes.
+    float h=.005+.107*rough;
     point.y+=h*(.8*sin(swell)+.61*sin(tide));
     slope=.63*cos(swell)+.37*cos(tide);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
@@ -331,6 +336,8 @@ const waterMat = new T.ShaderMaterial({
   uniform float time,night,dusk;
   uniform sampler2D noiseMap,shoreMap,shadeMap;
   uniform vec3 fog,toSun;
+  uniform vec3 pads[${lilyPads.length}];
+  ${contactShader}
   void main(){
     vec3 dir=normalize(point-cameraPosition);
     float dist=length(point-cameraPosition);
@@ -341,6 +348,46 @@ const waterMat = new T.ShaderMaterial({
     float crest=.63*a.r+.37*b;
     vec2 st=(p+vec2(160.))/320.;
     float level=texture2D(shoreMap,st).r*(1.-smoothstep(.466,.499,max(abs(st.x-.5),abs(st.y-.5))));
+    // The lee of the island is calmer and clearer. Fade the turquoise
+    // shallows into the current along both channels on the same mesh.
+    float shelter=smoothstep(3.,9.,p.y)*(1.-smoothstep(18.9,21.5,p.x))
+                  *smoothstep(1.,4.,p.x)*(1.-smoothstep(24.,26.,p.y));
+    vec3 pool=vec3(0.);
+    if(shelter>0.){
+      // Short ripples cross in the sheltered basin. The long streaks
+      // on the open river would make the pond look like racing water.
+      vec2 breeze=vec2(.011,-.008)*time;
+      vec2 warp=texture2D(noiseMap,p*.094+breeze).rg;
+      vec2 drift=p+.14*warp;
+      float ripple=texture2D(noiseMap,drift*vec2(.023,.096)-breeze).r;
+      float eddy=texture2D(noiseMap,drift*vec2(.09,.043)+breeze.yx).r;
+      float wave=.56*ripple+.44*eddy;
+      vec2 flow=vec2(dot(p,vec2(.76,.65)),dot(p,vec2(-.65,.76)));
+      vec2 glints=texture2D(noiseMap,flow*vec2(.041,.15)+breeze+.03*warp,-.8).rg;
+      float shallow=smoothstep(.04,.71,level);
+      pool=mix(vec3(.018,.236,.396),vec3(.104,.62,.48),shallow);
+      pool=mix(pool,vec3(.013,.052,.143)+vec3(.009,.058,.061)*shallow,night);
+      float lace=1.-smoothstep(.009,.046,abs(warp.r-glints.r));
+      pool*=.49+.55*wave+.36*glints.r+.46*lace*shallow;
+      vec3 sky=mix(vec3(.42,.79,.98),vec3(.14,.16,.41),night)+dusk*vec3(.7,.19,.09);
+      pool=mix(pool,sky,clamp(pow(1.-abs(dir.y),3.)*.67+.38*smoothstep(.43,.75,ripple),0.,1.));
+      float canopy=texture2D(shadeMap,.5+(p+dir.xz*(.3+1.6*ripple))/320.).r;
+      pool*=.59+.41*canopy;
+      float d=10.;
+      for(int i=0;i<${lilyPads.length};i++){
+        d=min(d,length(p-pads[i].xy)-pads[i].z);
+      }
+      pool*=.48+.52*smoothstep(-.03,.31,d);
+      float lap=min((.71-level)*3.9,d)+.04*sin(5.*p.x+time*2.)+.13*(eddy-.5);
+      float rim=(1.-smoothstep(.009,.046,abs(lap-.095)))*smoothstep(.33,.71,glints.r);
+      float spec=pow(max(0.,dot(normalize(dir.xz+vec2(.0001)),normalize(toSun.xz))),18.);
+      float gleam=smoothstep(.705-.081*spec,.845-.08*spec,.32*wave+.26*glints.r+.42*glints.g);
+      pool+=mix(vec3(1.,1.12,.84),vec3(.22,.37,.66),night)*(rim*.58+gleam*(1.48+spec*2.1));
+      if(shelter>=1.){
+        gl_FragColor=vec4(pool*occlusionAt(point),1.);
+        return;
+      }
+    }
     float shade=texture2D(shadeMap,.5+p/320.).r;
     float river=1.-smoothstep(15.,26.,p.x);
     float shallow=clamp(river*.64+level*.9,0.,1.);
@@ -385,6 +432,7 @@ const waterMat = new T.ShaderMaterial({
     c=mix(c,mix(vec3(1.02,1.33,1.23),vec3(.202,.28,.574),night),min(1.,foam));
     vec3 mist=fog+mix(vec3(.17,.18,.09),vec3(.032,.009,.014),night);
     mist=mix(mist,vec3(1.,.51,.34),.75*dusk);
+    c=mix(c,pool,shelter)*occlusionAt(point);
     gl_FragColor=vec4(mix(c,mist,smoothstep(48.,189.,dist)),1.);
   }`,
 });

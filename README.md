@@ -37,11 +37,13 @@ While you walk, each friend’s username and video follow their character. Turn 
 
 ## Swim across the lily pond
 
-Turn right from the starting path, or open **… → Visit lily pond** to go straight to the bank. Tap a nearby giant leaf to jump to it. Tap **Hop** or press **Space** repeatedly to follow the five leaves across. Each one dips when you land.
+Turn right from the starting path, or open **… → Visit lily pond** to go straight to the bank. Tap a nearby giant leaf to jump to it. Tap **Hop** or press **Space** repeatedly to follow the six leaves across. Each one dips when you land.
 
 Walk into the pond or step off a leaf to start swimming. Use the right-hand joystick or WASD to steer. Each sweep of your tail pushes you forward and leaves a ripple. Release to glide, then tap **Hop** to climb onto the nearest leaf in reach. You can swim straight back onto either bank.
 
-![Moominmamma swims past Moominpappa on a giant lily pad](views/pond.jpg)
+For a loop, swim past [the giant lilies](views/pond.jpg) toward the tree on the little island. Take one channel out to the river and come back through the other. For a longer swim, follow the river west [under all three bridges](views/underpass.jpg). You can swim below a friend walking across the planks.
+
+![The two channels to the river on either side of the birch island](views/channels.jpg)
 
 ## Seven more places to discover
 
@@ -125,10 +127,10 @@ The optional tests use Python Playwright and Chromium. Install the Playwright Py
 - `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and video frames with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/viewport.py` checks the lobby, canvas, joystick and video positioning when an installed iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
-- `python tests/pond.py` checks the lily crossing, both tails, coasting, steering and getting out of the water. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
+- `python tests/pond.py` checks the lily crossing, both tails, coasting, steering, the swim through both channels and camera clearance under every arch. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.
-- `python tests/views.py` renders the entrance and twenty-one scenes in `views/`. Set `VIEWS="entry day pond camp tea comet"` to render only those views. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.
+- `python tests/views.py` renders the entrance and twenty-three scenes in `views/`. Set `VIEWS="entry day pond channels underpass"` to render only those views. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.
 
 An unofficial personal fan project. The procedural characters are adapted from a supplied reference. Moomin characters belong to their respective rights holders.

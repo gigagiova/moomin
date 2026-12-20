@@ -1,9 +1,9 @@
 // The leaves are separate moving layers. Flowers, dew and veins on a leaf
 // are baked with it, so they all give together under a landing.
 const pond = (() => {
-  const { x, z, y, width, depth } = lilyPond;
+  const { x, z, width, depth } = lilyPond;
   const { root, layer, respond } = story.site("Lily pond", x, z, 46);
-  root.position.y = y;
+  root.position.y = 0;
   const { oval, cord, patch } = story;
 
   function leaf(parent, r, big, shade) {
@@ -137,36 +137,39 @@ const pond = (() => {
     }
   }
 
-  const pads = [
-    [-4.18, 0.25, 0.83, 1.3],
-    [-2.21, -0.74, 0.94, -1.7],
-    [0.07, -1.46, 1.02, 2.25],
-    [2.2, -0.55, 0.9, -2.16],
-    [4.13, 0.37, 0.84, 0.57],
-  ].map(([u, v, r, angle], i) => {
+  const pads = lilyPads.map(([px, pz, r, angle], i) => {
     const node = layer(root);
-    node.position.set(u, 0, v);
+    node.position.set(px - x, 0, pz - z);
     node.rotation.y = angle;
     leaf(node, r, true, i % 2 ? 0x63b94d : 0x81bf46);
     // Keep an open landing spot between the flower and the split.
     lily(node, -r * 0.62, 0.088 * r, -r * 0.35, i === 2 ? 1.2 : 0.88, i % 2);
-    return { node, x: x + u, z: z + v, r, level: y + 0.1 * r, pressed: 0 };
+    return { node, x: px, z: pz, r, level: 0.1 * r, pressed: 0 };
   });
 
   // Fringes of little leaves grow in the quiet coves. Leave the two
   // ends of the crossing and the swimming channel between them open.
   for (const [a, s] of [
-    [0.5, 0.34],
+    [0.28, 0.38],
+    [0.72, 0.39],
+    [1.01, 0.31],
     [1.28, 0.42],
+    [1.67, 0.43],
     [1.99, 0.38],
+    [2.28, 0.27],
     [2.69, 0.32],
-    [3.77, 0.4],
-    [4.92, 0.36],
+    [3.64, 0.4],
+    [4.63, 0.36],
     [5.68, 0.37],
   ]) {
-    const f = pondRadius(a) - 0.19;
+    const f = pondRadius(a) - 0.11;
     const u = width * f * cos(a),
       v = depth * f * sin(a);
+    if (
+      channelDistance(x + u, z + v) < 0.36 ||
+      pads.some((p) => hypot(p.x - x - u, p.z - z - v) < p.r + 0.82)
+    )
+      continue;
     for (let i = -1; i <= 1; i++) {
       const stem = group(root);
       stem.position.set(u - i * 0.57 * sin(a), 0.003, v + i * 0.57 * cos(a));
@@ -175,13 +178,9 @@ const pond = (() => {
       if (!i) lily(stem, 0, 0.09 * s, 0, 0.89, a < 2);
     }
   }
-  for (let i = 0; i < 27; i++) {
-    const a = i * 2.4;
-    if (abs(sin(a)) < 0.32) continue;
-    const f = pondRadius(a) - 0.025 + 0.047 * sin(12 * a);
-    const u = width * f * cos(a),
-      v = depth * f * sin(a);
-    const h = wildlifeGround(x + u, z + v) - y;
+  function reeds(u, v, a) {
+    const h = wildlifeGround(x + u, z + v);
+    if (h < -0.22) return;
     const s = 0.72 + 0.35 * cos(9 * a);
     for (let j = 0; j < 3; j++) {
       const w = (0.14 + 0.073 * cos(7 * a + j)) * s;
@@ -224,98 +223,26 @@ const pond = (() => {
     }
   }
 
-  // A shallow skirt disappears into the sculpted bank. Store the distance
-  // to the rim at the vertices so the shader can tint the shallows.
-  const surface = new T.RingGeometry(0, 1, 112, 22);
-  const position = surface.attributes.position;
-  const depths = [];
-  for (let i = 0; i < position.count; i++) {
-    const u = position.getX(i),
-      v = position.getY(i);
-    const a = Math.atan2(v, u),
-      radius = pondRadius(a);
-    const f = hypot(u, v) * (radius + 0.092);
-    position.setXYZ(i, width * f * cos(a), 0, depth * f * sin(a));
-    depths.push((radius - f) * depth);
+  // The channels stay clear all the way through the ring of rushes.
+  for (let i = 0; i < 42; i++) {
+    const a = i * 2.4;
+    if (abs(sin(a)) < 0.32) continue;
+    const f = pondRadius(a) - 0.012 + 0.023 * sin(12 * a);
+    const u = width * f * cos(a),
+      v = depth * f * sin(a);
+    if (channelDistance(x + u, z + v) > 0.42) reeds(u, v, a);
   }
-  surface.setAttribute("inlet", new T.Float32BufferAttribute(depths, 1));
-  const water = mesh(
-    scene,
-    surface,
-    new T.ShaderMaterial({
-      side: T.DoubleSide,
-      uniforms: {
-        seconds: clockTime,
-        night: darkness,
-        dusk: twilight,
-        lightDir: sunDirection,
-        field: { value: grainMap },
-        shade: { value: groundShade },
-        pads: { value: pads.map((p) => vec(p.x, p.z, p.r)) },
-        foot1: contact[0],
-        foot2: contact[1],
-        footfalls,
-      },
-      vertexShader: `
-      attribute float inlet;
-      varying vec3 point;
-      varying float deep;
-      void main(){
-        deep=inlet;
-        point=(modelMatrix*vec4(position,1.)).xyz;
-        gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
-      }`,
-      fragmentShader: `
-      uniform sampler2D field,shade;
-      uniform float seconds,night,dusk;
-      uniform vec3 lightDir,pads[${pads.length}];
-      varying vec3 point;
-      varying float deep;
-      ${contactShader}
-      void main(){
-        vec2 p=point.xz;
-        vec3 view=normalize(point-cameraPosition);
-        vec2 wind=vec2(.011,-.008)*seconds;
-        vec3 n=texture2D(field,p*.094+wind).rgb;
-        vec2 drift=p+.14*n.rg;
-        float a=texture2D(field,drift*vec2(.023,.096)-wind).r;
-        float b=texture2D(field,drift*vec2(.09,.043)+wind.yx).r;
-        float ripple=.56*a+.44*b;
-        float shore=deep+.35*(ripple-.5);
-        float shallows=1.-smoothstep(.05,2.6,shore);
-        vec3 pool=mix(vec3(.018,.236,.396),vec3(.104,.62,.48),shallows);
-        pool=mix(pool,vec3(.013,.052,.143)+vec3(.009,.058,.061)*shallows,night);
-        // Strands of light scattered along the sandy edge and the
-        // reflected sky between them, streaked by the breeze.
-        vec2 flow=vec2(dot(p,vec2(.76,.65)),dot(p,vec2(-.65,.76)));
-        vec2 glints=texture2D(field,flow*vec2(.041,.15)+wind+.03*n.rg,-.8).rg;
-        float lace=1.-smoothstep(.009,.046,abs(n.r-glints.r));
-        pool*=.49+.55*ripple+.36*glints.r+.46*lace*shallows;
-        vec3 sky=mix(vec3(.42,.79,.98),vec3(.14,.16,.41),night)+dusk*vec3(.7,.19,.09);
-        float fresnel=pow(1.-abs(view.y),3.);
-        vec3 col=mix(pool,sky,clamp(fresnel*.67+.38*smoothstep(.43,.75,a),0.,1.));
-        float canopy=texture2D(shade,.5+(p+view.xz*(.3+1.6*a))/320.).r;
-        col*=.59+.41*canopy;
-        float d=10.;
-        for(int i=0;i<${pads.length};i++){
-          d=min(d,length(p-pads[i].xy)-pads[i].z);
-        }
-        col*=.48+.52*smoothstep(-.03,.31,d);
-        col*=occlusionAt(point);
-        float lap=min(shore,d)+.04*sin(5.*p.x+seconds*2.)+.13*(b-.5);
-        float rim=(1.-smoothstep(.009,.046,abs(lap-.095)))*smoothstep(.33,.71,glints.r);
-        float spec=pow(max(0.,dot(normalize(view.xz+vec2(.0001)),normalize(lightDir.xz))),18.);
-        float gleam=smoothstep(.705-.081*spec,.845-.08*spec,
-          .32*ripple+.26*glints.r+.42*glints.g);
-        col+=mix(vec3(1.,1.12,.84),vec3(.22,.37,.66),night)*(rim*.58+gleam*(1.48+spec*2.1));
-        gl_FragColor=vec4(col,1.);
-      }`,
-    }),
-    x,
-    y,
-    z,
-  );
-  water.castShadow = water.receiveShadow = false;
+  for (const [u, v] of [
+    [4.84, 5.02],
+    [8.65, 6.85],
+    [8.4, 5.18],
+    [11.46, 4.76],
+    [12.06, 8.05],
+    [15.18, 4.46],
+    [15.52, 8.22],
+  ]) {
+    reeds(u - x, v - z, u * 1.7);
+  }
 
   // A bounded batch of soft, expanding rings for every swimmer. A stroke
   // leaves its ring at the tuft, so the wake shows the turn taken.
@@ -362,8 +289,12 @@ const pond = (() => {
       pad.pressed *= Math.exp(-dt * 5);
       const dip = 0.051 * pad.pressed;
       pad.node.position.y = 0.014 * sin(time * 1.9 + i * 2.5) - dip;
-      pad.level = y + pad.node.position.y + pad.r * 0.1;
+      pad.level = pad.node.position.y + pad.r * 0.1;
     }
+  });
+  // Wake rings must still advance far upriver when this site is culled.
+  function moveWake(dt) {
+    if (!ripples.length && !rings.count) return;
     for (let i = ripples.length - 1; i >= 0; i--) {
       const r = ripples[i];
       r.age += dt * 1.02;
@@ -374,10 +305,10 @@ const pond = (() => {
       const { u, v, r, age } = ripples[i];
       const size = r * (0.45 + age);
       transform.makeScale(size, 0.56 * (1 - age) ** 2, size);
-      transform.setPosition(u, y + 0.008, v);
+      transform.setPosition(u, 0.009, v);
       rings.setMatrixAt(i, transform);
     }
     if (rings.count) rings.instanceMatrix.needsUpdate = true;
-  });
-  return { pads, splash };
+  }
+  return { pads, splash, moveWake };
 })();

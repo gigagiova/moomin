@@ -35,6 +35,8 @@ VIEWS = {
     ),
     "river": ((1.62, 0, 1.31), (1.94, -1.08, 1.56), (1.49, 0.068, 3.32), 0, 1.8),
     "pond": ((6.28, 14.94, -1.22), (7.49, 12.71, 2.71), (-1.22, 0.024, 3.54), 0, 1.8),
+    "channels": ((10.57, 17.22, 0.06), None, (0.06, 0.37, 8.82), 0, 1.88),
+    "underpass": ((6.72, 0.35, 1.57), (-0.5, 0, -1.58), (1.57, 0.068, 3.32), 0, 1.8),
     "front": (
         (-0.85, 13.8, -0.03),
         (-0.02, 13.8, 0.04),
@@ -171,7 +173,7 @@ with sync_playwright() as pw:
             }
             const [x,z,r] = guest
             const s = walking ? walkSpeed : 0
-            other = demo.state = {x,z,r,s}
+            other = demo.state = {x,z,r,s,swim:floor(x,z)===0?1:0}
             partner.root.position.set(x,floor(x,z),z)
             partner.root.rotation.y = r
             partner.root.visible = true
@@ -199,7 +201,7 @@ with sync_playwright() as pw:
             [name not in ("front", "river"), view],
         )
         assert error == 0 and not errors, (error, errors)
-        if name in DISCOVERIES or name == "pond":
+        if name in DISCOVERIES or name in ("pond", "channels", "underpass"):
             page.screenshot(
                 path=ROOT / "views" / f"{name}.jpg", quality=94, timeout=120000
             )
