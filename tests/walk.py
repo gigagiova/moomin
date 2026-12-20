@@ -16,7 +16,6 @@ with sync_playwright() as pw:
             "--use-fake-ui-for-media-stream",
         ],
     )
-    ctx = b.new_context(viewport={"width": 700, "height": 430})
     peers = {}
 
     def route(ws):
@@ -32,12 +31,6 @@ with sync_playwright() as pw:
         ws.on_message(relay)
         ws.send('{"type":"OPEN"}')
 
-    # Opt in to a real PeerJS Cloud connection for end-to-end testing.
-    if not os.environ.get("LIVE_SIGNALING"):
-        ctx.route_web_socket("**/*", route)
-    ctx.add_init_script(
-        "window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);"
-    )
     pages = []
     errors = []
     url = (
@@ -45,6 +38,13 @@ with sync_playwright() as pw:
         or (Path(__file__).resolve().parents[1] / "index.html").as_uri()
     )
     for i in range(2):
+        # Each phone owns its profile, including when opening an invite.
+        ctx = b.new_context(viewport={"width": 700, "height": 430})
+        if not os.environ.get("LIVE_SIGNALING"):
+            ctx.route_web_socket("**/*", route)
+        ctx.add_init_script(
+            "window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),110);"
+        )
         p = ctx.new_page()
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -57,17 +57,17 @@ with sync_playwright() as pw:
     a.locator("#enter").click()
     assert a.is_visible("#issue")
     a.locator(".choice").first.click()
-    a.fill("#name", "    ")
+    a.fill("#username", "    ")
     a.locator("#enter").click()
     assert a.is_visible("#issue")
-    a.fill("#name", "Giovanni")
+    a.fill("#username", "Giovanni")
     a.locator("#enter").click()
     a.wait_for_function("!copy.disabled", timeout=12000)
     assert a.evaluate("!!peer && peer.open"), "Room service unavailable"
     code = a.evaluate("code")
     assert a.evaluate("!stream && !other && !game.hidden")
     c.locator(".choice").first.click()
-    c.fill("#name", "Rosie <3")
+    c.fill("#username", "Rosie <3")
     c.fill("#code", "bad code")
     c.locator("#enter").click()
     assert c.is_visible("#issue")
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
             'document.querySelector("#mamma").checked && location.hash==="" && location.search===""'
         )
         assert c.input_value("#code") == code and c.evaluate("!peer && !stream")
-        c.fill("#name", "Rosie <3")
+        c.fill("#username", "Rosie <3")
         print("private invitation filled the code and suggested a character")
     else:
         c.locator(".choice").last.click()
@@ -108,7 +108,7 @@ with sync_playwright() as pw:
         assert not p.is_visible("#stick") and p.is_visible("footer.key-hints")
     assert a.inner_text("#partner-name") == "Rosie <3"
     assert c.inner_text("#partner-name") == "Giovanni"
-    print("room flow, name and character checks passed")
+    print("room flow, username and character checks passed")
     for p in pages:
         p.wait_for_function(
             "theirs.videoWidth>0 && !locket.hidden && !!source", timeout=25000
@@ -254,7 +254,7 @@ with sync_playwright() as pw:
     print("female host, no permission and media opt-out passed")
     # Switch one player to touch mid-session and observe them on the other client.
     c.bring_to_front()
-    mobile = ctx.new_cdp_session(c)
+    mobile = c.context.new_cdp_session(c)
     mobile.send(
         "Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5}
     )
@@ -287,5 +287,6 @@ with sync_playwright() as pw:
     c.evaluate('$("#leave").click()')
     c.wait_for_function("!peer && !context")
     assert not errors, errors
-    ctx.close()
+    for p in pages:
+        p.context.close()
     b.close()

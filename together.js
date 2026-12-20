@@ -20,8 +20,9 @@ function acceptInvite() {
   history.replaceState(null, "", location.pathname);
   if (entrance.hidden) return;
   $("#code").value = id;
-  $(hostsPapa(id) ? "#mamma" : "#pappa").checked = true;
-  $("#name").focus({ preventScroll: true });
+  if (!entry.elements.character.value)
+    $(hostsPapa(id) ? "#mamma" : "#pappa").checked = true;
+  if (!$("#username").value) $("#username").focus({ preventScroll: true });
   report("");
 }
 window.addEventListener("hashchange", acceptInvite);
@@ -99,6 +100,7 @@ function end(message = "") {
   clearTimeout(copyTimer);
   clearTimeout(toastTimer);
   resetPresence();
+  wildlife.reset();
   old?.destroy();
   other = null;
   partner.root.visible = false;
@@ -397,12 +399,13 @@ entry.oninput = () => report("");
 entry.onsubmit = (e) => {
   e.preventDefault();
   const role = entry.elements.character.value;
-  nickname = $("#name").value.trim();
+  nickname = $("#username").value.trim().replace(/^@+/, "").trim();
   const id = $("#code").value.trim().toLowerCase();
   if (!role) return report("Choose Male or Female to pick your character.");
-  if (!nickname) return report("Enter your name to start.");
+  if (!nickname) return report("Enter a username to start.");
   if (id && !roomPattern.test(id))
     return report("Paste the 20-character code from your friends.");
+  deviceProfile.save(nickname);
   const pappa = role === "pappa";
   hosting = !id;
   startSharingOnJoin = $("#with-media").checked;

@@ -394,6 +394,7 @@ function frame(now) {
   trackSun(p, night);
   cullMeadow(camera.position);
   pollinate(t, night, camera.position);
+  wildlife.move(dt, v, night);
   shoot(scene, distance, night);
   if (other) updatePresence();
   requestAnimationFrame(frame);

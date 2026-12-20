@@ -57,7 +57,7 @@ with sync_playwright() as pw:
         p.wait_for_function('typeof openRoom==="function"', timeout=60000)
         p.evaluate("renderer.render=()=>{}")
         p.evaluate(
-            """i=>{$("#name").value="Walker "+i;$(i===2?"#mamma":"#pappa").checked=true}""",
+            """i=>{$("#username").value="Walker "+i;$(i===2?"#mamma":"#pappa").checked=true}""",
             i,
         )
     a.evaluate('$("#enter").click()')

@@ -77,7 +77,7 @@ with sync_playwright() as pw:
 
     capture("entry")
     page.locator(".choice").last.tap()
-    page.fill("#name", "Fern")
+    page.fill("#username", "Fern")
     page.locator("#with-media").tap()
     page.locator("#enter").tap()
     page.wait_for_function("!copy.disabled", polling=50)

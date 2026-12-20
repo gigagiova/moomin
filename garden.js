@@ -7,8 +7,10 @@ for (let [geo, all] of batches) {
     const m = entry[0].elements;
     const size =
       geo.blades || geo === rock ? (beyond(m[12], m[14]) ? 12 : 8) : 22;
+    // The few detailed mushrooms are scattered across the entire map.
+    // Cull the distant rings together just like the surrounding flowers.
     const key =
-      !geo.distant && all.length < 500
+      !geo.distant && geo !== mushroom && all.length < 500
         ? "one"
         : size +
           ":" +
@@ -26,7 +28,7 @@ for (let [geo, all] of batches) {
     });
     obj.castShadow = !geo.spray && geo !== rock && geo !== stone;
     obj.receiveShadow = true;
-    if (geo.distant) {
+    if (geo.distant || geo === mushroom) {
       obj.computeBoundingSphere();
       obj.full = geo;
       nearby.push(obj);
@@ -40,9 +42,14 @@ function cullMeadow(eye) {
   for (const item of nearby) {
     const bounds = item.boundingSphere;
     const d = bounds.center.distanceTo(eye);
-    const range = item.full.blades ? 34 : item.full === stone ? 57 : 116;
+    const range =
+      item.full.blades || item.full === mushroom
+        ? 34
+        : item.full === stone
+          ? 57
+          : 116;
     item.visible = d < bounds.radius + range;
-    if (!item.visible) continue;
+    if (!item.visible || !item.full.distant) continue;
     item.geometry =
       d < (item.full.lodRange || (item.full.blades ? 11 : 21))
         ? item.full

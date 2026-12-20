@@ -361,9 +361,61 @@ function soil() {
     `,
       );
   };
-  mesh(scene, terrain, mat, 0, 0, 0).castShadow = false;
+  // Keep the continuous surface and its shared normals. Give the renderer
+  // bounds for each patch so it can skip the hills outside the view.
+  const { widthSegments: width, heightSegments: height } = terrain.parameters;
+  const patch = 128;
+  const point = vec();
+  for (let row = 0; row < height; row += patch) {
+    for (let col = 0; col < width; col += patch) {
+      const w = min(patch, width - col),
+        h = min(patch, height - row);
+      const tile = new T.BufferGeometry();
+      for (const [name, attr] of Object.entries(terrain.attributes))
+        tile.setAttribute(name, attr);
+      const indices = new Uint32Array(6 * w * h);
+      const bounds = new T.Box3();
+      for (let j = 0; j <= h; j++) {
+        const start = (row + j) * width + col;
+        if (j < h)
+          indices.set(
+            terrain.index.array.subarray(start * 6, (start + w) * 6),
+            j * w * 6,
+          );
+        for (let i = 0; i <= w; i++)
+          bounds.expandByPoint(
+            point.fromBufferAttribute(p, start + row + j + i),
+          );
+      }
+      tile.setIndex(new T.BufferAttribute(indices, 1));
+      tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+      mesh(scene, tile, mat, 0, 0, 0).castShadow = false;
+    }
+  }
+  // Return the height of the actual rendered triangle under a little paw.
+  // This avoids recomputing the full noise and trail functions for every
+  // footstep and every sample used to tilt the animal's soft shadow.
+  const stride = width + 1;
+  const x0 = p.getX(0),
+    z0 = p.getZ(0);
+  const step = p.getX(1) - x0;
+  return function surfaceHeight(x, z) {
+    const col = (x - x0) / step,
+      row = (z - z0) / step;
+    if (col < 0 || row < 0 || col >= width || row >= height)
+      return ground(x, z);
+    const i = Math.floor(col),
+      j = Math.floor(row),
+      k = j * stride + i;
+    const u = col - i,
+      v = row - j;
+    const a = p.getY(k + 1),
+      b = p.getY(k + stride);
+    if (u + v <= 1) return (1 - u - v) * p.getY(k) + a * u + b * v;
+    return (u + v - 1) * p.getY(k + stride + 1) + a * (1 - v) + b * (1 - u);
+  };
 }
-soil();
+const wildlifeGround = soil();
 function border(x, z) {
   return 1.54 + 0.147 * sin(x * 1.67 + z * 2.43) + 0.098 * cos(z * 4.62);
 }

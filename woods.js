@@ -1,4 +1,5 @@
 seed = 316730002;
+const squirrelHomes = [];
 // Sculpt the trees in units of trunk height. Each species shares its meshes
 // and vertex shading, so a grove only needs a handful of instance batches.
 function woodland() {
@@ -335,6 +336,25 @@ function woodland() {
   }
 
   const occupied = [];
+  // A low branch with a flat, mossy saddle. Its top surface supplies the
+  // landing point used by both the squirrel's feet and its contact shadow.
+  function branchProfile(t) {
+    const r =
+      (0.24 - 0.119 * t) *
+      smooth(t * 8) *
+      Math.sqrt(1 - smooth((t - 0.86) / 0.14));
+    return {
+      r,
+      top: 1.04 + 0.48 * smooth(t / 0.64) + 0.09 * smooth((t - 0.78) / 0.22),
+    };
+  }
+  const perchBranch = loft(16, 24, (t, a) => {
+    const { r, top } = branchProfile(t);
+    const c = rgb(0xfff6df).multiplyScalar(0.89 - 0.21 * cos(a));
+    c.lerp(rgb(0x9aaa4b), 0.86 * smooth((-cos(a) - 0.36) * 2));
+    return [sin(a) * r, top - r * (1 + cos(a)), 1.6 * t, c];
+  });
+  perchBranch.finish = new T.MeshLambertMaterial({ vertexColors: true });
   function tree(x, z, size, pine) {
     const y = ground(x, z),
       twist = tau * rand();
@@ -352,6 +372,38 @@ function woodland() {
     const wood = birch ? 0xffead1 : pine ? 0xa57453 : 0xc38d64;
     const scale = pine ? 0.81 : 1;
     stamp(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
+    const first = x === -5.22 && z === 10.45;
+    if (
+      first ||
+      (!pine && abs(z) > 6 && road(x, z) < 6.6 && abs(sin(x * 9 + z)) > 0.935)
+    ) {
+      const a = first ? 1.06 : Math.atan2(-x, -z) + sin(x) * 0.68;
+      const reach = first ? 3.15 : 2.04;
+      const branchAngle = a + 0.79;
+      const tx = x + trunkX(1.2 / height) * h,
+        tz = z + trunkZ(1.2 / height) * h;
+      stamp(perchBranch, wood, tx, y, tz, 1, 1, 1, 0, branchAngle);
+      stamp(
+        spray,
+        0x93bd53,
+        tx + 1.47 * sin(branchAngle),
+        y + 1.53,
+        tz + 1.47 * cos(branchAngle),
+        0.66,
+        0.68,
+        0.67,
+        -0.29,
+        branchAngle,
+      );
+      squirrelHomes.push({
+        x: x + reach * sin(a),
+        z: z + reach * cos(a),
+        a,
+        tx: tx + 1.11 * sin(branchAngle),
+        ty: y + branchProfile(1.11 / 1.6).top,
+        tz: tz + 1.11 * cos(branchAngle),
+      });
+    }
     if (pine) {
       const base = pick([0x286657, 0x29685a, 0x2d7371, 0x25565b, 0x337c6d]);
       const end = pick([0x84b470, 0x80c297, 0x70b69b]);

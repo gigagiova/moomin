@@ -999,3 +999,70 @@ body:has(aside:not([hidden])) footer {
     gap: 6px;
   }
 }
+
+/* Device profile and installation stay in the entry card. */
+.identity b {
+  position: absolute;
+  left: 15px;
+  font-size: 19px;
+  color: #707761;
+}
+.identity #username {
+  padding-left: 43px;
+}
+.device-tools {
+  display: flex;
+  gap: 5px;
+  justify-content: space-evenly;
+  align-items: center;
+  font-size: 14px;
+  margin: -4px 0 -12px;
+}
+.device-tools:not(:has(button:not([hidden]))) {
+  display: none;
+}
+.device-tools button {
+  min-height: 36px;
+  font-weight: 850;
+  display: flex;
+  align-items: center;
+  padding: 3px 1px;
+  gap: 6px;
+}
+.device-tools .icon {
+  width: 18px;
+  height: 18px;
+}
+#install {
+  color: #34664e;
+}
+#forget {
+  color: #994c42;
+}
+#install-guide img {
+  border-radius: 22px;
+  box-shadow: 0 3px 6px #264d422a;
+  margin-bottom: 12px;
+}
+#install-guide p {
+  font-weight: 680;
+}
+#install-guide form button {
+  background: var(--moss);
+  color: white;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .touch #entry > .device-tools {
+    grid-column: 2;
+  }
+  .touch .device-tools {
+    min-height: 0;
+    margin: -4px 0 -11px;
+  }
+  .touch .postcard:has(.device-tools button:not([hidden])) > h1 {
+    display: none;
+  }
+  .touch #entry:has(.device-tools button:not([hidden])) fieldset {
+    grid-row-end: span 6;
+  }
+}

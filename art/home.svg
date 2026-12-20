@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="meadow" cx=".35" cy=".2" r=".92">
+      <stop stop-color="#6fbb8d"/><stop offset="1" stop-color="#1b5749"/>
+    </radialGradient>
+    <radialGradient id="silk" cx=".4" cy=".2" r=".85">
+      <stop stop-color="#fff"/><stop offset=".62" stop-color="#fff5ce"/><stop offset="1" stop-color="#eeb877"/>
+    </radialGradient>
+    <radialGradient id="berry" cx=".35" cy=".18" r=".9">
+      <stop stop-color="#ff9e7b"/><stop offset=".63" stop-color="#fa6d5f"/><stop offset="1" stop-color="#c94052"/>
+    </radialGradient>
+    <linearGradient id="green" x2="0.5" y2="1">
+      <stop stop-color="#d4e988"/><stop offset="1" stop-color="#76a335"/>
+    </linearGradient>
+    <g id="petal">
+      <path d="M256 256C40 59 455 31 256 256" fill="url(#silk)" stroke="#fae8c1" stroke-width="4"/>
+      <path d="M208 155Q212 130 234 125" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="12"/>
+    </g>
+    <path id="glint" fill="#ffefb5" d="M0 -32Q3 -3 25 0Q3 3 0 32Q-3 3 -25 0Q-3 -3 0 -32"/>
+  </defs>
+  <rect width="512" height="512" fill="url(#meadow)"/>
+  <g fill="url(#green)" stroke="#396b45" stroke-width="7">
+    <path d="M281 237Q304 61 452 88Q433 247 281 237Z"/>
+    <path d="M221 292Q206 435 58 423Q75 265 221 292Z"/>
+    <path d="M269 276Q394 200 448 305Q372 356 269 276Z"/>
+    <path d="M311 207L402 130M187 322L97 390M337 284L403 289" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(-10 256 256)">
+    <use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(51 256 256)"/>
+    <use xlink:href="#petal" transform="rotate(103 256 256)"/>
+    <use xlink:href="#petal" transform="rotate(154 256 256)"/>
+    <use xlink:href="#petal" transform="rotate(206 256 256)"/>
+    <use xlink:href="#petal" transform="rotate(257 256 256)"/>
+    <use xlink:href="#petal" transform="rotate(309 256 256)"/>
+    <path d="M256 333C241 326 166 271 176 225Q187 175 232 192Q248 198 256 211Q297 154 330 208C360 258 270 329 256 333Z" fill="url(#berry)" stroke="#b64540" stroke-width="7"/>
+    <path d="M197 233Q200 207 225 212" stroke="#ffdfae" stroke-width="12" stroke-linecap="round" fill="none"/>
+  </g>
+  <use xlink:href="#glint" x="105" y="126"/><use xlink:href="#glint" x="409" y="397"/>
+  <circle cx="142" cy="96" r="8" fill="#ffefb5"/><circle cx="388" cy="430" r="6" fill="#ffefb5"/>
+</svg>

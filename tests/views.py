@@ -49,6 +49,8 @@ VIEWS = {
         900,
         3.81,
     ),
+    "squirrel": ((-2.47, 11.86, 0.34), None, (0.34, -0.065, 2.25), 0, 1.42),
+    "rainbow": ((1.3, 10.6, 0), None, (0, 0.06, 3.64), 0, 4.65),
 }
 
 with sync_playwright() as pw:
@@ -110,10 +112,13 @@ with sync_playwright() as pw:
         await theirs.play()
     }""")
     page.evaluate('document.body.classList.add("walking")')
+    selected = os.getenv("VIEWS", "").split()
     for name, view in VIEWS.items():
+        if selected and name not in selected:
+            continue
         page.evaluate(
             "hidden => game.hidden=hidden",
-            name in ("sunshine", "dusk", "river", "front", "coast", "west", "windmill"),
+            name not in ("day", "night", "bridge", "cottage"),
         )
         error = page.evaluate(
             """
@@ -126,6 +131,26 @@ with sync_playwright() as pw:
             lift = 0
             place(player[0],player[1])
             me.root.rotation.y = player[2]
+            resetInput()
+            wildlife.reset()
+            if (!guest) {
+              // Let the local encounter play out before drawing the photo.
+              guests.clear()
+              other = null
+              partner.root.visible = false
+              const draw = renderer.render
+              renderer.render = () => {}
+              for (let i=0; i<Math.floor(t*20); i++) {
+                Date.now = () => start + i*50
+                last = i*50-50
+                renderFrame(i*50)
+              }
+              renderer.render = draw
+              Date.now = () => start + t*1000
+              last = t*1000-50
+              renderFrame(t*1000)
+              return renderer.getContext().getError()
+            }
             const [x,z,r] = guest
             const s = walking ? walkSpeed : 0
             other = demo.state = {x,z,r,s}
@@ -133,7 +158,6 @@ with sync_playwright() as pw:
             partner.root.rotation.y = r
             partner.root.visible = true
             const dt = 1/16
-            resetInput()
             if(walking) keys.add("KeyW")
             const night = daylight(t)
             for (let i=6; i>0; --i) {

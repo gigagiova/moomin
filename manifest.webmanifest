@@ -1,0 +1,21 @@
+{
+  "name": "Moomin space",
+  "short_name": "Moomin space",
+  "description": "Take a walk, meet the animals and video call your friends in a little 3D valley.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff7e0",
+  "theme_color": "#264d42",
+  "icons": [
+    { "src": "art/home-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "art/home-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "art/home-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
