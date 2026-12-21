@@ -326,6 +326,28 @@ function plushNap(skin) {
   return nap;
 }
 
+// Skip the little tufts hidden under a jacket. They can otherwise sparkle
+// through the cloth at phone resolution. Share the original vertex buffers
+// and build only one list of exposed triangles for both jacket colours.
+const jacketNaps = new WeakMap();
+function jacketNap(full) {
+  if (jacketNaps.has(full)) return jacketNaps.get(full);
+  const cut = new T.BufferGeometry(),
+    exposed = [];
+  for (const [name, attr] of Object.entries(full.attributes))
+    cut.setAttribute(name, attr);
+  const p = full.attributes.position;
+  for (let i = 0; i < p.count; i += 3) {
+    const y = p.getY(i);
+    const hand = abs(p.getX(i)) > 0.56 && y < 1.02;
+    const chin = y > 1.18 && p.getZ(i) < -0.37;
+    if (y < 0.64 || y > 1.42 || hand || chin) exposed.push(i, i + 1, i + 2);
+  }
+  cut.setIndex(exposed);
+  jacketNaps.set(full, cut);
+  return cut;
+}
+
 // A soft grazing light on the nap of the fabric, with fine, surface-locked
 // flecks. The light changes color with the sun and the lanterns.
 function velvet(color, skin = false, nap = false) {
@@ -335,6 +357,9 @@ function velvet(color, skin = false, nap = false) {
     vertexColors: skin,
     side: nap ? T.DoubleSide : T.FrontSide,
   });
+  // Both the nap and the jacket use double-sided skinned geometry. Only
+  // the nap needs its normals corrected on the back of each little tuft.
+  if (nap) mat.customProgramCacheKey = () => "plush-nap";
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       "varying vec3 vFiber;\n" +
@@ -1099,6 +1124,9 @@ function paddle(shaft, tuft, mamma) {
 // geometry and fabric are reused across players. Even the flower crown is a
 // single draw, including all the bent petals, stamens, leaves and stitches.
 const wardrobePieces = new Map();
+// The sleeve pattern and the shoulders it rotates around share one origin.
+const shoulderX = 0.389,
+  shoulderY = 1.246;
 function tailor(name) {
   if (wardrobePieces.has(name)) return wardrobePieces.get(name).clone();
   const geometry = new T.BufferGeometry(),
@@ -1335,20 +1363,26 @@ function tailor(name) {
       );
     });
   } else if (name === "mint" || name === "blueberry") {
-    // The hem follows the belly. A V neck and lapels leave clearance for
-    // the muzzle even when the head nods or glances down.
+    // Rise over the shoulders, then dip under the muzzle. Draw the fabric
+    // back in toward the nape instead of ending in an open cylinder.
     const mint = name === "mint",
       main = mint ? 0x438b7f : 0x655292,
       trim = mint ? 0x91cfaa : 0xaba2d9;
     function vest(a, u, ease = 0) {
-      const front = cos(a),
+      const front = max(0, cos(a)),
         y =
           0.678 +
-          0.676 * u -
-          0.194 * u * smooth((front - 0.725) / 0.275) +
+          0.776 * u -
+          0.27 * u * front ** 4 +
           0.068 * (1 - u) * cos(a * 3);
-      const r = 0.541 - 0.125 * smooth((y - 0.82) / 0.618) + ease;
-      return [r * sin(a), y, -0.025 - r * cos(a)];
+      // Allow for the plush fibres just below the armholes.
+      const room = 0.018 * sin(PI * u);
+      const r = 0.541 - 0.125 * smooth((y - 0.82) / 0.618) + room + ease;
+      const shoulder =
+        sin(a) ** 6 *
+        smooth((y - 0.96) / 0.29) *
+        (1 - smooth((y - 1.31) / 0.144));
+      return [(r + 0.145 * shoulder) * sin(a), y, -0.025 - r * cos(a)];
     }
     strip(main, 72, 16, (v, u) => vest(tau * v, u));
     for (const edge of [0, 1])
@@ -1389,15 +1423,73 @@ function tailor(name) {
     strip(trim, 32, 4, (v, u) =>
       vest(PI + (v - 0.5) * 1.57, 0.289 + u * 0.094, 0.008),
     );
-    pearl(butter, 0, 0.866, 0.529, 0.042, 0.032, 0.018);
+    pearl(butter, ...vest(PI, 0.336, 0.018), 0.042, 0.032, 0.018);
+    // Set each short sleeve along the slant of the upper arm. Roll the
+    // cuff back under the fabric so its edge stays soft as the arm swings.
+    const profile = new T.SplineCurve(
+      [
+        [0.111, -0.313],
+        [0.134, -0.337],
+        [0.152, -0.338],
+        [0.163, -0.316],
+        [0.161, -0.291],
+        [0.174, -0.221],
+        [0.181, -0.131],
+        [0.169, -0.038],
+        [0.144, 0.046],
+        [0.089, 0.1],
+        [0.003, 0.133],
+      ].map(([r, y]) => new T.Vector2(r, y)),
+    );
+    const sleeve = new T.LatheGeometry(profile.getPoints(20), 32);
+    const cuff = new T.TorusGeometry(0.161, 0.016, 8, 32);
+    cuff.rotateX(PI / 2).translate(0, -0.31, 0);
+    const starts = [];
+    for (const side of [-1, 1]) {
+      starts.push(p.length / 3);
+      const shoulder = [
+        side * shoulderX,
+        shoulderY,
+        0,
+        1,
+        1,
+        1,
+        0.19,
+        0,
+        side * 0.84,
+      ];
+      add(sleeve, main, ...shoulder);
+      add(cuff, trim, ...shoulder);
+    }
+    // All the tailoring stays in one mesh. Bind the bodice to the torso
+    // and the two sleeve sections to the same bones as the plush arms.
+    const count = p.length / 3;
+    const joints = new Uint16Array(count * 4);
+    const weights = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      joints[4 * i] = i < starts[0] ? 0 : i < starts[1] ? 2 : 3;
+      weights[4 * i] = 1;
+    }
+    geometry.setAttribute("skinIndex", new T.BufferAttribute(joints, 4));
+    geometry.setAttribute("skinWeight", new T.BufferAttribute(weights, 4));
   } else if (name === "scarf" || name === "scarf-high") {
     const high = name === "scarf-high",
-      y = high ? 1.342 : 1.209;
-    const ring = (a) => [
-      0.464 * sin(a),
-      y + 0.064 * cos(a) + 0.027 * sin(a),
-      0.46 * cos(a) - 0.02,
-    ];
+      y = high ? 1.342 : 1.277;
+    function ring(a) {
+      if (high)
+        return [
+          0.464 * sin(a),
+          y + 0.064 * cos(a) + 0.027 * sin(a),
+          0.46 * cos(a) - 0.02,
+        ];
+      // Hug Pappa's nape and clear the arm sockets on both sides.
+      const front = max(0, -cos(a));
+      return [
+        (0.387 + 0.061 * front ** 2) * sin(a),
+        1.478 - 0.256 * front ** 3 + 0.011 * sin(a),
+        (0.383 + 0.069 * front ** 2) * cos(a) - 0.016,
+      ];
+    }
     piping(0xc03c35, 0.082, around(32, ring), true);
     for (const dy of [-0.059, 0.063])
       piping(
@@ -1405,7 +1497,9 @@ function tailor(name) {
         0.019,
         around(32, (a) => {
           const [x, h, z] = ring(a);
-          return [1.124 * x, h + dy, 1.123 * z];
+          return high
+            ? [1.124 * x, h + dy, 1.123 * z]
+            : [x + 0.054 * sin(a), h + dy, z + 0.054 * cos(a)];
         }),
         true,
       );
@@ -1587,7 +1681,9 @@ function tailor(name) {
   geometry.setIndex(index);
   const fabric = velvet(0xffffff, true);
   fabric.side = T.DoubleSide;
-  const item = new T.Mesh(geometry, fabric);
+  const item = geometry.attributes.skinIndex
+    ? new T.SkinnedMesh(geometry, fabric)
+    : new T.Mesh(geometry, fabric);
   item.name = name;
   item.castShadow = item.receiveShadow = true;
   wardrobePieces.set(name, item);
@@ -1611,10 +1707,11 @@ function walker(mamma) {
   root.add(skin);
   const pelvis = bone(skin, 0, 0, 0),
     head = bone(pelvis, 0, 1.412 + (mamma ? neckRise : 0), 0);
-  const arms = [-1, 1].map((s) => bone(pelvis, s * 0.389, 1.246, 0));
+  const arms = [-1, 1].map((s) => bone(pelvis, s * shoulderX, shoulderY, 0));
   const legs = [-1, 1].map((s) => bone(skin, s * 0.235, 0.438, 0));
   skin.bind(new T.Skeleton(bones));
   const nap = plushNap(skin);
+  const fullNap = nap.geometry;
   const blink = expression(head, mamma);
   const cloth = mamma ? princessDress(pelvis, arms, head) : null,
     hat = mamma ? null : feltHat(head);
@@ -1758,6 +1855,10 @@ function walker(mamma) {
       const item = tailor(name);
       store.set(name, item);
       owner.add(item);
+      if (item.isSkinnedMesh) {
+        item.bind(skin.skeleton, skin.bindMatrix);
+        item.frustumCulled = false;
+      }
     }
     const item = store.get(name);
     item.visible = true;
@@ -1793,8 +1894,8 @@ function walker(mamma) {
       if (collar === 2)
         neckwear.position.set(
           0,
-          mamma ? 1.246 : 1.131,
-          mamma ? -0.511 : -0.518,
+          mamma ? 1.246 : 1.176,
+          mamma ? -0.511 : -0.502,
         );
       previousNeck = collar;
     }
@@ -1802,7 +1903,8 @@ function walker(mamma) {
       if (cloth) cloth.dye(tint);
       else {
         if (jacket) jacket.visible = false;
-        jacket = tint ? fit(tint === 1 ? "mint" : "blueberry", pelvis) : null;
+        jacket = tint ? fit(tint === 1 ? "mint" : "blueberry", skin) : null;
+        nap.geometry = jacket ? jacketNap(fullNap) : fullNap;
       }
       previousOutfit = tint;
     }

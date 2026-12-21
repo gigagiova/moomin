@@ -101,6 +101,20 @@ with sync_playwright() as pw:
             count - 1,
         )
     print(count, "simultaneous players and repeated characters passed")
+    # Two Pappas can wear the same pattern, but each jacket must follow
+    # its own wearer's arms on the third player's screen.
+    for p in (a, c):
+        p.evaluate('life.putOn("outfit",1); life.putOn("accessory",1)')
+    d.wait_for_function("""() => {
+        const jackets = [...guests.values()].map(g=>g.model.root.getObjectByName("mint"))
+          .filter(m=>m?.visible);
+        return jackets.length === 2 && jackets[0].geometry === jackets[1].geometry &&
+          jackets[0].skeleton !== jackets[1].skeleton &&
+          jackets.every(m=>m.skeleton === m.parent.skeleton);
+    }""", timeout=6000)
+    a.evaluate('life.putOn("outfit",0); life.putOn("accessory",0)')
+    d.wait_for_function("""[...guests.values()].filter(g=>g.model.root.getObjectByName("mint")?.visible).length === 1""", timeout=6000)
+    print("Matching jackets follow independent walkers and can be removed separately")
     for p in pages:
         assert abs(p.evaluate("pond.pads[0].z") - parked) < 0.01
     print("Unoccupied leaf position shared with all arrivals")
