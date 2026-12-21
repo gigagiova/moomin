@@ -149,6 +149,7 @@ const activities = (() => {
   function main() {
     open(diary.decor.houseName || "Valley book", null);
     if (life.room) action("Arrange furniture", go(arranger.open));
+    else if (!life.mode) action("Shape the valley", go(valleyEditor.open));
     if (life.room) {
       const g = grid();
       for (const s of life.model.spots)
@@ -745,7 +746,11 @@ const activities = (() => {
     jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
       life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),
     );
-    jump("Lighthouse beach", "🌊", () => life.goto("lighthouse"));
+    jump(
+      landmarks.isOriginal("lighthouse") ? "Lighthouse beach" : "Lighthouse",
+      "🌊",
+      () => life.goto("lighthouse"),
+    );
     jump("Fishing", "🎣", () => {
       if (!life.nearWater() || life.mode) life.goto("water");
       if (!life.nearWater()) {

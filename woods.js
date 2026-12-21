@@ -1,5 +1,189 @@
 seed = 316730002;
 const squirrelHomes = [];
+const nativeGrove = (() => {
+  const trees = new Map(),
+    defaults = {};
+  const patches = new Map();
+  function patch(x, z) {
+    const id = Math.floor(x / 22) + 32 * Math.floor(z / 22);
+    if (!patches.has(id))
+      patches.set(id, { id, moved: new Map(), batches: [] });
+    return patches.get(id);
+  }
+  // A tree's address comes from its original root. Inserting a new
+  // specimen elsewhere in the forest won't invalidate saved gardens.
+  function register(obstacle, y, pine, shade) {
+    const [x, z, radius] = obstacle;
+    if (!inValley(x, z) || !inValley(Math.round(x), Math.round(z))) return;
+    const id =
+      "tree" +
+      ((Math.round(z * 100) + 12500) * 25000 + Math.round(x * 100) + 12500);
+    obstacle.treeId = id;
+    defaults[id] = { kind: "tree", x, z, turn: 0 };
+    Object.defineProperties(defaults[id], {
+      radius: { value: radius },
+      pine: { value: pine },
+    });
+    const tree = {
+      x,
+      y,
+      z,
+      obstacle,
+      pin: { ...obstacle.pin },
+      pine,
+      radius,
+      shade,
+      parts: [],
+      height: y,
+    };
+    trees.set(id, tree);
+    return tree;
+  }
+  function bind(tree, obj, i) {
+    tree.parts.push({ obj, i });
+  }
+  // Leave the original instance slots in place for exact, inexpensive undo.
+  // Removed trees lie below the valley; replanted trees join local batches
+  // at their destination to preserve distance culling even on a long move.
+  function restore(tree, hidden, height) {
+    for (const p of tree.parts) {
+      const attr = p.obj.instanceMatrix,
+        offset = p.i * 16 + 13;
+      p.baseY ??= attr.array[offset];
+      const y = hidden ? -40 : Math.fround(p.baseY + (height - tree.y));
+      if (attr.array[offset] === y) continue;
+      attr.array[offset] = y;
+      attr.needsUpdate = true;
+    }
+  }
+  function rebuild({ id, moved, batches }) {
+    for (const obj of batches) {
+      const i = nearby.indexOf(obj);
+      if (i !== -1) nearby.splice(i, 1);
+      obj.removeFromParent();
+      obj.dispose();
+    }
+    batches.length = 0;
+    if (!moved.size) {
+      patches.delete(id);
+      return;
+    }
+    const groups = new Map();
+    for (const [tree, transform] of moved)
+      for (const { obj, i, baseY } of tree.parts) {
+        const mat = new T.Matrix4(),
+          c = new T.Color();
+        obj.getMatrixAt(i, mat);
+        mat.elements[13] = baseY;
+        mat.premultiply(transform);
+        obj.getColorAt(i, c);
+        const geo = obj.full || obj.geometry;
+        if (!groups.has(geo))
+          groups.set(geo, { geo, material: obj.material, items: [] });
+        groups.get(geo).items.push([mat, c]);
+      }
+    for (const { geo, material, items } of groups.values())
+      batches.push(gardenBatch(geo, material, items));
+    lastMeadowEye.set(0, 1000, 0);
+  }
+  // Preview the actual tree, including its branch angles and fruit colours.
+  function preview(id) {
+    const tree = trees.get(id),
+      root = new T.Group(),
+      groups = new Map();
+    const m = new T.Matrix4(),
+      c = new T.Color();
+    for (const part of tree.parts) {
+      const o = part.obj;
+      if (!groups.has(o)) groups.set(o, []);
+      groups.get(o).push(part);
+    }
+    for (const [obj, parts] of groups) {
+      const mesh = new T.InstancedMesh(
+        obj.full || obj.geometry,
+        obj.material,
+        parts.length,
+      );
+      parts.forEach(({ i, baseY }, n) => {
+        obj.getMatrixAt(i, m);
+        m.elements[12] -= tree.x;
+        m.elements[13] = (baseY ?? m.elements[13]) - tree.y;
+        m.elements[14] -= tree.z;
+        mesh.setMatrixAt(n, m);
+        obj.getColorAt(i, c);
+        mesh.setColorAt(n, c);
+      });
+      root.add(mesh);
+    }
+    return root;
+  }
+  function apply(objects, cells) {
+    meadowRoots.apply(objects, cells);
+    const shade = [],
+      changed = new Set();
+    let relocated = false;
+    for (const [id, tree] of trees) {
+      const { x, z, turn, kind } = objects[id] || defaults[id];
+      const { obstacle, pin } = tree;
+      const hidden = kind === "stump",
+        y = ground(x, z);
+      const old = tree.placement || defaults[id];
+      const shifted =
+        x !== old.x || z !== old.z || hidden !== (old.kind === "stump");
+      if (!shifted && turn === old.turn && tree.height === y) continue;
+      if (shifted) {
+        const crown = tree.shade[0];
+        if (!crown.hidden) shade.push({ ...crown });
+        for (const entry of tree.shade) Object.assign(entry, { x, z, hidden });
+        if (!hidden) shade.push(crown);
+        relocated = true;
+        const i = obstacles.indexOf(obstacle);
+        if (hidden && i !== -1) obstacles.splice(i, 1);
+        if (!hidden && i === -1) obstacles.push(obstacle);
+      }
+      tree.placement = objects[id];
+      tree.height = y;
+      obstacle[0] = x;
+      obstacle[1] = z;
+      const a = (turn * PI) / 2,
+        u = pin.x - tree.x,
+        v = pin.z - tree.z;
+      Object.assign(obstacle.pin, {
+        x: x + u * cos(a) + v * sin(a),
+        z: z + v * cos(a) - u * sin(a),
+        y: y + 0.82,
+      });
+      restore(tree, !!objects[id], y);
+      if (tree.patch) {
+        tree.patch.moved.delete(tree);
+        changed.add(tree.patch);
+        tree.patch = null;
+      }
+      if (objects[id] && !hidden) {
+        const transform = new T.Matrix4().makeRotationY(a);
+        transform.setPosition(x, y, z);
+        transform.multiply(
+          new T.Matrix4().makeTranslation(-tree.x, -tree.y, -tree.z),
+        );
+        tree.patch = patch(x, z);
+        tree.patch.moved.set(tree, transform);
+        changed.add(tree.patch);
+      }
+    }
+    for (const p of changed) rebuild(p);
+    if (shade.length) refreshTreeShade(shade);
+    return relocated;
+  }
+  return {
+    register,
+    bind,
+    apply,
+    preview,
+    defaults,
+    radius: (id) => trees.get(id)?.radius,
+    pine: (id) => trees.get(id)?.pine,
+  };
+})();
 // Sculpt the trees in units of trunk height. Each species shares its meshes
 // and vertex shading, so a grove only needs a handful of instance batches.
 function woodland() {
@@ -287,7 +471,14 @@ function woodland() {
     return leaves;
   }
   const spray = sprig();
+  let activeTree;
+  function twig(...args) {
+    stamp(...args);
+    if (activeTree) batches.get(args[0]).at(-1)[2] = activeTree;
+  }
   function crown(x, y, z, r, hue, shrub = false, decorated = false) {
+    const owner = activeTree;
+    if (shrub) activeTree = { shrub: true, x, z };
     const spin = rand() * tau;
     const sy = shrub ? 0.76 : 0.84;
     // Keep consuming the same seed sequence for the next grove.
@@ -295,10 +486,17 @@ function woodland() {
       shrub &&
       (bankDistance(x, z) < r * 0.62 || hypot(x - 2.7, z - 14.4) < 1.36);
     if (!submerged) {
-      if (shrub && r > 0.41) lowObstacles.push([x, z, r, y + r * sy]);
-      stamp(mound, hue, x, y, z, r, r * sy, r, 0, spin);
+      if (shrub && r > 0.41) {
+        const entry = [x, z, r, y + r * sy];
+        entry.rooted = true;
+        lowObstacles.push(entry);
+      }
+      twig(mound, hue, x, y, z, r, r * sy, r, 0, spin);
     }
-    if (!decorated) return;
+    if (!decorated) {
+      activeTree = owner;
+      return;
+    }
     for (let k = 0; k < (shrub ? 7 : 13); k++) {
       const a = k * 2.4,
         t = 0.288 + rand() * 0.426;
@@ -310,7 +508,7 @@ function woodland() {
       const scale = shrub ? 0.48 : width * min(r, 1.48);
       const tint = pick([0xfef1bf, 0xc0e5b3, 0xe7eea5]);
       if (submerged) continue;
-      stamp(
+      twig(
         spray,
         tint,
         X,
@@ -328,7 +526,7 @@ function woodland() {
           const angle = a + spin + 0.445 * (j - 1),
             d = 0.178 * scale + 0.073 * r;
           const size = shrub ? 0.068 : 0.092;
-          stamp(
+          twig(
             bud,
             j === 1 ? 0xfe8a49 : 0xd73d47,
             X + sin(angle) * d,
@@ -341,6 +539,7 @@ function woodland() {
         }
       }
     }
+    activeTree = owner;
   }
 
   const occupied = [];
@@ -376,12 +575,13 @@ function woodland() {
     const height = h * 1.26 + 0.68;
     const obstacle = [x, z, h * 0.055 + 0.28];
     obstacles.push(obstacle);
-    pool(x, z, h * (pine ? 0.29 : 0.46), 0.68);
-    pool(x, z, h * 0.133, 0.92);
+    const shade = [
+      pool(x, z, h * (pine ? 0.29 : 0.46), 0.68),
+      pool(x, z, h * 0.133, 0.92),
+    ];
     const birch = abs(z) < 16 && abs(x) < 11 && !pine;
     const wood = birch ? 0xffead1 : pine ? 0xa57453 : 0xc38d64;
     const scale = pine ? 0.81 : 1;
-    stamp(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
     // Keep a cross-section at paw height for papers pinned to this trunk.
     const u = 0.82 / (height * scale);
     obstacle.pin = {
@@ -391,18 +591,22 @@ function woodland() {
       r: h * scale * (0.055 - 0.028 * (u + 0.15) + 0.032 * Math.exp(-17 * u)),
     };
     const first = x === -5.22 && z === 10.45;
-    if (
+    const squirrel =
       first ||
-      (!pine && abs(z) > 6 && road(x, z) < 6.6 && abs(sin(x * 9 + z)) > 0.935)
-    ) {
+      (!pine && abs(z) > 6 && road(x, z) < 6.6 && abs(sin(x * 9 + z)) > 0.935);
+    activeTree = squirrel
+      ? null
+      : nativeGrove.register(obstacle, y, pine, shade);
+    twig(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
+    if (squirrel) {
       const a =
         squirrelAngle ?? (first ? 1.06 : Math.atan2(-x, -z) + sin(x) * 0.68);
       const reach = first ? 3.15 : 2.04;
       const branchAngle = a + 0.79;
       const tx = x + trunkX(1.2 / height) * h,
         tz = z + trunkZ(1.2 / height) * h;
-      stamp(perchBranch, wood, tx, y, tz, 1, 1, 1, 0, branchAngle);
-      stamp(
+      twig(perchBranch, wood, tx, y, tz, 1, 1, 1, 0, branchAngle);
+      twig(
         spray,
         0x93bd53,
         tx + 1.47 * sin(branchAngle),
@@ -434,7 +638,7 @@ function woodland() {
         const px = x + h * (0.029 * sin(t * 4) + 0.036 * t * sin(twist));
         const pz = z + h * 0.053 * t * cos(twist);
         const col = rgb(base).lerp(rgb(end), t * 0.72 + rand() * 0.057);
-        stamp(
+        twig(
           spruce,
           col,
           px,
@@ -448,6 +652,7 @@ function woodland() {
           0.094 * sin(a),
         );
       }
+      activeTree = null;
       return;
     }
     const blossom = z < -42 && x < -8;
@@ -469,7 +674,7 @@ function woodland() {
       const base = y + 2.32;
       const X = x + trunkX(2.32 / height) * h,
         Z = z + trunkZ(2.32 / height) * h;
-      stamp(branch, wood, X, base, Z, 2.95, 4.52, 4.82, 0, a);
+      twig(branch, wood, X, base, Z, 2.95, 4.52, 4.82, 0, a);
       crown(
         X + 1.49 * sin(a),
         base + 2.1,
@@ -497,7 +702,7 @@ function woodland() {
         Z = z + trunkZ(u) * h;
       const depth = 0.65 + rand() * 0.26 - j * 0.037;
       const len = 0.537 + rand() * 0.145;
-      stamp(
+      twig(
         branch,
         wood,
         X,
@@ -532,6 +737,7 @@ function woodland() {
       h * 0.194,
       hue.clone().lerp(light, 0.56),
     );
+    activeTree = null;
   }
   for (const [x, z, h] of [
     [-5.22, 10.45, 8.52],

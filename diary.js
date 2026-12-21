@@ -35,8 +35,17 @@ const diary = (() => {
   async function load() {
     if (!current) return;
     const generation = ++seq;
-    const data = await valleyHome.inside("home");
+    const data = await valleyHome.inside("home", {
+      worldRevision: decor.world?.revision,
+    });
     if (generation !== seq) return;
+    // A stroke can finish while this household refresh is in flight.
+    // Keep the latest version, also reusing its identity for unrelated edits.
+    if (
+      decor.world &&
+      decor.world.revision >= (data.decor.world?.revision ?? 0)
+    )
+      data.decor.world = decor.world;
     decor = data.decor;
     items = data.items;
     strokes = data.strokes;
@@ -100,6 +109,44 @@ const diary = (() => {
         break;
     }
     changed();
+  }
+  async function editWorld(patch, revision = decor.world?.revision ?? 0) {
+    const next = worldPlan.merge(decor.world, patch, revision);
+    if (current) {
+      const trip = current;
+      try {
+        const { cells, objects } = patch;
+        const result = await valleyHome.inside("world", {
+          cells,
+          objects,
+          revision,
+        });
+        if (trip !== current) throw new Error("You left this walk.");
+        if (result.revision !== next.revision) throw new Error(worldPlan.stale);
+      } catch (e) {
+        if (current === trip) incoming();
+        throw e;
+      }
+      broadcast({ kind: "household" });
+    }
+    // The write returned a revision only. Reuse the validated local patch
+    // unless a newer household snapshot already arrived.
+    if ((decor.world?.revision ?? 0) < next.revision) {
+      decor.world = next;
+      changed();
+    }
+    return next.revision;
+  }
+  function importWorld(world) {
+    if (
+      current ||
+      !worldPlan.valid(world) ||
+      world.revision < (decor.world?.revision ?? 0)
+    )
+      return false;
+    decor.world = world;
+    changed();
+    return true;
   }
   async function saveBook(pages, revision) {
     if (current) {
@@ -182,6 +229,8 @@ const diary = (() => {
       changed();
     },
     save,
+    editWorld,
+    importWorld,
     saveBook,
     photo,
     write,

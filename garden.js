@@ -55,23 +55,31 @@ for (let [geo, all] of batches) {
     if (!chunks.has(key)) chunks.set(key, []);
     chunks.get(key).push(entry);
   }
-  for (const items of chunks.values()) {
-    const obj = new T.InstancedMesh(geo, material, items.length);
-    items.forEach(([mat, c], i) => {
-      obj.setMatrixAt(i, mat);
-      obj.setColorAt(i, c);
-    });
-    obj.castShadow = !geo.spray && geo !== rock && geo !== stone;
-    obj.receiveShadow = true;
-    if (geo.distant || geo === mushroom) {
-      obj.computeBoundingSphere();
-      obj.full = geo;
-      nearby.push(obj);
-    }
-    scene.add(obj);
+  for (const items of chunks.values()) gardenBatch(geo, material, items);
+}
+function gardenBatch(geo, material, items) {
+  const obj = new T.InstancedMesh(geo, material, items.length);
+  const rooted =
+    geo.blades || geo === mushroom || geo === rock || geo === stone;
+  items.forEach(([mat, c, owner], i) => {
+    obj.setMatrixAt(i, mat);
+    obj.setColorAt(i, c);
+    if (owner?.shrub) meadowRoots.attach(owner, obj, i);
+    else if (owner) nativeGrove.bind(owner, obj, i);
+  });
+  obj.castShadow = !geo.spray && geo !== rock && geo !== stone;
+  obj.receiveShadow = true;
+  if (geo.distant || geo === mushroom) {
+    obj.computeBoundingSphere();
+    obj.full = geo;
+    nearby.push(obj);
   }
+  if (rooted) meadowRoots.bind(obj, geo);
+  scene.add(obj);
+  return obj;
 }
 batches.clear();
+meadowRoots.rootObstacles();
 
 // These are whole patches, so most footsteps do not change their detail.
 const lastMeadowEye = vec(0, 1000, 0);
@@ -83,14 +91,18 @@ function cullMeadow(eye) {
     const d = bounds.center.distanceTo(eye);
     const range =
       item.full.blades || item.full === mushroom
-        ? 34
+        ? phoneGraphics
+          ? 24
+          : 34
         : item.full === stone
           ? 57
           : 116;
     item.visible = d < bounds.radius + range;
     if (!item.visible || !item.full.distant) continue;
     item.geometry =
-      d < (item.full.lodRange || (item.full.blades ? 11 : 21))
+      d <
+      (phoneGraphics ? 0.77 : 1) *
+        (item.full.lodRange || (item.full.blades ? 11 : 21))
         ? item.full
         : item.full.distant;
   }

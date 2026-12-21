@@ -108,7 +108,9 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // Only outcrops above the walking surface block a step. Bridge supports
   // rise above the riverbed but stay completely below the planks.
   if (r * h > 0.35 && y + r * h > floor(x, z) + 0.3)
-    lowObstacles.push([x, z, r * 1.12, y + r * h]);
+    lowObstacles.push(
+      Object.assign([x, z, r * 1.12, y + r * h], { rooted: true }),
+    );
   stamp(
     stone,
     pick([0xa79593, 0xd3b9a2, 0xa6a0a9, 0x948b98, 0xbfb5ac]),

@@ -113,9 +113,7 @@ const life = (() => {
     snap,
     nearTimer = 0,
     firefly;
-  const post = { x: 8.7, z: -14.75 },
-    garden = { x: 14.5, z: -14.3 },
-    porch = { x: 11, z: -14.75 };
+  const { post, garden, porch } = landmarks;
   const here = () => me.root.position;
   function distance(a, b = here()) {
     return hypot(a.x - b.x, a.z - b.z);
@@ -302,6 +300,7 @@ const life = (() => {
     studio.dispose();
     activities.reset();
     diary.reset();
+    worldEdit.reset();
     mementos = [];
     treasures.clear();
     clearProps();
@@ -319,6 +318,7 @@ const life = (() => {
     mode = "";
     seat = -1;
     standing = null;
+    sittingOutside = null;
     photo = null;
     contextAction = relation = request = snap = null;
     landing = false;
@@ -353,6 +353,7 @@ const life = (() => {
         .filter((item) => item.kind === "souvenir")
         .map((item) => item.text),
     );
+    worldEdit.refresh();
     if (!activities.painting) furnish();
     arranger.refresh();
     studio.sync(diary.strokes);
@@ -383,6 +384,7 @@ const life = (() => {
       standing = null;
     }
     seat = -1;
+    sittingOutside = null;
     pose = "";
     until = 0;
     version++;
@@ -406,6 +408,7 @@ const life = (() => {
     if (dest && !Object.hasOwn(rooms, dest)) return;
     if (room === "lounge") piano.reset();
     if (room === "lounge") tableGames.close();
+    valleyEditor.close();
     arranger.close();
     if (mode === "tower") lighthouse.view(null);
     if (mode === "fly") flightLantern(true);
@@ -440,7 +443,8 @@ const life = (() => {
       furnish();
     } else {
       warp(x, z);
-      me.root.rotation.y = PI;
+      if (x === porch.x && z === porch.z) yaw = (porch.turn * PI) / 2;
+      me.root.rotation.y = yaw + PI;
     }
     version++;
     nearTimer = 0;
@@ -609,6 +613,47 @@ const life = (() => {
     nearTimer = 0;
     notify("Walk left or right for the view. Down returns to the stairs.");
   }
+  let sittingOutside;
+  function worldChanged() {
+    if (!session) return;
+    contextAction = null;
+    nearTimer = 0;
+    version++;
+    if (room || mode) return;
+    if (sittingOutside) {
+      if (
+        valleyPlots.same(sittingOutside.p, valleyPlots.get(sittingOutside.id))
+      )
+        return;
+      stop();
+    }
+    const p = here();
+    if (me.water.pad || me.water.hop || me.water.swim) return;
+    if (!valid(p.x, p.z)) {
+      for (let i = 1; i < 510; i++) {
+        const d = Math.sqrt(i) * 0.43;
+        const x = p.x + d * cos(i * 2.4),
+          z = p.z + d * sin(i * 2.4);
+        if (valid(x, z) && floor(x, z) > 0.1) {
+          place(x, z);
+          break;
+        }
+      }
+    } else p.y = floor(p.x, p.z);
+  }
+  function relocateLandmarks(turn) {
+    if (!session) return;
+    // A companion can rotate the tower while we're on its stairs. Ride
+    // along with it and preserve the view relative to the railing.
+    if (mode === "tower") {
+      here().copy(lighthouse.point(stair));
+      me.root.rotation.y += turn;
+      yaw += turn;
+      version++;
+    }
+    contextAction = null;
+    nearTimer = 0;
+  }
   function leaveTower() {
     const gate = beaconSite.point(3.55);
     travel("", gate.x, gate.z);
@@ -672,7 +717,11 @@ const life = (() => {
     mode = "fly";
     me.water = swimming.make();
     landing = false;
-    if (balcony) here().set(11, 7, -15.1);
+    if (balcony) {
+      const door = landmarks.local(porch, 0, -0.35);
+      here().set(door.x, cottageShell.position.y + 7, door.z);
+      yaw = me.root.rotation.y = (porch.turn * PI) / 2 + PI;
+    }
     document.body.classList.add("in-flight");
     $("#hop").hidden = true;
     notify("Steer through the air. Choose Land over an open spot.");
@@ -813,6 +862,11 @@ const life = (() => {
       return min(5.9, speed);
     }
     if (move.lengthSq() && pose && !relation) stop();
+    if (sittingOutside) {
+      // A seated walker rides the cushion or blanket, above the soil.
+      lilies.move(move, dt);
+      return 0;
+    }
     if (relation && relation.kind !== "hold") {
       if (!room) lilies.move(move, dt);
       return 0;
@@ -914,7 +968,8 @@ const life = (() => {
   function orientation(g) {
     const state = g.state;
     const h = state.h;
-    if (h?.room || h?.mode) return h.y;
+    if (h?.room || h?.mode || h?.pose === "sit" || h?.pose === "picnic")
+      return h.y;
     return floor(state.x, state.z, state.swim > 0 || state.air > 0);
   }
   function animation(player, h, t, speed) {
@@ -927,7 +982,7 @@ const life = (() => {
           ? "boat"
           : kind === "fish"
             ? "rod"
-            : kind === "picnic"
+            : kind === "picnic" && !(h.seat >= 0)
               ? "picnic"
               : "";
     let addon = accessories.get(player);
@@ -961,7 +1016,7 @@ const life = (() => {
         asset.dispose();
         accessories.delete(player);
       }
-    animation(me, { pose, costume }, t, v);
+    animation(me, { pose, costume, seat }, t, v);
     for (const g of guests.values())
       if (g.state && g.model.root.visible)
         animation(g.model, g.state.h, t, g.state.s);
@@ -1098,18 +1153,17 @@ const life = (() => {
       };
     } else if (item.anchor === "Front door") {
       return {
-        x: porch.x + 0.57,
-        y: floor(porch.x, porch.z) + 1.2,
-        z: porch.z - 1.11,
-        angle: 0,
+        ...landmarks.local(porch, 0.57, -1.11),
+        y: cottageShell.position.y + 1.18,
+        angle: (porch.turn * PI) / 2,
       };
     }
   }
   function objects(t) {
     const active = new Set(),
       parent = room ? stage : scene;
+    const p = valleyEditor.active ? valleyView.centre : here();
     function put(id, kind, x, z, y, amount = 0) {
-      const p = here();
       if ((x - p.x) ** 2 + (z - p.z) ** 2 > 21 * 21) return;
       active.add(id);
       let obj = props.get(id);
@@ -1119,13 +1173,13 @@ const life = (() => {
         props.set(id, obj);
       }
       obj.root.position.set(x, y, z);
-      obj.root.visible = distance(obj.root.position) < 17;
+      obj.root.visible = distance(obj.root.position, p) < 17;
       if (!obj.root.visible) return;
       obj.move(t, amount);
       return obj.root;
     }
     if (!room) {
-      put(
+      const box = put(
         "post",
         "post",
         post.x,
@@ -1133,8 +1187,12 @@ const life = (() => {
         floor(post.x, post.z),
         diary.unread() > 0,
       );
+      if (box) {
+        box.rotation.y = (post.turn * PI) / 2;
+        box.scale.setScalar(landmarks.scale.post);
+      }
       const crop = diary.decor.garden?.crop;
-      put(
+      const bed = put(
         "garden-" + crop,
         crop === "carrots" ? "carrots" : "patch",
         garden.x,
@@ -1142,9 +1200,12 @@ const life = (() => {
         floor(garden.x, garden.z),
         growth(),
       );
+      if (bed) {
+        bed.quaternion.copy(landmarks.gardenRotation);
+        bed.scale.setScalar(landmarks.scale.garden);
+      }
       for (const [name, x, z] of charms) {
-        if (hypot(here().x - x, here().z - z) > 21 || treasures.has(name))
-          continue;
+        if (hypot(p.x - x, p.z - z) > 21 || treasures.has(name)) continue;
         put(name, "charm", x, z, floor(x, z));
       }
     }
@@ -1241,6 +1302,20 @@ const life = (() => {
       consider("home", porch, 2.38);
       consider("post", post, 1.82);
       consider("patch", garden, 2.05);
+      const tiny = valleyPlots.nearby();
+      if (tiny)
+        consider(
+          "outdoor",
+          tiny.site,
+          2.1,
+          tiny,
+          {
+            sit: "Sit on the bench",
+            picnic: "Have a picnic",
+            pick: "Pick an apple",
+            wish: "Make a wish",
+          }[tiny.action],
+        );
       for (const [name] of charms) {
         const obj = props.get(name);
         if (obj) consider("charm", obj.root.position, 1.5, name);
@@ -1266,6 +1341,54 @@ const life = (() => {
     if (!choice) return;
     const { id, subject } = choice;
     switch (id) {
+      case "outdoor": {
+        if (
+          room ||
+          mode ||
+          !subject ||
+          !valleyPlots.same(subject.p, valleyPlots.get(subject.id)) ||
+          distance(subject.site) > 2.35
+        )
+          return;
+        const { site: p, action } = subject,
+          angle = (p.turn * PI) / 2;
+        if (action === "sit" || action === "picnic") {
+          const spots = [-0.4, 0.4].map((side) =>
+            landmarks.local(p, side, 0.09),
+          );
+          const free = spots.findIndex(
+            (q) =>
+              ![...guests.values()].some((g) => {
+                const w = g.state;
+                return w && !w.h?.room && !w.h?.mode && distance(w, q) < 0.58;
+              }),
+          );
+          if (free < 0) return notify("Both places are taken.");
+          act(action === "sit" ? "sit" : "picnic");
+          sittingOutside = subject;
+          standing = here().clone();
+          seat = free;
+          const q = spots[seat];
+          const y =
+            action === "sit"
+              ? ground(p.x, p.z) + 0.51
+              : ground(q.x, q.z) + 0.045;
+          here().set(q.x, y, q.z);
+          me.root.rotation.y = angle + PI;
+          me.water = swimming.make();
+        } else {
+          face(p);
+          act(action === "pick" ? "eat" : "wave", 2.5);
+          gardenArt[action](p.x, p.z);
+          valleySounds.chime();
+          notify(
+            action === "pick"
+              ? "A sweet apple, straight from the tree."
+              : "A little wish for the valley ♡",
+          );
+        }
+        return;
+      }
       case "tower":
         if (!room && !mode && distance(beaconSite.point(3.2)) < 1.38)
           enterTower();
@@ -1345,10 +1468,11 @@ const life = (() => {
   function goto(name) {
     if (name === "house") return travel("lounge");
     if (name === "lighthouse") {
-      const coast = beaconSite.beach;
+      const island = landmarks.isOriginal("lighthouse");
+      const coast = island ? beaconSite.beach : beaconSite.point(3.55);
       travel("", coast.x, coast.z);
       yaw = me.root.rotation.y = beaconSite.yaw;
-      notify("Swim straight ahead to the lighthouse island.");
+      if (island) notify("Swim straight ahead to the lighthouse island.");
       return;
     }
     let pt = {
@@ -1358,12 +1482,18 @@ const life = (() => {
       water: { x: 4.15, z: 14.5 },
       animal: { x: 1.75, z: 11.2 },
     }[name];
-    if (pt)
-      travel("", pt.x, pt.z + (name === "post" || name === "garden" ? 1 : 0));
+    if (!pt) return;
+    if (name === "post" || name === "garden") {
+      const approach = landmarks.local(pt, 0, name === "garden" ? 1.2 : 1);
+      travel("", approach.x, approach.z);
+      yaw = me.root.rotation.y = (pt.turn * PI) / 2;
+    } else travel("", pt.x, pt.z);
   }
 
   return {
     startTrip,
+    relocateLandmarks,
+    worldChanged,
     reset,
     step,
     move,

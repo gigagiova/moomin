@@ -651,3 +651,177 @@ for (let i = 0; i < 6200; i++) {
   }
 }
 flowerCells.clear();
+
+// Plants and gravel keep their artist-authored offsets from the soil. Index the
+// existing batches by small patches, then revisit only patches under the brush.
+const meadowRoots = (() => {
+  const regions = new Map();
+  let oldCells = {},
+    oldObjects = {};
+  const key = (x, z) => Math.floor(x / 4) + 128 * Math.floor(z / 4);
+  function region(x, z) {
+    const id = key(x, z);
+    if (!regions.has(id))
+      regions.set(id, { plots: new Set(), shrubs: [], rocks: [] });
+    return regions.get(id);
+  }
+  function bind(obj, geo) {
+    const plot = { obj, pebble: geo === rock, boulder: geo === stone };
+    const m = obj.instanceMatrix.array;
+    for (let i = 0; i < m.length; i += 16)
+      region(m[i + 12], m[i + 14]).plots.add(plot);
+  }
+  function attach(shrub, obj, i) {
+    if (!shrub.parts) {
+      shrub.parts = [];
+      region(shrub.x, shrub.z).shrubs.push(shrub);
+    }
+    shrub.parts.push({ obj, i, y: obj.instanceMatrix.array[i * 16 + 13] });
+  }
+  // Existing stone and bush colliders precede the authored buildings. The
+  // camera checks their top edge as well as their radius when choosing a view.
+  function rootObstacles() {
+    for (const entry of lowObstacles) {
+      const [x, z, r, top] = entry;
+      if (!entry.rooted) continue;
+      region(x, z).rocks.push({ entry, top });
+    }
+  }
+  function cover({ kind, x, z, turn }, add) {
+    if (kind === "stump") return;
+    if (kind === "tree") {
+      add(x, z, 0.49, 0.49, true);
+      return;
+    }
+    if (Object.hasOwn(landmarks.defaults, kind)) {
+      for (const c of landmarks.footprint(kind, x, z, turn))
+        add(c.x, c.z, c.r + 0.09, c.r + 0.09, true);
+      return;
+    }
+    const spec = gardenArt.kinds[kind];
+    if (!spec) return;
+    const edge = kind === "picnic" || kind === "stepping" ? 0.51 : 0.38;
+    add(
+      x,
+      z,
+      (turn % 2 ? spec.d : spec.w) * edge,
+      (turn % 2 ? spec.w : spec.d) * edge,
+      false,
+    );
+  }
+  function apply(objects, cells) {
+    const dirty = new Set();
+    function visit(x, z, w, d, fn) {
+      for (let i = Math.floor((x - w) / 4); i <= Math.floor((x + w) / 4); i++)
+        for (let j = Math.floor((z - d) / 4); j <= Math.floor((z + d) / 4); j++)
+          fn(i + j * 128);
+    }
+    const mark = (x, z, w, d) => visit(x, z, w, d, (k) => dirty.add(k));
+    // Grading can reach along the shoulder of an existing terrace. Follow
+    // the exact changed rows, including the half-square between samples.
+    for (const { x, z, end } of softGround.changed)
+      mark((x + end) / 2, z, (end - x) / 2 + 0.5, 0.5);
+    if (cells !== oldCells) {
+      for (const id of new Set([
+        ...Object.keys(cells),
+        ...Object.keys(oldCells),
+      ])) {
+        const before = oldCells[id],
+          after = cells[id];
+        if ((before?.[1] || 0) === (after?.[1] || 0)) continue;
+        const [x, z] = id.split(",").map(Number);
+        mark(x, z, 0.5, 0.5);
+      }
+    }
+    if (objects !== oldObjects) {
+      for (const id of new Set([
+        ...Object.keys(objects),
+        ...Object.keys(oldObjects),
+      ])) {
+        const a = oldObjects[id],
+          b = objects[id];
+        if (
+          a?.x === b?.x &&
+          a?.z === b?.z &&
+          a?.turn === b?.turn &&
+          a?.kind === b?.kind
+        )
+          continue;
+        if (a) cover(a, mark);
+        if (b) cover(b, mark);
+      }
+    }
+    oldCells = cells;
+    oldObjects = objects;
+    if (!dirty.size) return;
+    const cleared = new Map(),
+      plots = new Set();
+    for (const obj of Object.values(objects))
+      cover(obj, (x, z, w, d, round) =>
+        visit(x, z, w, d, (id) => {
+          if (!dirty.has(id)) return;
+          if (!cleared.has(id)) cleared.set(id, []);
+          cleared.get(id).push({ x, z, w, d, round });
+        }),
+      );
+    const delta = (x, z) => ground(x, z) - softGround.base(x, z);
+    for (const id of dirty) {
+      const area = regions.get(id);
+      if (!area) continue;
+      for (const plot of area.plots) plots.add(plot);
+      for (const shrub of area.shrubs) {
+        const lift = delta(shrub.x, shrub.z);
+        for (const p of shrub.parts) {
+          p.obj.instanceMatrix.array[p.i * 16 + 13] = p.y + lift;
+          p.obj.instanceMatrix.needsUpdate = true;
+        }
+      }
+      for (const { entry, top } of area.rocks)
+        entry[3] = top + delta(entry[0], entry[1]);
+    }
+    for (const plot of plots) {
+      const attr = plot.obj.instanceMatrix,
+        m = attr.array;
+      // Preserve only y and only in patches that a walker actually edits.
+      if (!plot.base) {
+        plot.base = new Float32Array(plot.obj.count);
+        for (let i = 0; i < plot.base.length; i++)
+          plot.base[i] = m[i * 16 + 13];
+        plot.obj.boundingSphere.radius += 1.3;
+      }
+      let changed = false;
+      for (let i = 0; i < plot.base.length; i++) {
+        const j = i * 16 + 13,
+          x = m[j - 1],
+          z = m[j + 1],
+          id = key(x, z);
+        if (!dirty.has(id)) continue;
+        let hidden = false;
+        if (!plot.boulder) {
+          const paint = softGround.paint(x, z);
+          hidden = plot.pebble ? paint === 1 : paint >= 2;
+          const beds = cleared.get(id);
+          if (beds)
+            for (const b of beds) {
+              const u = x - b.x,
+                v = z - b.z;
+              if (
+                b.round
+                  ? u * u + v * v < b.w * b.w
+                  : abs(u) <= b.w && abs(v) <= b.d
+              ) {
+                hidden = true;
+                break;
+              }
+            }
+        }
+        const y = hidden ? -10 : Math.fround(plot.base[i] + delta(x, z));
+        if (m[j] === y) continue;
+        m[j] = y;
+        changed = true;
+      }
+      if (changed) attr.needsUpdate = true;
+    }
+  }
+  return { bind, attach, apply, rootObstacles };
+})();

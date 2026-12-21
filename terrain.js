@@ -3,17 +3,19 @@ const shore = (z) =>
 const valleyRadius = 124;
 // All doors, stairs, landings and navigation use this one local frame.
 // Positive distance points out of the tower towards the mainland.
-const beaconSite = {
+const towerStretch = 1.11;
+const originalBeaconSite = {
   x: 40,
   z: -59,
   yaw: -0.52,
   y: 0.51,
+  plinth: 0.369,
   doorRadius: 2.52,
   get floor() {
-    return this.y + 0.369;
+    return this.y + this.plinth;
   },
   get deck() {
-    return this.y + 11.142;
+    return this.floor + (11.142 - this.plinth) * towerStretch;
   },
   point(distance, side = 0) {
     return {
@@ -25,15 +27,17 @@ const beaconSite = {
     return this.point(43);
   },
 };
+// Navigation and the stair follow the building. Island terrain stays put.
+const beaconSite = Object.create(originalBeaconSite);
 // The coastline is a beach, so the eastern limit now lies out at sea.
 const inValley = (x, z) =>
   x * x + z * z < valleyRadius * valleyRadius && x < 60;
 function beaconPath(x, z) {
   if (x < 15 || z > -16 || z < -64) return Infinity;
-  const u = x - beaconSite.x,
-    v = z - beaconSite.z,
-    along = u * sin(beaconSite.yaw) + v * cos(beaconSite.yaw),
-    side = u * cos(beaconSite.yaw) - v * sin(beaconSite.yaw);
+  const u = x - originalBeaconSite.x,
+    v = z - originalBeaconSite.z,
+    along = u * sin(originalBeaconSite.yaw) + v * cos(originalBeaconSite.yaw),
+    side = u * cos(originalBeaconSite.yaw) - v * sin(originalBeaconSite.yaw);
   return max(abs(side), -along, along - 44);
 }
 // Every bridge uses the same local arch and landing profile.
@@ -224,17 +228,20 @@ function profile(x, z) {
     if (distance < 2.95)
       y += (landingHeight - y) * (1 - smooth((distance + 0.18) / 3.13));
   }
-  if (x > 23 && abs(z - beaconSite.z) < 20) {
+  if (x > 23 && abs(z - originalBeaconSite.z) < 20) {
     // Roll the flat doorstep into a gently scalloped beach. Using the
     // main mesh keeps the render, swimming and both players' feet in sync.
-    const u = x - beaconSite.x,
-      v = z - beaconSite.z,
+    const u = x - originalBeaconSite.x,
+      v = z - originalBeaconSite.z,
       d = hypot(u, v);
     const edge =
       (0.48 * sin(0.59 * u + 0.21 * v) + 0.39 * cos(0.42 * v - 0.29 * u)) *
       smooth((d - 5) / 4);
     const r = max(0, d + edge - 3.52);
-    y = max(y, beaconSite.floor - 0.133 * (r < 1.6 ? (r * r) / 3.2 : r - 0.8));
+    y = max(
+      y,
+      originalBeaconSite.floor - 0.133 * (r < 1.6 ? (r * r) / 3.2 : r - 0.8),
+    );
   }
   return max(-1.22, y);
 }
@@ -405,16 +412,50 @@ const groundShade = new T.DataTexture(
 );
 groundShade.magFilter = groundShade.minFilter = T.LinearFilter;
 groundShade.needsUpdate = true;
+// A trunk and its canopy each stamp the soil. Replay only the changed
+// rectangles in the original order, preserving overlaps and exact undo.
+const shadePools = [];
+function refreshTreeShade(changes) {
+  // On room entry, many transplants can arrive together.
+  if (changes.length > 8) {
+    shadeData.fill(255);
+    for (const entry of shadePools) if (!entry.hidden) shadePool(entry);
+  } else
+    for (const { x, z, r } of changes) {
+      const x0 = max(0, Math.floor(shadeSize / 2 + (x - r) * 6.4) - 1),
+        x1 = min(shadeSize - 1, Math.ceil(shadeSize / 2 + (x + r) * 6.4) + 1),
+        z0 = max(0, Math.floor(shadeSize / 2 + (z - r) * 6.4) - 1),
+        z1 = min(shadeSize - 1, Math.ceil(shadeSize / 2 + (z + r) * 6.4) + 1);
+      for (let j = z0; j <= z1; j++)
+        shadeData.fill(255, j * shadeSize + x0, j * shadeSize + x1 + 1);
+      for (const entry of shadePools)
+        if (
+          !entry.hidden &&
+          abs(entry.x - x) < r + entry.r + 0.6 &&
+          abs(entry.z - z) < r + entry.r + 0.6
+        )
+          shadePool(entry, x0, x1, z0, z1);
+    }
+  groundShade.needsUpdate = true;
+}
 function pool(x, z, r, density = 0.5) {
+  const entry = { x, z, r, density, hidden: false };
+  shadePools.push(entry);
+  shadePool(entry);
+  return entry;
+}
+function shadePool(
+  { x, z, r, density },
+  x0 = 0,
+  x1 = shadeSize - 1,
+  z0 = 0,
+  z1 = shadeSize - 1,
+) {
   const a = shadeSize / 2 + x * 6.4,
     b = shadeSize / 2 + z * 6.4,
     R = max(1, r * 6.4);
-  for (let j = max(0, Math.floor(b - R)); j <= min(shadeSize - 1, b + R); j++)
-    for (
-      let i = max(0, Math.floor(a - R));
-      i <= min(shadeSize - 1, a + R);
-      i++
-    ) {
+  for (let j = max(z0, Math.floor(b - R)); j <= min(z1, b + R); j++)
+    for (let i = max(x0, Math.floor(a - R)); i <= min(x1, a + R); i++) {
       const ds = ((i - a) ** 2 + (j - b) ** 2) / (R * R);
       if (ds < 1) shadeData[i + shadeSize * j] *= 1 - density * (1 - ds) ** 2;
     }
@@ -440,7 +481,23 @@ const contactShader = `
     return (1.-.61*exp(-torso*3.4))*(1.-.69*exp(-heel*19.));
   }
 `;
+// Moving a building only changes these three coordinates. Compute the soft
+// penumbrae on terrain vertices so they don't cost a separate draw call.
+const buildingShade = {
+  value: [
+    new T.Vector2(11, -22),
+    new T.Vector2(11, -17.4),
+    new T.Vector2(40, -59),
+  ],
+};
 function soil() {
+  // One texel per square. Its four channels represent grass, sand, dirt
+  // and cobbles. Linear filtering gives a rounded border between strokes.
+  const surfaces = new Uint8Array(256 * 256 * 4);
+  const surfaceMap = new T.DataTexture(surfaces, 256, 256);
+  surfaceMap.magFilter = surfaceMap.minFilter = T.LinearFilter;
+  surfaceMap.needsUpdate = true;
+  const hasPaint = { value: false };
   const terrain = new T.PlaneGeometry(216, 320, 432, 640)
     .rotateX(-PI / 2)
     .translate(-52, 0, 0);
@@ -473,19 +530,35 @@ function soil() {
     Object.assign(shader.uniforms, {
       grainMap: { value: grainMap },
       shadeMap: { value: groundShade },
+      buildingShade,
+      surfaceMap: { value: surfaceMap },
+      hasPaint,
       foot1: contact[0],
       foot2: contact[1],
       footfalls,
     });
     shader.vertexShader =
-      "varying vec3 location; varying float slope;\n" +
+      `varying vec3 location; varying float slope;
+       varying float underBuilding;
+       uniform vec2 buildingShade[3];
+       float shadowPool(vec2 p, float radius, float density) {
+         float edge=max(0.,1.-dot(p,p)/(radius*radius));
+         return 1.-density*edge*edge;
+       }
+      ` +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nlocation=position; slope=normal.y;",
+        `#include <begin_vertex>
+        location=position; slope=normal.y;
+        underBuilding=shadowPool(position.xz-buildingShade[0],6.689,.975)
+          *shadowPool(position.xz-buildingShade[1],2.93,.89)
+          *shadowPool(position.xz-buildingShade[2],3.86,.83);`,
       );
     shader.fragmentShader =
       `varying vec3 location; varying float slope;
-    uniform sampler2D grainMap,shadeMap;
+    varying float underBuilding;
+    uniform sampler2D grainMap,shadeMap,surfaceMap;
+    uniform bool hasPaint;
     ${contactShader}
     ` +
       shader.fragmentShader.replace(
@@ -509,7 +582,7 @@ function soil() {
           smoothstep(.16,.76,.61*broad.r+.32*nap.r+.1*nap.g));
       sand*=1.-.16*shoulder;
       grass+=vec3(.125,.111,.008)*(1.-smoothstep(1.38,1.77,edge));
-      float shade=texture2D(shadeMap,.5+location.xz/320.).r;
+      float shade=texture2D(shadeMap,.5+location.xz/320.).r*underBuilding;
       float fleck=.67*nap.g+.33*fuzz.g;
       float value=.735+.182*nap.r+.131*fleck+.108*fuzz.b+.089*broad.g;
       // Wet umber at the water, pale moss at the high tide mark.
@@ -519,6 +592,34 @@ function soil() {
       vec3 bluff=mix(vec3(.276,.243,.281), vec3(.45,.358,.30),nap.r);
       diffuseColor.rgb=mix(diffuseColor.rgb,bluff,rockFace*vColor.b);
       diffuseColor.rgb*=value*(.15+.85*shade)*(1.-turf*.31);
+      if (hasPaint) {
+        vec2 at=location.xz+(broad.rg-.5)*.084+(nap.rg-.5)*.042;
+        vec4 weights=texture2D(surfaceMap,(at+128.5)/256.);
+        float cover=dot(weights,vec4(1.));
+        if(cover>.18){
+          vec3 moss=mix(vec3(.096,.26,.048),vec3(.39,.61,.124),tuft)*.76;
+          vec3 beach=mix(vec3(.70,.40,.19),vec3(1.,.844,.535),broad.r);
+          vec3 trail=mix(vec3(.34,.146,.069),vec3(.81,.47,.216),broad.r);
+          vec3 stone=vec3(0.);
+          if(weights.w>0.){
+            // Stagger the stepping stones. A rolled edge, a shallow lip of
+            // reflected light and a little variation keep each one distinct.
+            vec2 field=at*vec2(1.72,2.4);
+            field.x+=.5*mod(floor(field.y),2.);
+            vec2 slab=fract(field)-.5;
+            vec2 roundEdge=max(abs(slab)-vec2(.26,.17),vec2(0.));
+            float d=length(roundEdge*vec2(1.42,1.))+(nap.b-.5)*.032;
+            float roundness=1.-smoothstep(.15,.32,d);
+            vec3 biscuit=mix(vec3(.48,.35,.29),vec3(.92,.762,.58),
+              clamp(.5+(broad.r-.5)*.8+(nap.b-.5)*.45-.27*slab.y,0.,1.));
+            biscuit*=.81+.24*roundness-.17*slab.y;
+            stone=mix(vec3(.227,.151,.10),biscuit,1.-smoothstep(.252,.322,d));
+          }
+          vec3 color=(weights.r*moss+weights.g*beach+weights.b*trail+weights.a*stone)/cover;
+          color*=value*(.15+.85*shade);
+          diffuseColor.rgb=mix(diffuseColor.rgb,color,smoothstep(.22,.71,cover));
+        }
+      }
       diffuseColor.rgb*=occlusionAt(location);
     `,
       );
@@ -532,8 +633,8 @@ function soil() {
       // Skip the submerged extension north and south of the island.
       if (
         x0 + col * step >= 32 &&
-        (z0 + (row + patch) * step < beaconSite.z - 14 ||
-          z0 + row * step > beaconSite.z + 14)
+        (z0 + (row + patch) * step < originalBeaconSite.z - 14 ||
+          z0 + row * step > originalBeaconSite.z + 14)
       )
         continue;
       const w = min(patch, width - col),
@@ -557,30 +658,359 @@ function soil() {
       }
       tile.setIndex(new T.BufferAttribute(indices, 1));
       tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+      tile.boundingSphere.radius += 1.1; // five layers of soil at the edge
       mesh(scene, tile, mat, 0, 0, 0).castShadow = false;
     }
   }
-  // Return the height of the actual rendered triangle under a little paw.
-  // This avoids recomputing the full noise and trail functions for every
-  // footstep and every sample used to tilt the animal's soft shadow.
+  // Collision, soil previews and placement sample the same two triangles.
+  function sample(array, components = 1, offset = 0) {
+    return function surfaceHeight(x, z) {
+      const col = (x - x0) / step,
+        row = (z - z0) / step;
+      if (col < 0 || row < 0 || col >= width || row >= height)
+        return profile(x, z);
+      const i = Math.floor(col),
+        j = Math.floor(row),
+        k = (j * stride + i) * components + offset;
+      const u = col - i,
+        v = row - j;
+      const a = array[k + components],
+        b = array[k + stride * components];
+      if (u + v <= 1) return (1 - u - v) * array[k] + a * u + b * v;
+      return (
+        (u + v - 1) * array[k + (stride + 1) * components] +
+        a * (1 - v) +
+        b * (1 - u)
+      );
+    };
+  }
+  const base = sample(elevations),
+    surface = sample(p.array, 3, 1);
+  function open(x, z, y) {
+    return (
+      y >= 0.115 &&
+      !(
+        abs(z) < 11 &&
+        abs(across(x, z)) < 2.55 &&
+        abs(along(x, z)) < bridgeEnd + 0.75
+      ) &&
+      lawnEdge(x, z) > 0.05
+    );
+  }
+  const editable = (x, z) => inValley(x, z) && open(x, z, base(x, z));
+  const key = (x, z) => x + 128 + (z + 128) * 256;
+  const X = (k) => (k & 255) - 128,
+    Z = (k) => (k >> 8) - 128;
 
-  return function surfaceHeight(x, z) {
-    const col = (x - x0) / step,
-      row = (z - z0) / step;
-    if (col < 0 || row < 0 || col >= width || row >= height)
-      return profile(x, z);
-    const i = Math.floor(col),
-      j = Math.floor(row),
-      k = j * stride + i;
-    const u = col - i,
-      v = row - j;
-    const a = p.getY(k + 1),
-      b = p.getY(k + stride);
-    if (u + v <= 1) return (1 - u - v) * p.getY(k) + a * u + b * v;
-    return (u + v - 1) * p.getY(k + stride + 1) + a * (1 - v) + b * (1 - u);
+  // Brush kernels share their shoulders between neighboring squares. The
+  // center flattens at half a diagonal, so a filled plateau has no dimples.
+  const skirts = [];
+  const radius = 8; // half-unit vertex samples, plus a final slope to zero
+  for (let layer = 1; layer <= 5; layer++) {
+    const skirt = (skirts[layer] = []);
+    const extent = 2.6 + 0.38 * layer;
+    for (let j = -radius; j <= radius; j++)
+      for (let i = -radius; i <= radius; i++) {
+        const d = hypot(i, j) * step;
+        if (d < extent)
+          skirt.push({
+            i,
+            j,
+            offset: j * stride + i,
+            rise: 0.22 * layer * (1 - smooth((d - 0.71) / (extent - 0.71))),
+          });
+      }
+  }
+  let lifted, lowered, previewHeight, fixed;
+  let committed = new Map(),
+    predicted = new Map();
+  // Obstacles with a movable root follow the terrain. Preserve the footing
+  // under the fixed windmills, signposts and story props at a brush edge.
+  function prepareGround() {
+    lifted = elevations.slice();
+    lowered = elevations.slice();
+    previewHeight = sample(lifted);
+    fixed = new Uint8Array(p.count);
+    for (const entry of [...obstacles, ...lowObstacles]) {
+      if (entry.landmark || entry.gardenPiece || entry.treeId || entry.rooted)
+        continue;
+      const [x, z, r] = entry;
+      const reach = r + 0.74;
+      const first = max(0, Math.floor((x - reach - x0) / step)),
+        last = min(width, Math.ceil((x + reach - x0) / step));
+      for (
+        let j = max(0, Math.floor((z - reach - z0) / step));
+        j <= min(height, Math.ceil((z + reach - z0) / step));
+        j++
+      ) {
+        for (let i = first; i <= last; i++)
+          if ((x0 + i * step - x) ** 2 + (z0 + j * step - z) ** 2 <= reach ** 2)
+            fixed[j * stride + i] = 1;
+      }
+    }
+  }
+  function decode(cells) {
+    const map = new Map();
+    for (const id in cells) {
+      const pair = cells[id];
+      if (!pair || (!pair[0] && !pair[1])) continue;
+      const split = id.indexOf(","),
+        x = Number(id.slice(0, split)),
+        z = Number(id.slice(split + 1));
+      if (
+        split > 0 &&
+        Number.isInteger(x) &&
+        Number.isInteger(z) &&
+        editable(x, z)
+      )
+        map.set(key(x, z), (pair[0] << 3) | pair[1]);
+    }
+    return map;
+  }
+
+  // Work only where a stroke changes elevations. 1/2-unit terrain samples
+  // are shared between the draw patches, including normals along their edges.
+  function emptyBounds() {
+    return { l: width, r: -1, t: height, b: -1 };
+  }
+  function include(box, x, z) {
+    box.l = min(box.l, x);
+    box.r = max(box.r, x);
+    box.t = min(box.t, z);
+    box.b = max(box.b, z);
+  }
+  function difference(a, b) {
+    const box = emptyBounds();
+    for (const [id, v] of a)
+      if (v >> 3 !== b.get(id) >> 3)
+        include(box, (X(id) - x0) / step, (Z(id) - z0) / step);
+    for (const [id, v] of b)
+      if (v >> 3 && !a.has(id))
+        include(box, (X(id) - x0) / step, (Z(id) - z0) / step);
+    return box.r < 0 ? null : box;
+  }
+
+  // Clamp every half-step in x and z, including when a high patch touches
+  // a hollow. The diagonal gradient is at most sqrt(2)*.147, below 12°.
+  // Grade cuts first. Then additions can never pull protected ground down.
+  function grade(values, cut, l, r, t, b) {
+    const rise = 0.147 * step,
+      diag = rise * Math.SQRT2;
+    for (const dir of [1, -1]) {
+      const dz = dir * stride;
+      for (let row = 0; row <= b - t; row++) {
+        const j = dir > 0 ? t + row : b - row;
+        let k = j * stride + (dir > 0 ? l : r);
+        for (let i = 0; i <= r - l; i++, k += dir) {
+          const prev = k - dz;
+          if (cut)
+            values[k] = max(
+              values[k],
+              max(values[k - dir], values[prev]) - rise,
+              max(values[prev - 1], values[prev + 1]) - diag,
+            );
+          else
+            values[k] = min(
+              values[k],
+              min(values[k - dir], values[prev]) + rise,
+              min(values[prev - 1], values[prev + 1]) + diag,
+            );
+        }
+      }
+    }
+  }
+  // Existing elevations constrain the outer rim. If the rim itself changes
+  // on a long continuous slope, grow this working rectangle and grade again.
+  const edge = new Float32Array(4 * (width + height + 2));
+  function rim(l, r, t, b, compare) {
+    let n = 0,
+      moved = false;
+    function take(k) {
+      if (compare && (edge[n] !== lifted[k] || edge[n + 1] !== lowered[k]))
+        moved = true;
+      edge[n++] = lifted[k];
+      edge[n++] = lowered[k];
+    }
+    for (let i = l; i <= r; i++) {
+      take(t * stride + i);
+      take(b * stride + i);
+    }
+    for (let j = t + 1; j < b; j++) {
+      take(j * stride + l);
+      take(j * stride + r);
+    }
+    return moved;
+  }
+  let pending = emptyBounds();
+  function predict(next, diff = difference(next, predicted)) {
+    if (!diff) return previewHeight || surface;
+    if (!lifted) prepareGround();
+    for (let halo = radius + 4; ; halo *= 2) {
+      const l = max(1, diff.l - halo),
+        r = min(width - 1, diff.r + halo),
+        t = max(1, diff.t - halo),
+        b = min(height - 1, diff.b + halo);
+      rim(l, r, t, b, false);
+      for (let j = t; j <= b; j++) {
+        const start = j * stride + l;
+        const values = elevations.subarray(start, j * stride + r + 1);
+        lifted.set(values, start);
+        lowered.set(values, start);
+      }
+      let cuts = false;
+      for (const [id, value] of next) {
+        const layer = value >> 3;
+        if (!layer) continue;
+        const col = (X(id) - x0) / step,
+          row = (Z(id) - z0) / step;
+        if (
+          col + radius < l ||
+          col - radius > r ||
+          row + radius < t ||
+          row - radius > b
+        )
+          continue;
+        if (layer < 0) cuts = true;
+        const center = col + row * stride;
+        for (const brush of skirts[abs(layer)]) {
+          const x = col + brush.i,
+            z = row + brush.j;
+          if (x < l || x > r || z < t || z > b) continue;
+          const i = center + brush.offset;
+          if (layer > 0) lifted[i] = max(lifted[i], elevations[i] + brush.rise);
+          else
+            lowered[i] = min(
+              lowered[i],
+              max(0.115, elevations[i] - brush.rise),
+            );
+        }
+      }
+      for (let j = t; j <= b; j++)
+        for (let col = l; col <= r; col++) {
+          const i = j * stride + col;
+          if (fixed[i] || !open(x0 + col * step, z0 + j * step, elevations[i]))
+            lifted[i] = lowered[i] = elevations[i];
+        }
+      if (cuts) {
+        grade(lowered, true, l, r, t, b);
+        for (let j = t; j <= b; j++)
+          for (let i = j * stride + l; i <= j * stride + r; i++)
+            lifted[i] += lowered[i] - elevations[i];
+      }
+      grade(lifted, false, l, r, t, b);
+      if (!rim(l, r, t, b, true) || halo >= max(width, height)) {
+        include(pending, l, t);
+        include(pending, r, b);
+        break;
+      }
+    }
+    predicted = next;
+    return previewHeight;
+  }
+  const changed = [],
+    normals = terrain.attributes.normal;
+  const left = new Int16Array(height + 1),
+    right = new Int16Array(height + 1);
+  function reshape(next) {
+    predict(next);
+    const { l, r, t, b } = pending;
+    pending = emptyBounds();
+    left.fill(width, t - 1, b + 2);
+    right.fill(-1, t - 1, b + 2);
+    for (let row = t; row <= b; row++) {
+      let lo = width,
+        hi = -1;
+      // Keep the decorative falloff at the distant rim of the mesh when
+      // two widely separated edits share the same bounding rectangle.
+      const z = z0 + row * step;
+      for (let i = l; i <= r; i++) {
+        const k = row * stride + i;
+        if (p.getY(k) === lifted[k] || (x0 + i * step) ** 2 + z * z > 130 * 130)
+          continue;
+        p.setY(k, lifted[k]);
+        lo = min(lo, i);
+        hi = i;
+      }
+      if (hi >= lo) {
+        changed.push({
+          x: x0 + lo * step,
+          z: z0 + row * step,
+          end: x0 + hi * step,
+        });
+        p.addUpdateRange((row * stride + lo) * 3, (hi - lo + 1) * 3);
+        for (let j = row - 1; j <= row + 1; j++) {
+          left[j] = min(left[j], lo - 1);
+          right[j] = max(right[j], hi + 1);
+        }
+      }
+    }
+    if (!changed.length) return;
+    // Each grid vertex shares six triangles. Recompute just their normals
+    // and the one-ring border. The existing patch meshes share these arrays.
+    for (let row = t - 1; row <= b + 1; row++) {
+      const l = left[row],
+        r = right[row];
+      if (r < l) continue;
+      for (let i = l; i <= r; i++) {
+        const k = row * stride + i;
+        const a = lifted[k - 1],
+          b = lifted[k + 1],
+          c = lifted[k - stride],
+          d = lifted[k + stride];
+        const e = lifted[k - stride + 1],
+          f = lifted[k + stride - 1];
+        const n = point
+          .set(
+            2 * (a - b) + c - e + f - d,
+            6 * step,
+            2 * (c - d) + e - b + a - f,
+          )
+          .normalize();
+        normals.setXYZ(k, n.x, n.y, n.z);
+      }
+      normals.addUpdateRange((row * stride + l) * 3, (r - l + 1) * 3);
+    }
+    p.needsUpdate = normals.needsUpdate = true;
+  }
+  function apply(cells) {
+    changed.length = 0;
+    const next = decode(cells);
+    if (difference(next, committed)) reshape(next);
+    let paint = false,
+      dirty = false;
+    function dye(id, index) {
+      const i = id * 4;
+      surfaces.fill(0, i, i + 4);
+      if (index) surfaces[i + index - 1] = 255;
+      dirty = true;
+    }
+    for (const [id, v] of next) {
+      const index = v & 7;
+      if (index) paint = true;
+      if (index !== (committed.get(id) & 7)) dye(id, index);
+    }
+    for (const [id, v] of committed) if (v & 7 && !next.has(id)) dye(id, 0);
+    if (dirty) surfaceMap.needsUpdate = true;
+    hasPaint.value = paint;
+    committed = next;
+  }
+  return {
+    surface,
+    changed,
+    base,
+    editable,
+    apply,
+    // Predictions reuse a scratch buffer. Sample the closure before
+    // requesting the next stroke or applying the committed valley state.
+    preview: (cells) => predict(decode(cells)),
+    paint: (x, z) =>
+      abs(x) > 125 || abs(z) > 125
+        ? 0
+        : committed.get(key(Math.round(x), Math.round(z))) & 7,
   };
 }
-const ground = soil(),
+const softGround = soil(),
+  ground = softGround.surface,
   wildlifeGround = ground;
 function border(x, z) {
   return 1.54 + 0.147 * sin(x * 1.67 + z * 2.43) + 0.098 * cos(z * 4.62);

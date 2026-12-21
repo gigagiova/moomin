@@ -1,4 +1,7 @@
 import roomPlan from "./plan.js";
+import worldPlan from "./world-plan.js";
+import { readFileSync, existsSync } from "node:fs";
+import vm from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
@@ -483,4 +486,254 @@ test("older inline photos remain readable when the shared bucket is enabled", as
   });
   env.BUCKET = bucket;
   assert.equal((await request(b, "photo", { id, item })).image, image);
+});
+
+test("members share editable land and buildings without rewriting other keepsakes", async () => {
+  const { request, a, b, id } = await pair();
+  await request(a, "decorate", { id, name: "houseName", value: "Willow" });
+  const oldHouse = await request(b, "home", { id });
+  const patch = {
+    cells: { "1,2": [-3, 1], "-12,30": [5, 4] },
+    objects: {
+      house: { kind: "house", x: -34, z: 5, turn: 2 },
+      lighthouse: { kind: "lighthouse", x: -46, z: -12, turn: 1 },
+      post: { kind: "post", x: -30, z: 0, turn: 0 },
+      garden: { kind: "garden", x: 7, z: -3, turn: 3 },
+      tree999999999: { kind: "tree", x: 17, z: 22, turn: 0 },
+      p0123456789abcdef: { kind: "bench", x: -11, z: 4, turn: 0 },
+    },
+  };
+  await request(key(), "world", { id, revision: 0, ...patch }, 403);
+  await request(a, "decorate", { id, name: "world", value: patch }, 400);
+  assert.deepEqual(await request(b, "home", { id }), oldHouse);
+  assert.deepEqual(await request(a, "world", { id, revision: 0, ...patch }), {
+    revision: 1,
+  });
+  const saved = await request(b, "home", { id });
+  assert.deepEqual(saved.decor.world, { revision: 1, ...patch });
+  assert.deepEqual(
+    await request(b, "home", { id, worldRevision: 1 }),
+    oldHouse,
+  );
+  assert.deepEqual(await request(b, "home", { id, worldRevision: 0 }), saved);
+  await request(b, "world", { id, revision: 0, ...patch }, 409);
+  const undo = {
+    cells: { "1,2": [0, 0], "-12,30": null },
+    objects: {
+      house: null,
+      tree999999999: { ...patch.objects.tree999999999, kind: "stump" },
+    },
+  };
+  await request(b, "world", { id, revision: 1, ...undo });
+  const expected = worldPlan.merge(saved.decor.world, undo, 1);
+  assert.equal(expected.objects.house, undefined);
+  assert.deepEqual(expected.cells, {});
+  assert.equal(expected.objects.tree999999999.kind, "stump");
+  oldHouse.decor.world = expected;
+  assert.deepEqual(await request(a, "home", { id }), oldHouse);
+  await request(b, "remove", { id });
+  await request(b, "world", { id, revision: 2, ...patch }, 403);
+  await request(a, "remove", { id });
+  await request(a, "home", { id }, 403);
+});
+
+test("two phones editing the same revision cannot overwrite each other", async () => {
+  const { request, env, a, b, id } = await pair();
+  const first = { id, revision: 0, cells: { "3,3": [1, 1] } };
+  const second = { id, revision: 0, cells: { "4,4": [2, 1] } };
+  // Hold both snapshots until both readers have seen the empty world.
+  const prepare = env.DB.prepare;
+  const barrier = Promise.withResolvers();
+  let reads = 0;
+  env.DB.prepare = (query) => {
+    if (!query.startsWith("SELECT value FROM home_decor"))
+      return prepare(query);
+    return {
+      bind(...args) {
+        const stmt = prepare(query).bind(...args);
+        return {
+          async first() {
+            const before = stmt.first();
+            if (++reads === 2) barrier.resolve();
+            await barrier.promise;
+            return before;
+          },
+        };
+      },
+    };
+  };
+  const writes = await Promise.allSettled([
+    request(a, "world", first),
+    request(b, "world", second),
+  ]);
+  assert.equal(reads, 2);
+  assert.equal(writes.filter((w) => w.status === "fulfilled").length, 1);
+  assert.match(
+    writes.find((w) => w.status === "rejected").reason.message,
+    /The valley changed/,
+  );
+  const [winner, loser] =
+    writes[0].status === "fulfilled" ? [first, second] : [second, first];
+  assert.deepEqual(
+    (await request(a, "home", { id })).decor.world.cells,
+    winner.cells,
+  );
+  await request(b, "world", { ...loser, revision: 1 });
+  assert.deepEqual((await request(a, "home", { id })).decor.world.cells, {
+    ...first.cells,
+    ...second.cells,
+  });
+});
+
+test("malformed terrain and unknown or mis-keyed items never enter a save", async () => {
+  const { request, a, id } = await pair();
+  const object = { kind: "bench", x: 4, z: 9, turn: 1 };
+  const item = "p1234567890abcdef";
+  const objects = [
+    null,
+    [],
+    { tree1: object },
+    { tree001: null },
+    { tree3333333333: null },
+    { lighthouse: object },
+    { ["__proto__"]: object },
+    { constructor: object },
+    { xx: object },
+    ...[
+      { kind: "house" },
+      { kind: "unknown" },
+      { x: 59.5 },
+      { x: 60 },
+      { z: -124 },
+      { turn: 4 },
+      { foo: 1 },
+    ].map((s) => ({ [item]: { ...object, ...s } })),
+  ];
+  for (const entry of objects) {
+    await request(
+      a,
+      "world",
+      { id, revision: 0, cells: { "2,1": [0, 2] }, objects: entry },
+      400,
+    );
+  }
+  for (const cells of [
+    null,
+    [],
+    {},
+    { "-0,1": null },
+    { "0,01": null },
+    { "123,124": [1, 0] },
+    { "60,0": [1, 0] },
+    { ["__proto__"]: [1, 0] },
+    ...[[6, 0], [-4, 0], [0, 5], [1, 1.3], [1, "1"], {}, [1], true].map(
+      (v) => ({ "0,0": v }),
+    ),
+  ])
+    await request(a, "world", { id, revision: 0, cells }, 400);
+  await request(
+    a,
+    "world",
+    { id, revision: 0, objects: { oversized: "X".repeat(16500) } },
+    413,
+  );
+  assert.deepEqual((await request(a, "home", { id })).decor, {});
+});
+
+test("patch limits allow replacement at capacity and protect untouched layers", () => {
+  const { cells, objects, stroke } = worldPlan.limits;
+  const ground = Array.from({ length: cells + 1 }, (_, i) => [
+    (i % 60) - 50 + "," + Math.floor(i / 60),
+    [3, 1],
+  ]);
+  const furniture = Array.from({ length: objects }, (_, i) => [
+    "p" + i.toString(16).padStart(16, "0"),
+    {
+      kind: worldPlan.kinds[i % worldPlan.kinds.length],
+      x: (i % 50) - 40,
+      z: -10 - Math.floor(i / 50),
+      turn: i % 4,
+    },
+  ]);
+  let prev = worldPlan.empty();
+  const tooLarge = Object.fromEntries(ground.slice(0, stroke + 1));
+  assert.throws(() => worldPlan.merge(prev, { cells: tooLarge }), /smaller/);
+  for (let i = 0; i < cells; i += stroke)
+    prev = worldPlan.merge(prev, {
+      cells: Object.fromEntries(ground.slice(i, Math.min(cells, i + stroke))),
+    });
+  const squares = prev.cells;
+  for (let i = 0; i < objects; i += stroke)
+    prev = worldPlan.merge(prev, {
+      objects: Object.fromEntries(furniture.slice(i, i + stroke)),
+    });
+  assert.equal(prev.cells, squares);
+  assert.ok(worldPlan.valid(prev));
+  const extra = Object.fromEntries(ground.slice(-1));
+  assert.throws(() => worldPlan.merge(prev, { cells: extra }), /Restore/);
+  const next = worldPlan.merge(prev, {
+    cells: { ...extra, [ground[0][0]]: null },
+  });
+  assert.equal(next.objects, prev.objects);
+  assert.ok(worldPlan.valid(next));
+  assert.throws(
+    () =>
+      worldPlan.merge(next, {
+        objects: { tree0: { kind: "tree", x: 0, z: 0, turn: 0 } },
+      }),
+    /away/,
+  );
+  assert.deepEqual(prev.cells[ground[0][0]], [3, 1]);
+});
+
+test("quick-room snapshots are checked and a slow home refresh cannot roll back a stroke", async () => {
+  const script = readFileSync(
+    existsSync("dist/diary.js") ? "dist/diary.js" : "diary.js",
+    "utf8",
+  );
+  const home = Promise.withResolvers(),
+    broadcasts = [],
+    calls = [];
+  const book = vm.runInNewContext(script + ";diary", {
+    worldPlan,
+    clearTimeout,
+    setTimeout,
+    broadcast: (packet) => broadcasts.push(packet),
+    valleyHome: {
+      inside: (action, data) => {
+        calls.push({ action, data });
+        return action === "home"
+          ? home.promise.then((value) => structuredClone(value))
+          : Promise.resolve({ revision: data.revision + 1 });
+      },
+    },
+  });
+  const patch = { cells: { "-1,2": [1, 3] } };
+  assert.equal(await book.editWorld(patch, 0), 1);
+  assert.equal(book.importWorld(worldPlan.empty()), false);
+  assert.equal(
+    book.importWorld({ revision: 2, cells: {}, objects: { tree1: {} } }),
+    false,
+  );
+  const atTwo = worldPlan.merge(book.decor.world, { cells: { "0,1": [0, 1] } });
+  assert.equal(book.importWorld(atTwo), true);
+  await assert.rejects(book.editWorld(patch, 1), /valley changed/);
+  assert.equal(calls.length, 0);
+  book.reset({ id: "test" });
+  assert.equal(book.importWorld(atTwo), false);
+  assert.equal(await book.editWorld(patch, 0), 1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].action, "world");
+  assert.equal(broadcasts[0].kind, "household");
+  home.resolve({ decor: { houseName: "Lily" }, items: [], strokes: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(book.decor.houseName, "Lily");
+  assert.deepEqual(book.decor.world.cells, patch.cells);
+  await book.set("fire", true);
+  assert.equal(calls.at(-1).data.worldRevision, 1);
+  assert.deepEqual(book.decor.world.cells, patch.cells);
+  const leaving = book.editWorld({ cells: { "0,1": [0, 1] } }, 1);
+  book.reset();
+  await assert.rejects(leaving, /left this walk/);
+  assert.equal(book.decor.world, undefined);
 });

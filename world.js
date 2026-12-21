@@ -5,6 +5,12 @@ const T = THREE,
 // The sculpt and skeleton share their own coordinates. Convert to valley
 // units once at the root, so a standing walker is about one railing tall.
 const puppetScale = 0.42;
+const touchScreen =
+  navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
+// Keep the same shadow texels per metre on phones. Spend them near the
+// walkers and let the existing baked canopy shade cover distant scenery.
+const phoneGraphics =
+  touchScreen && Math.min(screen.width, screen.height) <= 900;
 const walkSpeed = 1.6,
   runSpeed = 3.9;
 const view = { pitch: 0.068, distance: 3.32, closest: 1.62, farthest: 9 };
@@ -183,12 +189,14 @@ const ambient = new T.HemisphereLight(0xfffaff, 0xffddb5, 1.65),
   sun = new T.DirectionalLight(0xffedc4, 2.1);
 scene.add(ambient, sun, sun.target);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+const shadowPixels = phoneGraphics ? 1280 : 2048;
+const shadowExtent = (26 * shadowPixels) / 2048;
+sun.shadow.mapSize.set(shadowPixels, shadowPixels);
 Object.assign(sun.shadow.camera, {
-  left: -26,
-  right: 26,
-  top: 26,
-  bottom: -26,
+  left: -shadowExtent,
+  right: shadowExtent,
+  top: shadowExtent,
+  bottom: -shadowExtent,
   near: 0.5,
   far: 110,
 });

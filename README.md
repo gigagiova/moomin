@@ -29,6 +29,7 @@ The list belongs to that browser or app installation. A random key is saved on t
 
 Tap the little heart book on the left, or press **B**. A nearby action appears beside it as you walk. Tap the action or press **E** to use it.
 
+- **Shape the valley** opens the outdoor editor. Move a building or tree, plant an orchard, paint a trail or make a place to sit together.
 - **Visit home** takes you to the blue house. You can also walk to the porch and choose **Go inside**. Walk across the open wooden hall to the kitchen. The stairs sit at the back, leaving a clear path between rooms. Climb the stairs to the library and bedroom, then take the next flight to the attic and balcony. Tap the room name to jump straight to a room. Choose **Step outside** to return to the porch. Use **… → Find my friends** to meet up again.
 - **Play piano** opens the Daisy piano from the living room book. You can also tap the piano itself. Touch several keys together, slide across them or play the white keys with **A S D F G H J K** and the black keys with **W E T Y U**. The miniature keyboard and **−** and **+** buttons move through all 88 notes from A0 to C8. Use **Z X C V B N M** and **2 3 5 6 7** for the lower octave. Hold **Space** or tap **Sustain**. Touch closer to the front of a key to play louder. On browsers with Web MIDI, tap **MIDI** to connect a piano or controller. Friends in the living room hear each other even with microphones off. Turn on game sound to listen.
 - **Table puzzles** opens the four game boxes. Tap the tea table in the living room or use the heart book. Choose Tricky, Hard or Expert and invite someone in your walk. They can join from outside. The call stays visible as you solve the board together. After a win you can try the next level or move on to the next game together. You can practise both roles or finish alone if a partner leaves. The boards last only for this visit.
@@ -38,13 +39,28 @@ Tap the little heart book on the left, or press **B**. A nearby action appears b
   - **Berry Vault** gives you alternating fruit slots and different clues after each guess. Compare exact and misplaced counts to crack the code.
 - **Arrange furniture** lets you drag pieces on a square grid. Tap the curved arrow or press **R** to turn a piece 90°. The small arrow undoes your last move. Rugs fit under tables. Tap the teapot, cup or flowers to rearrange them, then select **Tea table** to zoom out. Choose **Done** to return to walking.
 - **Christmas** arrives each December 15 and lasts through January 5 on each player's local calendar. Look for star-topped firs, bows and lights on the bridges and porch. The living-room daisies become a Christmas tree with presents. Move it like any other plant. On January 6 the flowers return in the spot you chose.
-- **Arrange garden** in the book outdoors moves the bench, fences, path and flowers on the lawn in front of the house. Shared valleys remember placements. Quick rooms share placements only for that visit.
+- **Arrange garden** in the book outdoors moves the bench, fences, path and flowers on the original front lawn. This small garden keeps its own layout even when the house moves. Shared valleys remember placements. Quick rooms share placements only for that visit.
 - **Decorate** inside the house to name it, change colors and fabrics, or hang anniversary hearts. Light the fire, play a record, share the sofa, serve breakfast, bake cake or curl up in bed. Your **Wardrobe** choices stay on this device.
 - **Mailbox** lets you send letters, leave bouquets, float a bottle or send a firefly. Try a sticky note by the front door, a tree or a piece of furniture. A red badge and the mailbox flag tell you there’s post. Messages appear in the game. Phone alerts are for starting a walk.
 - **Scrapbook** holds letters, photos, souvenirs and journal pages. **Take a photo** captures the 3D game only. Neither player’s camera, microphone nor video overlay is included. Select **Hang photo** to put one up in the house. Find the shared easel and journal in the library.
 - **Together** lets you invite a nearby friend to dance, hug, kiss or hold hands. The other player accepts beside their book. While holding hands the person who asked steers. Move away or choose **Let go** to stop.
 - **Adventures → Lighthouse beach** faces the island. Swim straight ahead, keep going up the beach and tap **Enter lighthouse**. Walk forward up the spiral or tap **Climb to the top** once on the stairs. Walk left or right around the gallery. Look out over the coast, take flight, or walk down to retrace your steps.
 - **Adventures → Dandelion flight** takes you above the trees. Steer as usual, then tap **Land** over a clearing. You can also launch from the balcony. Try the rowboat, fish until the **Reel in** prompt, feed the animals or lay out a picnic. Visit **Garden** to plant flowers or carrots. Water three times or return in half an hour to pick them.
+
+## Shape the valley together
+
+Outdoors, open the **heart book → Shape the valley**. Drag the view to explore and pinch to zoom. **Go to** finds either building, the mailbox, the kitchen garden or your walker. The little grid disappears when you tap **Done**.
+
+- In **Move**, tap the house, lighthouse, mailbox, vegetable bed, most trees or any piece you've placed. Tap a square or drag to move it. **Find space** previews a nearby clearing. Tap again to try another. Use **Rotate** and **Place here** to confirm. The lighthouse stairs and lookout, porch, letters and plants travel with their buildings or objects. The original island stays in place.
+- **Place** includes 14 designs. Put a bench under a rose arch, plant an apple tree and line a little path with lamps. Leave the editor to sit together on the bench or quilt, make a wish at the duck fountain or pick an apple.
+- **Land** raises and lowers squares by one level per stroke. Drag across several squares for a broad hill with soft edges. **Reset** brings back the original height. With **Paths**, brush on grass, sand, dirt or stone. **Original** restores the starting surface. While brushing, use two fingers or hold **Shift** and drag to pan.
+- **Undo** remembers up to 40 of your changes during the walk. It checks for a friend's newer work before restoring anything. Shared valleys save each confirmed change. Quick rooms share changes until the host leaves.
+
+A few places stay clear for swimming, bridge crossings, the original garden and squirrel perches. You can move the main buildings but can't delete them. The book's **Adventures** shortcut follows the lighthouse if you move it.
+
+![A bench for two, a rose arch, flowers and a birdhouse in the shared garden](views/garden.png)
+
+[See the same garden at night](views/garden-night.png)
 
 ## Our scrapbook
 
@@ -167,6 +183,9 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights. It samples the sun’s shadow map to draw shafts of light through the trees and matching patches of light on the path.
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
 - `life.js` connects the walkers, room camera, gestures and props. `interiors.js` builds the occupied floor with a pair of rooms and a shared landing. `adventure-props.js` shares models between walkers.
+- `world-edit.js` coordinates previews, undo, quick room changes and saved revisions. A valley stores up to 3,000 changed squares and 200 object overrides, including moved buildings and transplanted or removed trees. A brushstroke covers up to 96 squares. Existing valleys start with no overrides.
+- `valley-editor.js` supplies the touch and keyboard controls. `valley-view.js` projects the grid and placement preview. `valley-plots.js` turns saved locations into footprints, collision shapes and nearby actions. `landmarks.js` keeps building entrances and interactive objects attached to their positions.
+- To add a garden item, give it a stable key in `server/world-plan.js` under `pieces` and add a matching sculpting function to `recipes` in `garden-art.js`. The catalog, placement and save checks share that definition. Set the width and depth in squares, a radius of zero for walkable pieces, and optional post locations for open gates. Supply a simpler distant model. Run `python tests/render_catalog.py --write` and update `thumbnails` in `valley-editor.js` from its output. New pieces can use their icon until the next render.
 - `arrange.js` handles dragging, rotation and multiplayer previews. `server/plan.js` defines the pieces and placement rules shared by the client and the valley service.
 - `activities.js` and `studio.js` handle the book, album and drawing tools. `scrapbook.js` renders the shared book editor. `diary.js` loads the shared state and fetches each photo on demand. `server/home.mjs` checks and stores each change after valley membership is verified.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
@@ -188,6 +207,9 @@ The additional graphics and quick room tests use Python Playwright and Chromium.
 - `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and name tags when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/pond.py` checks the marked path, lily crossing, steering and dismounts, both tails, both channels and camera clearance while riding and swimming under all three bridges. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
+- `python tests/valley_editor.py` tests touch gestures, cancellation, placement and undo at phone sizes. `python tests/landmarks.py` relocates both buildings and moves the tower during a climb.
+- `python tests/garden.py` checks the four outdoor actions, paired seating and the rendering budget for 200 items. Set `GARDEN_VIEWS` to an output folder to render the example garden by day and night. `python tests/grove.py` checks native trees and `python tests/soft_ground.py` checks grades, brush edges and restoration.
+- After `npm run build`, `python tests/shared_valley.py` runs two separate browser profiles against the packed game and in-memory database. It checks private invitations, simultaneous play, editing and reopening the saved valley.
 - `python tests/group.py` checks simultaneous arrivals, shared characters, furniture sync and undo, all four puzzles over a guest-to-guest connection, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.

@@ -213,13 +213,16 @@ const story = (() => {
         dz = p.z - s.z;
       const d2 = dx * dx + dz * dz;
       if (s.sound) valleySounds.visit(s.sound, Math.sqrt(d2), dt, s.x, s.z);
-      s.root.visible = d2 < s.range * s.range;
+      const visibleFrom = valleyEditor.active ? valleyView.centre : p;
+      s.root.visible =
+        (visibleFrom.x - s.x) ** 2 + (visibleFrom.z - s.z) ** 2 <
+        s.range * s.range;
       if (!s.root.visible) continue;
       // The flotilla travels independently from the river's centre.
       if (!s.roaming) {
         const far =
           s.root.position.distanceToSquared(camera.position) >
-          (drawScale < 0.9 ? 12 : 17) ** 2;
+          (phoneGraphics || drawScale < 0.9 ? 12 : 17) ** 2;
         if (far !== s.far) {
           s.far = far;
           for (const { model, coarse } of s.parts) {

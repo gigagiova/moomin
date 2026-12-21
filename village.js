@@ -7,11 +7,17 @@ const windows = new T.MeshBasicMaterial({
 const beacon = new T.MeshBasicMaterial({ color: 0xffe3aa });
 const rotors = [];
 // Keep the exterior in place when the stair cutaway hides the near wall.
+const cottageShell = group(),
+  towerShell = group();
+cottageShell.name = "Valley house";
+cottageShell.scale.y = 1.11;
+towerShell.name = "Lighthouse";
+towerShell.scale.y = towerStretch;
 const beaconShell = {
-  foundation: group(),
-  walls: group(),
-  rail: group(),
-  lantern: group(),
+  foundation: group(towerShell),
+  walls: group(towerShell),
+  rail: group(towerShell),
+  lantern: group(towerShell),
 };
 const sweepLight = buildVillage();
 function buildVillage() {
@@ -839,19 +845,22 @@ function buildVillage() {
       ]);
     }
   }
-  function cottage(x, z) {
-    const m = at(plain, x, ground(x, z) - 0.39, z);
-    // Keep feet and the camera clear of deep window boxes and the two
-    // outside corners of the porch, while leaving its approach open.
-    obstacles.push([x, z, 4.285], [x, z + 4.41, 1.877]);
-    for (const s of [-1, 1]) {
-      obstacles.push(
-        [x + s * 1.21, z + 4.395, 0.97],
-        [x + s * 1.21, z + 5.416, 0.929],
-      );
-    }
-    pool(x, z, 6.689, 0.975);
-    pool(x, z + 4.6, 2.93, 0.89);
+  function cottage() {
+    const m = at(plain, 0, -0.39, 0);
+    // Extended footings run below ground so a site on a slope never
+    // leaves daylight below the rear wall or the sides of the porch.
+    turned(
+      m,
+      0x80675e,
+      [
+        [3.19, -1.7],
+        [3.22, -0.06],
+        [3.26, 0.014],
+        [3.24, 0.08],
+      ],
+      48,
+    );
+    board(m, espresso, 0, -0.52, 4.59, 2.966, 1.33, 2.915, 0.11);
     const r = (t) => 3.247 + 0.116 * sin(PI * t) - 0.05 * t;
     const skin = [[3.06, 0]];
     for (let i = 0; i < 29; i++) {
@@ -889,19 +898,18 @@ function buildVillage() {
     }
     porch(m);
     bonnet(at(m, 0, 7.469, 0));
-    finish();
+    finish(cottageShell);
   }
   function lighthouse() {
-    const { x, y, z, doorRadius } = beaconSite;
-    const base = at(plain, x, y, z);
-    obstacles.push([x, z, 2.72]);
-    pool(x, z, 3.86, 0.83);
+    const { y, doorRadius } = beaconSite;
+    const base = at(plain, 0, y - beaconSite.floor, 0);
     const red = 0xd33c38;
     const radius = (y) => 1.311 + 1.064 * Math.pow(max(0, 1 - y / 11.2), 2.1);
     turned(
       base,
       0x6a6271,
       [
+        [2.61, -0.95],
         [2.62, 0.31],
         [2.55, 0.41],
         [2.45, 0.47],
@@ -941,6 +949,9 @@ function buildVillage() {
     // the jamb and its arched hood far enough to meet the tapered wall.
     const facing = at(base, 0, 0, 0, beaconSite.yaw);
     const door = at(facing, 0, beaconSite.floor - y, doorRadius);
+    // A small sill and a lower step emerge on a downhill approach.
+    board(door, 0x897278, 0, -0.108, 0.047, 1.67, 0.192, 0.443, 0.045);
+    board(door, 0x75616a, 0, -0.336, 0.138, 1.81, 0.305, 0.657, 0.049);
     const r = 0.76,
       h = 1.27;
     for (const side of [-1, 1]) {
@@ -1128,7 +1139,14 @@ function buildVillage() {
       fragmentShader: `uniform float night;varying vec3 n;varying float reach;
        void main(){gl_FragColor=vec4(1.,.68,.32,.184*night*pow(1.-clamp(reach,0.,1.),1.6)*abs(n.z));}`,
     });
-    const cast = mesh(scene, shaft, beam, x, y + 12.436, z);
+    const cast = mesh(
+      towerShell,
+      shaft,
+      beam,
+      0,
+      y + 12.436 - beaconSite.floor,
+      0,
+    );
     cast.castShadow = false;
     return cast;
   }
@@ -1298,7 +1316,7 @@ function buildVillage() {
       scene.add(copy);
     }
   }
-  cottage(11, -22);
+  cottage();
   const beam = lighthouse();
   windmill(...millSites[0], 0.77, 0x297e83, 0xffd692);
   windmill(...millSites[1], 1.16, 0xa14057, 0xffdbcd);

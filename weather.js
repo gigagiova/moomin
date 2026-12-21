@@ -259,7 +259,11 @@ function wetEdges() {
       const x = (i + 0.5) * step - 160,
         z = (j + 0.5) * step - 160;
       // Outside these bands, open water and deep land have no visible edge.
-      if (x > 29 && (abs(z - beaconSite.z) > 15 || abs(x - beaconSite.x) > 15))
+      if (
+        x > 29 &&
+        (abs(z - originalBeaconSite.z) > 15 ||
+          abs(x - originalBeaconSite.x) > 15)
+      )
         continue;
       if (x < 15 && abs(z) > 9 && !(x > 1 && z > 0 && z < 26)) continue;
       const h = ground(x, z);
@@ -310,6 +314,7 @@ const waterMat = new T.ShaderMaterial({
     fog: { value: scene.fog.color },
     shoreMap: { value: null },
     shadeMap: { value: groundShade },
+    toLamp: { value: new T.Vector2(beaconSite.x, beaconSite.z) },
     pads: { value: lilyPads.map(([x, z, r]) => vec(x, z, r)) },
     foot1: contact[0],
     foot2: contact[1],
@@ -335,6 +340,7 @@ const waterMat = new T.ShaderMaterial({
   varying vec3 point;
   varying float slope;
   uniform float time,night,dusk;
+  uniform vec2 toLamp;
   uniform sampler2D noiseMap,shoreMap,shadeMap;
   uniform vec3 fog,toSun;
   uniform vec3 pads[${lilyPads.length}];
@@ -419,7 +425,7 @@ const waterMat = new T.ShaderMaterial({
     reflection*=1.-smoothstep(.46,.498,max(abs(echo.x-.5),abs(echo.y-.5)));
     c=mix(c,c*vec3(.29,.64,.485),reflection*.71);
     // A broken amber reflection directly below the lighthouse glass.
-    vec2 toBeacon=vec2(${beaconSite.x.toFixed(2)},${beaconSite.z.toFixed(2)})-p;
+    vec2 toBeacon=toLamp-p;
     float gap=length(toBeacon);
     float path=dot(dir.xz,toBeacon)/(gap+.001);
     float amber=exp(-33.*abs(1.-path))*exp(-gap*.064);

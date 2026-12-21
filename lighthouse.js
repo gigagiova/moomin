@@ -179,7 +179,7 @@ const lighthouse = (() => {
             oval(gold, 0, 0.118, 2.76, 0.084, 0.047, 0.084);
           }
         },
-        (tau * i) / n - b.yaw,
+        (tau * i) / n - originalBeaconSite.yaw,
       );
     }
     ring(navy, 0, rise - 0.076, 0, 2.779, 0.095, true);
@@ -404,15 +404,17 @@ const lighthouse = (() => {
     if (!inside) {
       inside = group();
       inside.name = "Keeper's stair";
-      inside.position.set(b.x, b.floor, b.z);
-      inside.rotation.y = b.yaw;
       trim = group();
       trim.name = "Lookout";
-      trim.position.copy(inside.position);
-      trim.rotation.copy(inside.rotation);
       buildStair(inside);
       buildLining(inside);
     }
+    // A partner can move the lighthouse even after this visit began.
+    // Preserve the climb distance and keep both interior roots attached.
+    inside.position.set(b.x, b.floor, b.z);
+    inside.rotation.y = b.yaw;
+    trim.position.copy(inside.position);
+    trim.rotation.y = b.yaw;
     trim.visible = true;
     const p = point(s),
       onDeck = s >= end;

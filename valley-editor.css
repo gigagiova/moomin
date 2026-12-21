@@ -1,0 +1,484 @@
+/* The call can stay open while both players garden. Match the canvas
+   exactly, including the split view, safe insets and standalone app. */
+.editing-valley
+  :is(#stick, #daypack, nav, footer, aside, #nameplates, #hop, #floor-label) {
+  display: none !important;
+}
+#valley-editor {
+  --ve-top: calc(var(--safe-top) + 13px);
+  --ve-bottom: calc(var(--safe-bottom) + 12px);
+  --ve-left: calc(var(--safe-left) + 12px);
+  --ve-right: calc(var(--safe-right) + 12px);
+  --ve-surface: linear-gradient(160deg, #fffdf0, #ffefcc);
+  --ve-shadow: 0 3px #af7e49, 0 6px 16px #113e3a4d;
+  position: absolute;
+  inset: var(--call-h) 0 0 var(--call-w);
+  z-index: 1;
+  pointer-events: none;
+  container: editor / size;
+  color: var(--evergreen);
+  font-weight: 900;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+/* Leave the active caller tappable. Cover their thumbnail only while a
+   chooser occupies this part of the screen. */
+#valley-editor:has(.ve-shade:not([hidden])) {
+  z-index: 2;
+}
+.talking #valley-editor {
+  --ve-top: 9px;
+}
+@media (orientation: landscape) {
+  .talking #valley-editor {
+    --ve-left: 8px;
+    --ve-top: calc(var(--safe-top) + 9px);
+  }
+}
+#ve-surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+  outline: none;
+}
+#ve-surface:active {
+  cursor: grabbing;
+}
+#ve-surface.ve-brush {
+  cursor: crosshair;
+}
+.ve-card {
+  background: var(--ve-surface);
+  border: 2px solid #fffdf0;
+  border-radius: 26px;
+  box-shadow:
+    inset 0 -3px 4px #c7844926,
+    var(--ve-shadow);
+  pointer-events: auto;
+}
+#valley-editor button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 19px;
+  min-height: 44px;
+  min-width: 44px;
+  font:
+    900 15px/1.1 Nunito,
+    system-ui,
+    sans-serif;
+  touch-action: manipulation;
+}
+#valley-editor button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+#valley-editor button > * {
+  pointer-events: none;
+}
+#valley-editor button[aria-label] {
+  padding: 8px;
+}
+#valley-editor .ve-cream {
+  background: #eddfbd;
+}
+#valley-editor .ve-red {
+  color: #963d42;
+  background: #ffd8c5;
+}
+#valley-editor :is(.ve-green, button[data-tool][aria-pressed="true"]) {
+  color: #fff9e3;
+  background: linear-gradient(165deg, #549c79, #357563 76%);
+  box-shadow:
+    inset 0 2px 2px #c9efbc70,
+    0 2px #214e41;
+}
+#valley-editor :is(.ve-green, button[data-tool][aria-pressed="true"])::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed #fbefb695;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ve-line,
+.ve-art {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+.ve-art {
+  width: 31px;
+  height: 31px;
+  stroke: #714832;
+  stroke-width: 1.45;
+  filter: drop-shadow(0 1px #fff5dd);
+}
+.ve-top {
+  position: absolute;
+  inset: var(--ve-top) var(--ve-right) auto var(--ve-left);
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.in-call:not(.talking) .ve-top {
+  margin-left: calc(var(--portrait-w) + 12px);
+}
+#valley-editor .ve-go {
+  min-height: 52px;
+  border-radius: 26px;
+  font-size: 16px;
+  padding: 6px 16px 6px 10px;
+}
+.ve-actions,
+.ve-zoom {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+}
+.ve-zoom {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 15px);
+  flex-direction: column;
+  gap: 0;
+}
+.ve-zoom::before {
+  content: "";
+  position: absolute;
+  width: 64%;
+  top: 50%;
+  border-top: 1.5px dashed #cda56d;
+}
+#valley-editor .ve-actions .ve-green {
+  padding-inline: 13px 15px;
+  min-width: 94px;
+  font-size: 17px;
+}
+.ve-dock {
+  position: absolute;
+  inset: auto var(--ve-right) var(--ve-bottom) var(--ve-left);
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+}
+.ve-strip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  max-width: min(100%, 520px);
+}
+#valley-editor .ve-find {
+  padding: 6px 10px;
+  font-size: 14px;
+  gap: 5px;
+}
+.ve-find .ve-line {
+  width: 18px;
+}
+.ve-hint {
+  font-size: 14px;
+  line-height: 1.27;
+  color: #fffbee;
+  background: #20463eeb;
+  text-shadow: 0 1px 3px #102d27;
+  box-shadow: 0 2px 6px #26351a2b;
+  border: 1px solid #fff3;
+  border-radius: 18px;
+  text-align: center;
+  padding: 7px 15px;
+  pointer-events: none;
+}
+.ve-hint.ve-bad {
+  background: #8c3d39f5;
+  text-shadow: none;
+}
+.ve-palette {
+  width: min(452px, 100%);
+  border-radius: 29px;
+  padding: 7px;
+}
+.ve-tools,
+.ve-tray {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+#valley-editor .ve-tools button {
+  flex: 1;
+  padding: 8px;
+  font-size: 14px;
+  gap: 4px;
+  flex-direction: column;
+  border-radius: 22px;
+}
+#valley-editor .ve-tools button:hover:not([aria-pressed="true"]) {
+  background: #efd7ad77;
+}
+.ve-tray {
+  padding: 2px 0 9px;
+  margin-bottom: 5px;
+  border-bottom: 2px dashed #d1a26d91;
+}
+#valley-editor .ve-tray .ve-option {
+  flex: 1;
+  min-width: 42px;
+  padding: 4px;
+  border-radius: 16px;
+}
+#valley-editor .ve-option[aria-pressed="true"] {
+  background: #d5e9bb;
+  box-shadow: inset 0 0 0 2px #508065;
+}
+#valley-editor .ve-option:has(i) {
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  min-height: 52px;
+}
+.ve-swatch {
+  width: 30px;
+  height: 22px;
+  box-shadow:
+    inset 0 2px 0 #ffffee94,
+    inset 0 -3px 0 #83422428,
+    0 1px 1px #996c4055;
+  border-radius: 9px;
+}
+.ve-ink-1 {
+  background:
+    repeating-linear-gradient(72deg, transparent 0 6px, #8cb85855 6px 9px),
+    #aecb67;
+}
+.ve-ink-2 {
+  background:
+    radial-gradient(circle, #bf8849 10%, transparent 14%) 1px 2px/9px 7px,
+    #f5d894;
+}
+.ve-ink-3 {
+  background: radial-gradient(ellipse at 38% 35%, #f0c186, #c58956);
+}
+.ve-ink-4 {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 8px, #62616250 8px 10px),
+    linear-gradient(#b3a995 45%, #857967 45% 55%, #c4b8ac 55%);
+}
+.ve-ink-0 {
+  background: repeating-linear-gradient(-40deg, #e1caa4 0 4px, #fffdf6 4px 8px);
+}
+.ve-shade {
+  position: absolute;
+  inset: 0;
+  padding: var(--ve-top) var(--ve-right) var(--ve-bottom) var(--ve-left);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1b3d3759;
+}
+.ve-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+  width: min(475px, 100%);
+  max-height: 100%;
+  padding: 14px;
+}
+.ve-menu p {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+}
+.ve-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 8px 7px;
+  gap: 5px;
+  border-bottom: 2px dashed #d8b27d;
+}
+.ve-heading h2 {
+  margin: 0;
+  font: 400 clamp(18px, 5.5cqw, 25px)/1.15 var(--heading);
+}
+.ve-list,
+.ve-destinations {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  gap: 8px;
+  padding: 3px 3px 6px;
+}
+#valley-editor :is(.ve-list, .ve-destinations) button {
+  padding: 8px 4px;
+  min-height: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1.5px solid #edce93;
+  border-radius: 19px;
+  background: linear-gradient(#fffdf1, #f8e6bf);
+  font-size: 14px;
+  box-shadow: 0 2px #d4ae73;
+}
+#valley-editor .ve-list small {
+  color: #87633e;
+}
+.ve-icon {
+  display: grid;
+  place-items: center;
+  width: 47px;
+  height: 47px;
+  font-size: 32px;
+  text-shadow: 0 2px 2px #8f66352e;
+}
+.ve-illustrated .ve-model {
+  background: no-repeat url("art/valley-catalog.webp");
+  background-size: auto 100%;
+  font-size: 0;
+  filter: drop-shadow(0 2px 2px #79380f40);
+}
+.ve-player .ve-icon {
+  font-size: 0;
+  background: center / contain no-repeat url("art/daisy.svg");
+}
+@container editor (width < 490px) {
+  #valley-editor .ve-go {
+    padding: 5px 8px;
+    min-width: 52px;
+  }
+  .in-call:not(.talking) .ve-go span {
+    display: none;
+  }
+  #valley-editor .ve-actions .ve-green {
+    min-width: 72px;
+    font-size: 15px;
+    padding-inline: 12px;
+    gap: 2px;
+  }
+  #valley-editor .ve-actions .ve-green svg {
+    display: none;
+  }
+  #valley-editor .ve-tray button {
+    font-size: 14px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .ve-tray {
+    gap: 4px;
+  }
+}
+@container editor (width < 368px) {
+  #valley-editor .ve-actions .ve-green {
+    min-width: 64px;
+  }
+  #valley-editor .ve-tray .ve-line {
+    width: 18px;
+  }
+  #valley-editor .ve-tray button {
+    font-size: 13px;
+  }
+  #valley-editor .ve-tray .ve-option:has(i) {
+    font-size: 12px;
+  }
+  #valley-editor .ve-tools button {
+    padding: 7px 4px;
+  }
+  .ve-hint {
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+  .ve-menu {
+    padding: 9px;
+  }
+  .ve-list,
+  .ve-destinations {
+    gap: 5px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #valley-editor .ve-find {
+    font-size: 13px;
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  #valley-editor .ve-list button {
+    font-size: 13px;
+  }
+}
+@container editor (height < 504px) {
+  .ve-dock {
+    gap: 5px;
+  }
+  .ve-hint {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .ve-palette {
+    padding: 4px;
+  }
+  .ve-tray {
+    padding: 0 0 4px;
+    margin-bottom: 3px;
+  }
+  #valley-editor .ve-tools button {
+    min-height: 44px;
+    padding: 6px 4px;
+    flex-direction: row;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .ve-tools .ve-art {
+    width: 24px;
+    height: 24px;
+  }
+  .ve-menu {
+    padding: 9px;
+  }
+  #valley-editor .ve-list button {
+    font-size: 13px;
+    min-height: 78px;
+  }
+  #valley-editor .ve-actions .ve-green {
+    min-height: 42px;
+  }
+  #valley-editor .ve-go {
+    min-height: 48px;
+  }
+}
+@container editor (height < 504px) and (width < 410px) {
+  #valley-editor .ve-tools button {
+    padding: 5px 0;
+    font-size: 12.5px;
+    flex-direction: column;
+  }
+  .ve-tools .ve-art {
+    width: 20px;
+    height: 20px;
+  }
+  .ve-tools {
+    gap: 0;
+  }
+  .ve-zoom {
+    display: none;
+  }
+  .ve-tray #ve-place span {
+    display: none;
+  }
+}

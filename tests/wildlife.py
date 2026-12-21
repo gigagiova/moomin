@@ -24,6 +24,8 @@ with sync_playwright() as pw:
         // Keepsakes stream in and out as the walker moves. The rest of
         // the scene, including the wildlife pools, must stay bounded.
         const sceneSize=()=>scene.children.filter(m=>!m.name.startsWith("keepsake-")).length
+        // A real walk installs the seasonal decorations before its first frame.
+        christmas.refresh()
         const initial=sceneSize()
         const animals=scene.children.filter(m=>m.name.startsWith("wildlife-"))
         const wings=scene.getObjectByName("wildlife-wings")

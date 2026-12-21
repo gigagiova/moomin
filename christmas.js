@@ -448,7 +448,7 @@ const christmas = (() => {
   function porch(kit, ornaments) {
     const { at, oval, curve, rod } = kit,
       { bow, wreath, bulb, fir, star } = ornaments;
-    const floorY = ground(11, -22) - 0.39;
+    const floorY = -0.39;
     at(0, floorY, 0, () => {
       // Follow the curved canopy and the eaves of the blue tower.
       const eave = (u) => [1.68 * u, 3.223 + 0.916 * (1 - u * u), 5.51];
@@ -501,16 +501,9 @@ const christmas = (() => {
     for (const side of [-1, 1]) {
       const x = 2.056 * side,
         z = 4.541;
-      at(
-        x,
-        ground(11 + x, z - 22) - 0.035,
-        z,
-        fir,
-        side * 0.126,
-        0,
-        0,
-        side < 0 ? 1.612 : 1.291,
-      );
+      // Extend the fir's parcel stand into the ground on sloping plots.
+      rod(0x986837, [x, -0.95, z], [x, -0.058, z], 0.734, 0.747, 20);
+      at(x, -0.058, z, fir, side * 0.126, 0, 0, side < 0 ? 1.612 : 1.291);
     }
   }
 
@@ -547,6 +540,11 @@ const christmas = (() => {
         points = [];
       location(kit, trim(kit, points));
       kit.finish();
+      // The tree, porch and bridge underneath still shade the ground.
+      if (phoneGraphics)
+        obj.traverse((part) => {
+          part.castShadow = false;
+        });
       lights.push(kit.lamp);
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
@@ -562,16 +560,20 @@ const christmas = (() => {
     }
     const house = bake(porch);
     house.name = "Christmas porch";
-    house.position.set(11, 0, -22);
+    house.scale.copy(cottageShell.scale);
     root.add(house);
     return {
       light(night) {
+        house.position.copy(cottageShell.position);
+        house.rotation.y = cottageShell.rotation.y;
         halo.opacity = 0.31 + night * 0.53;
         for (const lamp of lights)
           lamp.color.setRGB(1.8 + 1.6 * night, 1.06 + 0.6 * night, 0.345);
         for (const obj of root.children) {
           const distanceSq = obj.position.distanceToSquared(camera.position);
-          obj.visible = distanceSq < (obj === house ? 58 : 32) ** 2;
+          obj.visible =
+            (obj !== house || cottageShell.visible) &&
+            distanceSq < (obj === house ? 58 : 32) ** 2;
         }
       },
       dispose() {

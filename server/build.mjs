@@ -31,12 +31,18 @@ const files = readdirSync(root).filter(
       "activities.css",
       "studio.css",
       "scrapbook.css",
+      "valley-editor.css",
       "manifest.webmanifest",
     ].includes(name),
 );
 for (const dir of ["art", "vendor"])
   for (const name of readdirSync(join(root, dir))) files.push(dir + "/" + name);
 const assets = {
+  "/server/world-plan.js": [
+    "text/javascript",
+    readFileSync("server/world-plan.js", "utf8"),
+    false,
+  ],
   "/server/plan.js": [
     "text/javascript",
     readFileSync("server/plan.js", "utf8"),

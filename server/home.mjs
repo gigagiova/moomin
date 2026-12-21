@@ -1,4 +1,5 @@
 import roomPlan from "./plan.js";
+import worldPlan from "./world-plan.js";
 // Membership is checked before calling this handler. No device id, subscription,
 // camera frame or caller-supplied HTML is ever included in a scrapbook response.
 const rooms = [
@@ -124,7 +125,14 @@ export async function homeAPI(
   const bad = () => fail("Check your selection and try again.");
   if (action === "home") {
     const [decor, notes, lines] = await db.batch([
-      sql("SELECT name,value FROM home_decor WHERE valley=?", v),
+      // An unchanged world can be much larger than the other settings.
+      // Clients that already have that revision retain their local snapshot.
+      sql(
+        `SELECT name,value FROM home_decor WHERE valley=?
+         AND (name<>'world' OR json_extract(value,'$.revision')<>?)`,
+        v,
+        Number.isSafeInteger(b.worldRevision) ? b.worldRevision : -1,
+      ),
       sql(
         "SELECT id,kind,message AS text,author,created,memory_date AS memoryDate,room,anchor,x,z,device=? AS mine FROM keepsakes WHERE valley=? ORDER BY created DESC",
         device,
@@ -192,6 +200,39 @@ export async function homeAPI(
           "The book or photos changed. Your edits are still here. Reopen to see the latest pages.",
           409,
         );
+  }
+  if (action === "world") {
+    if (!Number.isSafeInteger(b.revision) || b.revision < 0) return bad();
+    const row = await sql(
+      "SELECT value FROM home_decor WHERE valley=? AND name='world'",
+      v,
+    ).first();
+    let next;
+    try {
+      next = worldPlan.merge(row && JSON.parse(row.value), b, b.revision);
+    } catch (e) {
+      if (e.status === 400 || e.status === 409)
+        return fail(e.message, e.status);
+      throw e;
+    }
+    // A stroke, move or undo always lands atomically. Check the revision
+    // again inside the write so two phones cannot replace each other's work.
+    const saved = await sql(
+      `INSERT INTO home_decor(valley,name,value)
+       SELECT ?,'world',?
+       WHERE EXISTS(SELECT 1 FROM members WHERE valley=? AND device=?)
+       AND COALESCE((SELECT json_extract(value,'$.revision') FROM home_decor WHERE valley=? AND name='world'),0)=?
+       ON CONFLICT(valley,name) DO UPDATE SET value=excluded.value RETURNING name`,
+      v,
+      JSON.stringify(next),
+      v,
+      device,
+      v,
+      b.revision,
+    ).first();
+    return saved
+      ? reply({ revision: next.revision })
+      : fail(worldPlan.stale, 409);
   }
   if (action === "arrange") {
     const { area, item, at, before } = b;

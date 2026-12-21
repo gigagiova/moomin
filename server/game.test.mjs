@@ -82,7 +82,7 @@ function game(t) {
   };
   run('const gameCanvas=document.createElement("canvas");');
   for (const [, name] of file("start.js").matchAll(
-    /^\s+"(server\/plan|[a-z-]+)",$/gm,
+    /^\s+"(server\/(?:world-)?plan|[a-z-]+)",$/gm,
   ))
     run(file(name + ".js"), name + ".js");
   const errors = [];
@@ -507,4 +507,77 @@ test("swim to the island, climb together, descend or launch from the lighthouse"
   assert.ok(run("beaconShell.lantern.visible && sweepLight.visible"));
   step("life.goto('lighthouse')");
   assert.equal(run("life.mode"), "");
+});
+test("landscape edits, landmark clearings, interactions and reversible native trees", async (t) => {
+  const { run, step, click } = game(t);
+  step("activities.main()");
+  click("Shape the valley");
+  step();
+  assert.ok(run("valleyEditor.active"));
+  assert.ok(run("worldPlan.kinds.every(k=>worldEdit.kinds[k]?.placeable)"));
+  assert.ok(
+    run(`worldPlan.kinds.every(kind=>[0,1,2,3].every(turn=>{
+    const tiles=valleyPlots.footprint("new",{kind,x:2,z:-3,turn});
+    const {w,d}=worldEdit.kinds[kind];
+    return tiles.length===w*d && tiles.every(t=>Number.isInteger(t.x)&&Number.isInteger(t.z));
+  }))`),
+    "Every rotation occupies whole squares",
+  );
+
+  run(
+    "const editPiece=(id,p)=>worldEdit.commit({...valleyPlots.get(id),id,...p})",
+  );
+  for (const id of ["house", "lighthouse", "post", "garden"]) {
+    run('worldEdit.jump("' + id + '")');
+    const before = run("valleyPlots.state().revision");
+    const draft = run(
+      'worldEdit.findSpace({...valleyPlots.get("' +
+        id +
+        '"),id:"' +
+        id +
+        '",turn:1})',
+    );
+    assert.ok(draft, "missing clearing for " + id);
+    assert.equal(run("valleyPlots.state().revision"), before);
+    await run(
+      'editPiece("' + id + '",{...' + JSON.stringify(draft) + ",turn:1})",
+    );
+    step();
+    assert.equal(run('valleyPlots.get("' + id + '").turn'), 1);
+    await run("worldEdit.undo()");
+    assert.ok(run('landmarks.isOriginal("' + id + '")'));
+  }
+  await run('worldEdit.commit({tool:"raise",cells:[[-5,18]]})');
+  await run('editPiece("tree330713489",{x:-5,z:18,turn:1})');
+  await run('worldEdit.commit({kind:"picnic",x:-3,z:19,turn:0})');
+  step("valleyEditor.close();place(-3,19)");
+  assert.equal(run("life.nearest()?.id"), "outdoor");
+  step("life.use(life.nearest())");
+  assert.equal(run("life.pose"), "picnic");
+  await run("worldEdit.undo()");
+  assert.equal(run("life.pose"), "");
+  await run("worldEdit.undo()");
+  await run("worldEdit.undo()");
+  assert.ok(
+    run(
+      "!Object.keys(valleyPlots.state().objects).length && !Object.keys(valleyPlots.state().cells).length",
+    ),
+  );
+  await assert.rejects(
+    run('editPiece("house",{remove:true})'),
+    /Keep this piece/,
+  );
+  await assert.rejects(
+    run('worldEdit.commit({tool:"raise",cells:[[0,0]]})'),
+    /bridge|water/i,
+  );
+  await run('worldEdit.commit({kind:"bench",x:-76,z:-58})');
+  assert.equal(run("valid(-76,-58)"), false);
+  step("life.reset()");
+  assert.ok(
+    run(
+      "!worldEdit.canUndo && !valleyPlots.extras.length && !valleyPlots.state().revision",
+    ),
+  );
+  assert.ok(run("valid(-76,-58)"));
 });

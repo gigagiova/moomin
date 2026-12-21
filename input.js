@@ -11,7 +11,7 @@ function showHints() {
   }, 6000);
 }
 onkeydown = (e) => {
-  if (entrance.hidden && !$("dialog[open]")) {
+  if (entrance.hidden && !valleyEditor.active && !$("dialog[open]")) {
     if (!e.repeat && e.code === "KeyB") {
       activities.main();
       return;
@@ -46,8 +46,6 @@ const keyDirection = vec(),
 let steering = null,
   followTime = 0,
   movementYaw;
-const touchScreen =
-  navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
 if (touchScreen) document.body.classList.add("touch");
 else
   window.addEventListener(
@@ -141,7 +139,12 @@ stick.onpointerup =
 // steer while a second finger independently turns the camera.
 let tapStart;
 canvas.onpointerdown = (e) => {
-  if (entrance.hidden && !$("dialog[open]") && pointers.size < 2) {
+  if (
+    entrance.hidden &&
+    !valleyEditor.active &&
+    !$("dialog[open]") &&
+    pointers.size < 2
+  ) {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
     tapStart = pointers.size === 1 ? e : null;

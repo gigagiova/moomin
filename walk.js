@@ -11,7 +11,7 @@ function place(x, z, afloat = false) {
   me.root.position.set(x, floor(x, z, afloat), z);
   swimming.reset(me);
 }
-// Both lists are static once the landmarks are built. Each cell has the
+// Re-index only after edits to static obstacles. Each cell has the
 // same margin used by the longest camera probe, including at a cell edge.
 function obstacleIndex(list) {
   const size = 16,
@@ -38,8 +38,12 @@ function obstacleIndex(list) {
   return (x, z) =>
     cells.get(Math.floor(x / size) + 1024 * Math.floor(z / size)) || empty;
 }
-const tallAt = obstacleIndex(obstacles),
+let tallAt, lowAt;
+valleyPlots.rebuild({});
+function indexValley() {
+  tallAt = obstacleIndex(obstacles);
   lowAt = obstacleIndex(lowObstacles);
+}
 function valid(x, z, afloat = false) {
   const a = abs(across(x, z)),
     t = abs(along(x, z));
@@ -349,6 +353,10 @@ function follow(p, dt) {
     const height = floor(x, z, under) + 0.07 + 0.6 * smooth(f);
     const ankle = p.y + 0.11;
     clearance = max(clearance, (height - ankle) / f + ankle - eyeY);
+    // The small furniture grid on the original lawn remains editable.
+    // Keep its benches and planter boxes below the camera as well.
+    if (lawnEdge(x, z) < 0.14 && life.modelFor("yard")?.blocked(x, z))
+      liftOver(frontLawn.y + 1.23, f, 1);
     if (under || abs(z) > bridgeEnd + 1.6) continue;
     const t = along(x, z),
       rail = abs(abs(across(x, z)) - 1.7);
@@ -404,7 +412,7 @@ function follow(p, dt) {
   // Tilt the lens down to keep both walkers above the thumb controls. Leave
   // camera clearance, close-ups and the view through the arch unchanged.
   if (viewport.top > 0 && touchScreen && !under) {
-    const space = 0.16 + min(0.07, (0.42 * safeArea.bottom) / viewport.height);
+    const space = 0.19 + min(0.07, (0.55 * safeArea.bottom) / viewport.height);
     target.y -=
       distance *
       space *
@@ -433,13 +441,18 @@ function frame(now) {
   const turn = down("ArrowLeft") - down("ArrowRight");
   if (turn) turnView(turn * dt * 2);
   const p = me.root.position;
-  const v = life.step(arranger.active ? vec() : walkingVelocity(), dt, t);
+  const v = life.step(
+    arranger.active || valleyEditor.active ? vec() : walkingVelocity(),
+    dt,
+    t,
+  );
   if (v && hintsTimer) {
     document.body.classList.add("walking");
     clearTimeout(hintsTimer);
     hintsTimer = null;
   }
-  if (!life.room && life.mode !== "tower") followHeading(me.root.rotation.y, v, dt);
+  if (!life.room && life.mode !== "tower")
+    followHeading(me.root.rotation.y, v, dt);
   sendState(now, p, me.root.rotation.y, v);
   for (const guest of guests.values()) {
     if (!guest.state) continue;
@@ -453,7 +466,9 @@ function frame(now) {
     if (!guest.state.h?.room && !guest.state.h?.mode)
       swimming.remote(partner, guest.state, k, dt);
   }
-  const distance = life.cameraPosition(dt);
+  const distance = valleyEditor.active
+    ? valleyView.frame()
+    : life.cameraPosition(dt);
   for (const g of guests.values())
     if (g.state) {
       g.model.light.visible = g.model === partner;
@@ -480,7 +495,9 @@ function frame(now) {
   } else {
     sky.position.copy(camera.position);
     stars.position.copy(camera.position);
-    trackSun(p, night);
+    if (valleyEditor.active) valleyView.grid();
+    gardenArt.tick(t, night);
+    trackSun(valleyEditor.active ? valleyView.centre : p, night);
     cullMeadow(camera.position);
     pollinate(t, night, camera.position);
 

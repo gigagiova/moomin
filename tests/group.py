@@ -78,6 +78,7 @@ with sync_playwright() as pw:
     a.evaluate("keys.clear(); place(-.85,13.8)")
     a.wait_for_function("!pond.pads[0].speed")
     parked = a.evaluate("pond.pads[0].z")
+    a.evaluate('worldEdit.commit({tool:"paint",paint:4,cells:[[-1,11]]})')
     for p in pages[1:]:
         p.evaluate('code=>{$("#code").value=code;$("#enter").click()}', code)
     for p in pages:
@@ -103,6 +104,37 @@ with sync_playwright() as pw:
     for p in pages:
         assert abs(p.evaluate("pond.pads[0].z") - parked) < 0.01
     print("Unoccupied leaf position shared with all arrivals")
+    for p in pages:
+        assert p.evaluate('valleyPlots.state().cells["-1,11"].join()') == "0,4"
+    c.evaluate('worldEdit.commit({kind:"bench",x:-76,z:-58,turn:0})')
+    for p in pages:
+        p.wait_for_function('valleyPlots.extras[0]?.p.kind==="bench"')
+    d.evaluate('worldEdit.commit({...valleyPlots.extras[0].p,id:valleyPlots.extras[0].id,turn:1})')
+    for p in pages:
+        p.wait_for_function('valleyPlots.extras[0].p.turn===1')
+    conflict = c.evaluate('worldEdit.undo().then(()=>false,e=>e.message)')
+    assert conflict and "friend" in conflict, conflict
+    d.evaluate("worldEdit.undo()")
+    for p in pages:
+        p.wait_for_function('valleyPlots.extras[0].p.turn===0')
+    a.evaluate("worldEdit.undo()")
+    for p in pages:
+        p.wait_for_function('!valleyPlots.state().cells["-1,11"] && valleyPlots.state().revision===5')
+        assert p.evaluate('valleyPlots.extras.length') == 1
+    print("Quick room landscaping, guest edits and safe undo passed")
+    for seat, p in enumerate((c, d)):
+        p.evaluate("place(-76,-56.8); life.use(life.nearest())")
+        assert p.evaluate("life.pose === 'sit' ? life.packet().seat : -1") == seat
+        a.wait_for_function(
+            "i=>[...guests.values()].filter(g=>g.state?.h?.pose==='sit').length===i",
+            arg=seat + 1,
+        )
+        if seat == 0:
+            d.wait_for_function("[...guests.values()].some(g=>g.state?.h?.pose==='sit')")
+    for p in (c,d):
+        assert p.evaluate("me.root.position.y-ground(-75.5,-58)>.48")
+        p.evaluate('life.stop();place(-.85,13.8)')
+    print("Two players sat together on the new garden bench")
     c.evaluate('life.travel("lounge");arranger.open();$("#turn-piece").click()')
     for p in pages:
         p.wait_for_function(
