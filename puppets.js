@@ -1822,8 +1822,20 @@ function walker(mamma) {
     arm.quaternion.slerp(turn, blend);
     arm.scale.setScalar(1 + blend * (stretch - 1));
   }
-  // Dance in rig space, leaving the network position and the camera still.
-  // The standing leg stays on the floor, even when the skirt and hips dip.
+  // Turn around the centre of the supporting foot. Shift the dancer's
+  // weight over that foot before turning, keeping the ball of it planted.
+  function pivot(angle, shift) {
+    const support = legs[0];
+    const x = support.position.x - 0.062 * sin(support.rotation.y);
+    const z = -0.062 * cos(support.rotation.y);
+    support.position.x += shift;
+    skin.rotation.y = angle;
+    skin.position.x = x - (x + shift) * cos(angle) - z * sin(angle);
+    skin.position.z = z + (x + shift) * sin(angle) - z * cos(angle);
+  }
+  // Evaluate the step from its elapsed time on every frame. Keep the
+  // network position and the camera independent of the dancer's pose.
+  let lastStep, lastStepTime;
   function dance(step, t) {
     const u = step ? clamp((t - step.start) / step.duration, 0, 1) : 0;
     const wave = (a, b, c, d) =>
@@ -1832,9 +1844,11 @@ function walker(mamma) {
     let bend = 0,
       rise = 0,
       fan = 0,
-      turnout = 0.29,
-      free = 0,
-      kick = 0;
+      free = 0;
+    // Both feet turn out on entering ballet. Lower through the hips
+    // during the plié without sliding either heel sideways.
+    legs[0].rotation.y = 0.35 * a;
+    legs[1].rotation.y = -0.35 * a;
     let left = 0.42,
       right = 0.42,
       lh = 0.88 + 0.021 * sin(t * 2.7),
@@ -1848,7 +1862,6 @@ function walker(mamma) {
         left = right = 0.42 + 0.594 * open;
         lh = rh = lh + 0.429 * open;
         forward -= 0.4 * open;
-        turnout += 0.29 * bend;
         head.rotation.x += a * (0.065 * open - 0.129 * bend);
         break;
       }
@@ -1859,21 +1872,24 @@ function walker(mamma) {
         bend =
           wave(0, 0.127, 0.147, 0.296) * 0.58 +
           wave(0.733, 0.82, 0.836, 1) * 0.43;
-        const angle = tau * spin;
-        // Move the centre over the supporting foot before rotating.
-        skin.rotation.y = angle;
-        skin.position.x -= a * 0.235 * (1 - cos(angle));
-        skin.position.z -= a * 0.235 * sin(angle);
+        // If interrupted, recover by the shorter arc to the resting pose.
+        const angle =
+          release < 0 ? tau * spin : tau * (spin - Math.round(spin)) * a;
+        pivot(angle, 0.177 * a * gather);
         head.rotation.y +=
           a * 0.73 * (smooth((spin - 0.35) / 0.29) * 2 - 1) * sin(PI * spin);
         free = gather;
-        kick = 0.98 * gather;
-        rise = gather * 0.076;
+        // Tuck the free foot beside the standing ankle, toe pointing down.
+        legs[1].position.x -= 0.061 * a * gather;
+        legs[1].position.z -= 0.235 * a * gather;
+        legs[1].rotation.x -= 0.485 * a * gather;
+        rise = gather * 0.065;
         fan = sin(PI * spin);
-        left = right =
-          0.42 - 0.21 * gather + 0.515 * wave(0.729, 0.828, 0.847, 1);
-        lh += 0.37 * gather;
-        rh += 0.794 * gather;
+        // Round both hands below the muzzle before opening to second.
+        const open = wave(0.693, 0.822, 0.85, 1);
+        left = right = 0.42 - 0.147 * gather + 0.55 * open;
+        lh = rh = lh + 0.198 * gather + 0.346 * open;
+        forward += 0.106 * gather - 0.302 * open;
         pelvis.rotation.z += a * 0.049 * fan;
         break;
       }
@@ -1881,42 +1897,43 @@ function walker(mamma) {
         // Present the profile, then extend the opposite arm and leg.
         const line = wave(0.12, 0.447, 0.68, 0.964);
         const side = wave(0, 0.299, 0.74, 1);
-        skin.rotation.y = 1.03 * side;
-        skin.position.x -= a * 0.235 * (1 - cos(skin.rotation.y));
-        skin.position.z -= a * 0.235 * sin(skin.rotation.y);
+        pivot(1.21 * a * side, 0.137 * a * line);
         bend =
           0.33 * (wave(0, 0.119, 0.153, 0.32) + wave(0.724, 0.863, 0.9, 1));
         free = line;
-        kick = -1.51 * line;
-        pelvis.rotation.x -= 0.33 * a * line;
-        pelvis.position.z -= 0.09 * a * line;
-        head.rotation.x += 0.445 * a * line;
-        head.rotation.y += 0.21 * a * line;
+        legs[1].position.z += a * 0.32 * line;
+        legs[1].rotation.x -= a * 1.43 * line;
+        pelvis.rotation.x -= 0.29 * a * line;
+        pelvis.position.z = -0.09 * a * line;
+        head.rotation.x += 0.405 * a * line;
         left += 0.047 * side;
         right += 0.61 * side;
         lh += 0.476 * line;
         rh += 0.413 * line;
         forward += 0.224 * line;
-        tail.rotation.y += a * 0.727 * line;
+        tail.rotation.y -= a * 0.67 * line;
         break;
       }
       case 3: {
         // A sauté. Absorb the landing with a second plié.
         const flight = clamp((u - 0.244) / 0.434, 0, 1);
-        const air = 4 * flight * (1 - flight);
+        // Ease the ankles through takeoff and landing on either side
+        // of a parabolic flight.
+        const air =
+          4 * flight * (1 - flight) * smooth(min(flight, 1 - flight) / 0.12);
         const armsUp = wave(0.108, 0.376, 0.558, 0.954);
         bend =
           0.77 * wave(0, 0.14, 0.159, 0.246) +
           0.815 * wave(0.677, 0.764, 0.782, 1);
-        skin.position.y += a * 0.84 * air;
+        skin.position.y += a * 0.732 * air;
         fan = 0.53 * air;
         lh = rh = lh + 0.902 * armsUp;
         left = right = 0.42 + 0.34 * armsUp;
         forward -= 0.336 * armsUp;
         head.rotation.x += a * (0.206 * air - 0.103 * bend);
         for (let i = 0; i < 2; i++) {
-          legs[i].rotation.z += (i ? 1 : -1) * 0.47 * air * a;
-          legs[i].rotation.x -= 0.217 * air * a;
+          legs[i].rotation.z += (i ? 1 : -1) * 0.27 * air * a;
+          legs[i].rotation.x -= 0.396 * air * a;
         }
         break;
       }
@@ -1929,8 +1946,9 @@ function walker(mamma) {
         pelvis.rotation.z -= a * 0.12 * dip;
         head.rotation.x -= a * 0.457 * dip;
         head.rotation.y += a * 0.3 * open;
-        legs[1].position.z += a * 0.274 * open;
-        legs[1].position.x -= a * 0.234 * open;
+        legs[1].position.z += a * 0.263 * open;
+        legs[1].position.x -= a * 0.198 * open;
+        legs[1].position.y += a * 0.074 * sin(PI * open);
         left += 0.58 * open;
         right += 0.417 * open;
         forward -= 0.34 * open;
@@ -1943,14 +1961,7 @@ function walker(mamma) {
     const down = a * bend;
     pelvis.position.y += a * rise - 0.192 * down;
     pelvis.scale.y *= 1 - 0.031 * down;
-    for (let i = 0; i < 2; i++) {
-      const sign = i ? 1 : -1;
-      legs[i].rotation.y -= sign * turnout * a;
-      legs[i].position.x += 0.084 * down * sign;
-    }
-    legs[1].position.y += a * (0.19 * free + 0.051 * max(0, kick));
-    legs[1].position.z -= a * (kick < 0 ? 0.248 : 0.169) * kick;
-    legs[1].rotation.x += a * kick;
+    legs[1].position.y += a * 0.19 * free;
     reach(0, -left, lh, -forward);
     reach(1, right, rh, step?.id === 2 ? -0.51 + 0.565 * free : -forward);
     tail.rotation.x += a * (0.17 * fan + 0.155 * bend);
@@ -1958,9 +1969,12 @@ function walker(mamma) {
       // Gather the long skirt into a soft tutu. Leave room for the raised
       // knee and keep the front hem above the floor during the bow.
       const flare = 1 + a * (0.064 + 0.096 * fan + 0.066 * bend);
+      // The forward lean in arabesque drops the hem across the standing
+      // foot. Gather more fabric as the back leg extends.
+      const gather = (step?.id === 2 ? 0.365 : 0.145) * free;
       cloth.cloth.scale.set(
         flare,
-        1 - a * (0.255 + 0.17 * bend + 0.095 * fan + 0.145 * free),
+        1 - a * (0.255 + 0.17 * bend + 0.095 * fan + gather),
         flare,
       );
     }
@@ -1988,7 +2002,9 @@ function walker(mamma) {
       seat || sleep
         ? +!!pose
         : smooth((t - onset) * 5.7) *
-          (release < 0 ? 1 : 1 - smooth((t - release) * 7.5));
+          (release < 0
+            ? 1
+            : 1 - smooth((t - release) * (cue === "dance" ? 4.2 : 7.5)));
     const a = blend;
     if (prop) prop.visible = false;
     prop = null;
@@ -2081,7 +2097,13 @@ function walker(mamma) {
         break;
       }
       case "dance":
-        dance(step, t);
+        // Fade out from the pose that was actually on screen, even if
+        // Done or walking has already cleared the network action.
+        if (pose) {
+          lastStep = step;
+          lastStepTime = t;
+        }
+        dance(lastStep, lastStepTime);
         break;
       case "wave":
         reach(
@@ -2178,6 +2200,8 @@ function walker(mamma) {
         { swim, air } = w;
       const riding = w.pad ? min(1, w.pad.speed / 1.6) : 0;
       const tilt = swim * (1.035 + 0.034 * w.effort * cos(2 * w.phase));
+      const clothYaw =
+        root.rotation.y + (cue === "dance" ? skin.rotation.y : 0);
       skin.rotation.y = 0;
       skin.rotation.x = -tilt;
       skin.rotation.z =
@@ -2197,8 +2221,9 @@ function walker(mamma) {
       // Spring through the weight transfer. Keep the volume and foot contact.
       const stretch = 0.034 * (rise - 0.5 * amount) + 0.006 * sin(idle * 2.4);
       pelvis.scale.set(1 - stretch * 0.68, 1 + stretch, 1 - stretch * 0.68);
-      pelvis.position.y = 0.037 * rise - stretch * 0.43;
-      pelvis.position.x = step * 0.038;
+      // Rebuild all three coordinates before layering a gesture. A forward
+      // lean must never accumulate across frames or carry over into walking.
+      pelvis.position.set(step * 0.038, 0.037 * rise - stretch * 0.43, 0);
       pelvis.rotation.z = step * 0.044;
       pelvis.rotation.x = -0.028 * amount - 0.075 * riding;
       // When the two stop side by side, turn and lean a little toward
@@ -2232,7 +2257,7 @@ function walker(mamma) {
       );
       blink(t, glance);
       if (hat) hat.rotation.x = 0.003 + 0.043 * rise;
-      if (cloth) cloth.sway(dt, t, step, amount, root.rotation.y);
+      if (cloth) cloth.sway(dt, t, step, amount, clothYaw);
       tail.position.set(
         0,
         0.445 - 0.14 * swim,

@@ -452,6 +452,80 @@ test("Christmas changes at local midnight without resetting the walk or a moved 
   assert.ok(run("!trimmings()"));
 });
 
+test("ballet keeps the supporting foot planted and recovers after complete or interrupted steps", (t) => {
+  const { run } = game(t);
+  const { dancers, steps } = run(`(() => {
+    life.goto("ballet");
+    const dancers = [mammaModel, pappaModel];
+    for (const player of dancers) player.root.position.copy(me.root.position);
+    const steps = [0,1,2,3,4].map(id => ballet.receive(null, [id, 1, 0]));
+    return { dancers, steps };
+  })()`);
+  // Run every intervening frame. Sampling one pose misses accumulated
+  // offsets that leave the torso stretched even after the step ends.
+  for (const dancer of dancers) {
+    const skin = dancer.root.children.find((o) => o.isSkinnedMesh);
+    const [hips, , , , standing, free] = skin.skeleton.bones;
+    const foot = (leg) =>
+      leg.localToWorld(leg.position.clone().set(0, -0.339, -0.062));
+    let time = 10;
+    for (const fps of [20, 30, 60, 120]) {
+      function frame(at, step = null, pose = "dance") {
+        time = at;
+        dancer.move(0, 1 / fps, 0, time);
+        dancer.style({}, pose, time, step);
+        assert.ok(Math.abs(hips.position.z) < 0.1, "torso drift");
+      }
+      function settled() {
+        assert.equal(hips.position.z, 0);
+        assert.ok(skin.position.length() < 1e-6);
+        assert.ok(Math.abs(skin.rotation.y) < 1e-6);
+      }
+      frame(time);
+      frame(time + 0.3);
+      const anchor = foot(standing),
+        other = foot(free);
+      for (const id of [2, 1, 0, 3, 4, 2]) {
+        const step = { ...steps[id], start: time };
+        let depth = 0,
+          height = 0;
+        for (let i = 0; i < fps * step.duration; i++) {
+          frame(step.start + i / fps, step);
+          depth = Math.max(depth, -hips.position.z);
+          height = Math.max(height, skin.position.y);
+          if (id !== 3)
+            assert.ok(
+              foot(standing).distanceTo(anchor) < 1e-5,
+              "support slipped",
+            );
+          if (id === 0)
+            assert.ok(foot(free).distanceTo(other) < 1e-5, "plié slipped");
+        }
+        if (id === 2) assert.ok(depth > 0.08, "missing arabesque lean");
+        if (id === 3) assert.ok(height > 0.7, "missing jump");
+        frame(step.start + step.duration);
+        settled();
+      }
+      for (const id of [1, 2, 3]) {
+        const step = { ...steps[id], start: time };
+        frame(step.start + 0.52 * step.duration, step);
+        const before = foot(free),
+          rotation = skin.quaternion.clone();
+        frame(time + 1 / fps, null, "");
+        assert.ok(
+          rotation.angleTo(skin.quaternion) < 1e-5,
+          "turn snapped on exit",
+        );
+        assert.ok(before.distanceTo(foot(free)) < 1e-5, "foot snapped on exit");
+        frame(time + 0.3, null, "");
+        settled();
+        frame(time + 0.1);
+        frame(time + 0.3);
+      }
+    }
+  }
+});
+
 test("swim to the island, climb together, descend or launch from the lighthouse", (t) => {
   const { run, step, click } = game(t);
   step("activities.main()");
