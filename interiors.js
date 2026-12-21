@@ -1,44 +1,6 @@
-// An open-front miniature stage. Everything except the little moving parts,
-// the view through the window and player-made pictures is baked into batches.
-function makeInterior(room, decor = {}) {
-  const root = new T.Group(),
-    spots = [],
-    blocks = [],
-    seats = [];
-  const { PI, sin, cos, min, max } = Math,
-    turn = 2 * PI;
-  const pick = (name, values) => values[decor[name]] ?? values[0];
-  const [paper, petal, panel] = pick("wallpaper", [
-    [0xf6d8a6, 0xe29d78, 0x82a59a],
-    [0xbcded7, 0x79b2ac, 0x597c86],
-    [0xf3c6c7, 0xc68a99, 0x927c97],
-  ]);
-  const [upholstery, accent] = pick("furniture", [
-    [0x69a79b, 0x426e69],
-    [0xcc7777, 0x994856],
-    [0x7794bc, 0x415b84],
-  ]);
-  const [rug, stripe] = pick("rug", [
-    [0xce7163, 0xf5c385],
-    [0x54878c, 0xaed1b9],
-    [0x9875a2, 0xf5c8ca],
-  ]);
-  const drapes = pick("curtains", [0xda7561, 0x7d9f6b, 0x8992c3]);
-  const linen = pick("bedding", [0xe79595, 0x78a9cc, 0xa0ba78]);
-  const cream = 0xffefcf,
-    white = 0xfff9ec,
-    honey = 0xefad4b,
-    brass = 0xcb8138,
-    pine = 0x875236,
-    caramel = 0xc78651,
-    cocoa = 0x653d35,
-    ink = 0x3e3542,
-    rose = 0xe3676a,
-    teal = 0x518882,
-    leaf = 0x639450,
-    mint = 0x9bc56b;
-  const mirror = decor.layout === 1 ? -1 : 1;
-  const wall = room !== "balcony";
+// Bake soft, rounded shapes by parent and material so a whole collection
+// of little ornaments can share the same draw calls as the furniture.
+function miniatureKit(root) {
   const paint = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.92,
@@ -79,12 +41,13 @@ function makeInterior(room, decor = {}) {
   let frame = new T.Matrix4(),
     parent = root;
   const xyz = (...args) => new T.Vector3(...args);
-  function at(x, y, z, draw, ry = 0, rx = 0, rz = 0) {
+  function at(x, y, z, draw, ry = 0, rx = 0, rz = 0, scale = 1) {
     const from = frame;
     frame = new T.Matrix4()
       .makeRotationFromEuler(new T.Euler(rx, ry, rz, "YXZ"))
       .setPosition(x, y, z)
       .premultiply(from);
+    if (scale !== 1) frame.scale(xyz(scale, scale, scale));
     draw();
     frame = from;
   }
@@ -232,12 +195,116 @@ function makeInterior(room, decor = {}) {
     add(g, c);
     g.dispose();
   }
+  function finish() {
+    for (const { parent, material, p, n, c, i } of bins.values()) {
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+      g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+      if (c.length) g.setAttribute("color", new T.Float32BufferAttribute(c, 3));
+      g.setIndex(i);
+      const mesh = new T.Mesh(g, material);
+      mesh.castShadow = mesh.receiveShadow = material === paint;
+      parent.add(mesh);
+    }
+    bins.clear();
+    for (const g of units.values()) g.dispose();
+    units.clear();
+  }
+  return {
+    at,
+    mobile,
+    add,
+    oval,
+    box,
+    rod,
+    disc,
+    curve,
+    ring,
+    unit,
+    lamp,
+    shadow,
+    xyz,
+    callbacks,
+    finish,
+    get frame() {
+      return frame;
+    },
+    set parent(obj) {
+      parent = obj;
+    },
+    get parent() {
+      return parent;
+    },
+  };
+}
+
+// An open-front miniature stage. Everything except the little moving parts,
+// the view through the window and player-made pictures is baked into batches.
+function makeInterior(room, decor = {}) {
+  const root = new T.Group(),
+    spots = [],
+    blocks = [],
+    seats = [];
+  const { PI, sin, cos, min, max } = Math,
+    turn = 2 * PI;
+  const pick = (name, values) => values[decor[name]] ?? values[0];
+  const [paper, petal, panel] = pick("wallpaper", [
+    [0xf6d8a6, 0xe29d78, 0x82a59a],
+    [0xbcded7, 0x79b2ac, 0x597c86],
+    [0xf3c6c7, 0xc68a99, 0x927c97],
+  ]);
+  const [upholstery, accent] = pick("furniture", [
+    [0x69a79b, 0x426e69],
+    [0xcc7777, 0x994856],
+    [0x7794bc, 0x415b84],
+  ]);
+  const [rug, stripe] = pick("rug", [
+    [0xce7163, 0xf5c385],
+    [0x54878c, 0xaed1b9],
+    [0x9875a2, 0xf5c8ca],
+  ]);
+  const drapes = pick("curtains", [0xda7561, 0x7d9f6b, 0x8992c3]);
+  const linen = pick("bedding", [0xe79595, 0x78a9cc, 0xa0ba78]);
+  const cream = 0xffefcf,
+    white = 0xfff9ec,
+    honey = 0xefad4b,
+    brass = 0xcb8138,
+    pine = 0x875236,
+    caramel = 0xc78651,
+    cocoa = 0x653d35,
+    ink = 0x3e3542,
+    rose = 0xe3676a,
+    teal = 0x518882,
+    leaf = 0x639450,
+    mint = 0x9bc56b;
+  const mirror = decor.layout === 1 ? -1 : 1;
+  const wall = room !== "balcony";
+  const kit = miniatureKit(root);
+  const {
+    at,
+    mobile,
+    add,
+    oval,
+    box,
+    rod,
+    disc,
+    curve,
+    ring,
+    lamp,
+    shadow,
+    xyz,
+    callbacks,
+  } = kit;
+  const trim =
+    christmas.active && room !== "landing" && room !== "yard"
+      ? christmas.trim(kit)
+      : null;
   function grounding(x, z, w, d, y = 0.008) {
     disc(shadow, x, y, z, w, 0.002, d);
     disc(shadow, x, y + 0.002, z, w * 0.82, 0.002, d * 0.84);
   }
   function target(id, x, z, r = 1.16) {
-    const p = xyz(x, 0, z).applyMatrix4(frame);
+    const p = xyz(x, 0, z).applyMatrix4(kit.frame);
     // Pin locations are local to the furniture. Notes move with the pieces.
     const pin = {
       bedside: [0.23, 0.87, 0.394],
@@ -250,18 +317,18 @@ function makeInterior(room, decor = {}) {
       bed: [0, 0.54, 1.24],
       books: [0.28, 1.15, 0.42],
     }[id];
-    const point = pin ? xyz(...pin).applyMatrix4(frame) : null;
+    const point = pin ? xyz(...pin).applyMatrix4(kit.frame) : null;
     spots.push({
       id,
       x: p.x,
       z: p.z,
       r,
       pin: point,
-      angle: Math.atan2(frame.elements[8], frame.elements[10]),
+      angle: Math.atan2(kit.frame.elements[8], kit.frame.elements[10]),
     });
   }
   function seat(x, y, z) {
-    seats.push(xyz(x, y, z).applyMatrix4(frame).toArray());
+    seats.push(xyz(x, y, z).applyMatrix4(kit.frame).toArray());
   }
   function daisy(x, y, z, r, c = cream) {
     for (let i = 0; i < 5; i++)
@@ -327,8 +394,8 @@ function makeInterior(room, decor = {}) {
         new T.MeshBasicMaterial({ map }),
       );
       mesh.position.set(x, y, z + 0.098);
-      mesh.applyMatrix4(frame);
-      parent.add(mesh);
+      mesh.applyMatrix4(kit.frame);
+      kit.parent.add(mesh);
     } else {
       box(0x9bcdd5, x, y, z + 0.085, w, h, 0.029);
       oval(
@@ -424,9 +491,9 @@ function makeInterior(room, decor = {}) {
     (inventory[id].layer === "table" ? pieces.tea : root).add(obj);
     const start = spots.length,
       chair = seats.length;
-    parent = obj;
+    kit.parent = obj;
     draw();
-    parent = root;
+    kit.parent = root;
     local.set(id, {
       targets: spots.slice(start).map((spot) => ({
         spot,
@@ -659,8 +726,8 @@ function makeInterior(room, decor = {}) {
       });
       const pane = new T.Mesh(new T.PlaneGeometry(w, h), m);
       pane.position.z = z;
-      pane.applyMatrix4(frame);
-      parent.add(pane);
+      pane.applyMatrix4(kit.frame);
+      kit.parent.add(pane);
       callbacks.push((t, night) => {
         m.uniforms.evening.value = night;
         m.uniforms.breeze.value = t * 0.013;
@@ -831,6 +898,7 @@ function makeInterior(room, decor = {}) {
       );
     if (wall) rod(cocoa, [0, 3.542, -2.467], [0, 3.611, -3.067], 0.018);
     curve(cocoa, line, 0.017, 32);
+    trim?.window(room, line);
   }
   function stand(w, h, d, c, drawers = 0) {
     grounding(0, 0, w * 0.63, d * 0.716);
@@ -1009,6 +1077,7 @@ function makeInterior(room, decor = {}) {
     box(caramel, 0, 1.578, 0.073, 1.944, 0.203, 1.027, 0.073);
     box(cream, 0, 1.672, 0.099, 2.061, 0.115, 1.086);
     bouquet(-0.632, 1.733, -0.042, 0.699);
+    trim?.mantel();
     for (const a of [-1, 1])
       rod(
         pine,
@@ -1043,8 +1112,8 @@ function makeInterior(room, decor = {}) {
         },
       );
       const light = new T.PointLight(0xff9140, 1.253, 3.257);
-      light.position.set(0, 0.831, 0.978).applyMatrix4(frame);
-      parent.add(light);
+      light.position.set(0, 0.831, 0.978).applyMatrix4(kit.frame);
+      kit.parent.add(light);
       callbacks.push((t) => (light.intensity = 1.258 + 0.123 * sin(t * 6.7)));
     }
   }
@@ -1180,7 +1249,7 @@ function makeInterior(room, decor = {}) {
     );
     keys.name = "daisy-keys";
     keys.castShadow = keys.receiveShadow = true;
-    parent.add(keys);
+    kit.parent.add(keys);
     const last = new Int8Array(25).fill(-1),
       matrix = new T.Matrix4(),
       tint = new T.Color();
@@ -1723,7 +1792,10 @@ function makeInterior(room, decor = {}) {
   if (room !== "yard" && room !== "landing") {
     piece("plant", () => {
       grounding(0, 0, 0.434, 0.397);
-      bouquet(0, 0.017, 0, 1.32);
+      if (trim && room === "lounge") {
+        pieces.plant.name = "Christmas tree";
+        trim.fir();
+      } else bouquet(0, 0.017, 0, 1.32);
     });
     // Flower boxes on the cutaway wall frame the threshold. The low front
     // rail and the two steps leave the carpet and players unobstructed.
@@ -1768,19 +1840,7 @@ function makeInterior(room, decor = {}) {
     at(0, 0.054, 2.778, () => daisy(0, 0, 0, 0.159), 0, -PI / 2);
   }
   if (room !== "landing") arrange(roomPlan.layout(room, decor));
-  for (const { parent, material, p, n, c, i } of bins.values()) {
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-    g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
-    if (c.length) g.setAttribute("color", new T.Float32BufferAttribute(c, 3));
-    g.setIndex(i);
-    const mesh = new T.Mesh(g, material);
-    mesh.castShadow = mesh.receiveShadow = material === paint;
-    parent.add(mesh);
-  }
-  bins.clear();
-  for (const g of units.values()) g.dispose();
-  units.clear();
+  kit.finish();
   function move(t, night = 0) {
     for (const f of callbacks) f(t, night);
   }

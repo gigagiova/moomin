@@ -77,6 +77,7 @@ const arranger = (() => {
     waitForHost;
   const plan = (a = area) => roomPlan.layout(a, diary.decor);
   const items = () => roomPlan.definitions[area];
+  const title = (k) => model()?.pieces[k]?.name || items()[k].title;
   const table = () => items()[id].layer === "table";
   const model = () => life.modelFor(area);
   const key = (a, item) => a + "/" + item;
@@ -106,7 +107,7 @@ const arranger = (() => {
     for (const option of pick.options) {
       const k = option.value,
         { w, h } = roomPlan.rect(items()[k], plan()[k]);
-      option.textContent = items()[k].title + "  " + w + "×" + h;
+      option.textContent = title(k) + "  " + w + "×" + h;
     }
   }
   function select(piece) {
@@ -335,7 +336,7 @@ const arranger = (() => {
     drag.at = at;
     const reason = roomPlan.check(area, plan(), id, at);
     const { w, h } = roomPlan.rect(items()[id], at);
-    show(reason || items()[id].title + " · " + w + " × " + h, !!reason);
+    show(reason || title(id) + " · " + w + " × " + h, !!reason);
     model().preview(id, at);
     if (!reason || first) send("hold", at);
   }
@@ -384,7 +385,7 @@ const arranger = (() => {
     pending = data;
     refresh();
     model().preview(item, at);
-    show("Placing " + items()[id].title.toLowerCase() + "…");
+    show("Placing " + title(id).toLowerCase() + "…");
     try {
       if (diary.shared) await diary.save("arrange", data);
       else if (hosting) {

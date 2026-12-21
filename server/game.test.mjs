@@ -399,3 +399,55 @@ test("living room table opens four puzzles in the foreground and returns to a wa
   assert.equal(run("tableGames.board"), null);
   assert.ok(run("!document.body.classList.contains('at-table')"));
 });
+
+test("Christmas changes at local midnight without resetting the walk or a moved plant", (t) => {
+  const { run, step, $ } = game(t);
+  run(`
+   const local=(y,m,d,h=0,n=0,s=0,ms=0)=>new Date(y,m-1,d,h,n,s,ms).getTime();
+   let wallClock=local(2030,12,14,23,59,59,999);
+   Date.now=()=>wallClock;
+   const trimmings=()=>scene.getObjectByName("Christmas in the valley");
+ `);
+  step(
+    'life.travel("lounge");arranger.restore({lounge:{...arranger.snapshot().lounge,plant:[1,3,2]}});arranger.open()',
+  );
+  assert.ok(run("!christmas.active && !trimmings()"));
+  const plan = run("JSON.stringify(arranger.snapshot())");
+  const plantOption = () => $('#piece option[value="plant"]').textContent;
+  assert.match(plantOption(), /Potted daisies/);
+  step("wallClock++");
+  assert.ok(
+    run(
+      "christmas.active && trimmings().children.length===bridgeOffsets.length+1",
+    ),
+  );
+  assert.match(plantOption(), /Christmas tree/);
+  assert.equal(run("life.model.pieces.plant.name"), "Christmas tree");
+  assert.equal(run("life.model.pieces.plant.position.x"), -2.5);
+  assert.equal(run("life.model.pieces.plant.rotation.y"), -Math.PI);
+  assert.equal(run("JSON.stringify(arranger.snapshot())"), plan);
+  assert.ok(
+    run(`
+   const root=trimmings(),suite=life.model;
+   const shared=root.children[0].children[0].geometry;
+   let released=0;
+   shared.addEventListener("dispose",()=>released++);
+   root.children.slice(0,bridgeOffsets.length).every(node=>node.children[0].geometry===shared)
+ `),
+  );
+  step("offset+=900;wallClock=local(2031,1,1)");
+  assert.ok(run("trimmings()===root && life.model===suite"));
+  step("wallClock=local(2031,1,5,23,59,59,999)");
+  assert.ok(run("trimmings()===root && life.model===suite"));
+  step("wallClock++");
+  assert.ok(run("!trimmings() && !christmas.active && released===1"));
+  assert.equal(run("JSON.stringify(arranger.snapshot())"), plan);
+  assert.match(plantOption(), /Potted daisies/);
+  assert.equal(run("life.model.pieces.plant.position.x"), -2.5);
+  step('arranger.close();life.travel(""); wallClock=local(2031,7,5)');
+  assert.ok(run("!trimmings()"));
+  step("wallClock=local(2031,12,15)");
+  assert.ok(run("christmas.active && trimmings()!==root"));
+  step("wallClock=local(2032,1,6)");
+  assert.ok(run("!trimmings()"));
+});

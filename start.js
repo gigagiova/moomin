@@ -69,6 +69,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "adventure-props",
     "server/plan",
     "interiors",
+    "christmas",
     "diary",
     "life",
     "piano",

@@ -236,6 +236,7 @@ const life = (() => {
       d.layout,
       d.curtains,
       d.anniversary,
+      christmas.active,
       d.fire,
       d.meal,
       d.playing,
@@ -323,6 +324,7 @@ const life = (() => {
     session = true;
     version++;
     activities.reset();
+    christmas.refresh();
     yard = makeInterior("yard");
     yard.root.position.set(frontLawn.x, frontLawn.y + 0.01, frontLawn.z);
     scene.add(yard.root);
@@ -802,6 +804,11 @@ const life = (() => {
     addon.move(t, min(1, speed * 0.65));
   }
   function move(t, dt, v, night) {
+    if (christmas.refresh() && room) {
+      furnish();
+      arranger.refresh();
+    }
+    christmas.light(night);
     refreshRoots();
     for (const [player, asset] of accessories)
       if (!player.root.visible) {
