@@ -72,15 +72,17 @@ const road = (x, z) =>
 // The trail tucks under the bridge landing and tapers at the lookouts.
 // Keep the planting margin clear so the walkers can see out to sea.
 function trailWidth(x, z) {
+  const underDeck =
+    smooth((bridgeEnd - 0.41 - abs(along(x, z))) / 1.49) *
+    (1 - smooth((abs(across(x, z)) - 2) / 1.5));
   return min(
     3,
     road(x, z) +
-      2.12 * smooth((5.06 - abs(z)) / 1.49) +
+      2.12 * max(underDeck, smooth((5.06 - abs(z)) / 1.49)) +
       2.4 * smooth((4.92 - shore(z) + x) / 2.26) +
       2.8 * smooth((hypot(x, z) - 112) / 5),
   );
 }
-const ridge = (x, z) => smooth((hypot(x, z) - 28) / 30);
 // The pond and river share one surface at sea level. The leaf positions
 // also drive the little pools of shade and skirts of foam on that surface.
 const lilyPond = { x: 10.85, z: 15.6, width: 7.24, depth: 7.6 };
@@ -121,103 +123,132 @@ function bankDistance(x, z) {
     min(edge, channel) - 0.26 * max(0, 1 - abs(edge - channel) / 1.04) ** 2
   );
 }
-// Shared by landscaping, collision detection and the editable garden.
-const frontLawn = { x: 13, z: -9, y: 2 };
+// The house, garden, and the three decks need level landings. Ease into
+// each one well outside its footprint, so none of them sits on a lip.
+const frontLawn = { x: 13, z: -9, y: 0.19 };
 const lawnEdge = (x, z) =>
   max(abs(x - frontLawn.x) - 4.17, abs(z - frontLawn.z) - 3.17);
-function ground(x, z) {
-  const bank = smooth((abs(z - river(x)) - 1.4) / 3.7);
-  const d = shore(z) - x;
-  const roll =
-    1.72 * sin(0.204 * x + 0.106 * z) +
-    1.05 * cos(z * 0.264) +
-    0.93 * sin(0.26 * x - 0.163 * z);
-  const meadow =
-    0.35 + 1.65 * noise(x * 0.11, z * 0.11) + 0.34 * noise(x * 0.33, z * 0.33);
-  const hills =
-    (meadow + roll * 0.65) *
-    (1 - 0.68 * smooth(x / 15)) *
-    smooth((abs(x) - 2) / 11) *
-    smooth((abs(z) - 4) / 9);
-  const rise = 1.32 * smooth((z - 6) / 12) + 1.56 * smooth((-z - 6) / 12);
-  const rocky = 1.23 * smooth((x - 13) / 8) * smooth((-z - 6) / 18);
-  let y =
-    1.18 +
-    rise +
-    hills +
-    rocky +
-    ridge(x, z) * (2.4 + 5.9 * noise(0.073 * x, 0.073 * z));
-  // Beyond the village, soft folds lead to an outer ring of high pasture.
-  const radius = hypot(x, z);
-  if (radius > 28) {
-    const dunes =
-      3.12 +
-      1.54 * sin(x * 0.097 + z * 0.054) +
-      1.06 * cos(z * 0.121 - x * 0.075) +
-      2.64 * noise(x * 0.051, z * 0.051);
-    // Grade the climb away from the river over several more strides, so
-    // the downhill view stays open even with the lens just above the hats.
-    const wild =
-      1.18 +
-      smooth((abs(z) - 6) / 16) * (dunes + 6.6 * smooth((radius - 113) / 15));
-    y += (wild - y) * smooth((radius - 28) / 21);
-    for (const [u, v] of millSites)
-      y += (5.2 - y) * (1 - smooth((hypot(x - u, z - v) - 3) / 6));
-  }
-  // Match the western planks where their decks meet the gently rolling banks.
-  if (x < -30 && abs(z) < 10) {
-    const landing =
-      (1 - smooth((abs(x - nearestBridge(x) - 1.62) - 3.4) / 3.2)) *
-      (1 - smooth((abs(z) - 6) / 4));
-    y += (1.18 - y) * landing;
-  }
-  // Flat ledge under the house. The rest of the trail follows the ground.
-  y += (3.3 - y) * (1 - smooth((hypot(x - 11, z + 22) - 3.8) / 4));
-  y = -1.42 + bank * (1.42 + y) * smooth(d / 4.2);
-  // Grade the foot of the headland into the line of granite below it.
-  y -=
-    max(0, y - 1.6) *
-    0.54 *
-    smooth((abs(z) - 33.8) / 14) *
-    smooth((8.4 - d) / 6.7);
-  // A soft rolled selvedge of turf rises around the worn trail. The bridge
-  // approaches and the roundhouse footing remain level.
-  if (y > 0.9 && abs(z) > 5.6) {
-    const t = trailWidth(x, z);
-    const verge = smooth((t - 1.01) / 0.87) * smooth((3 - t) / 1.23);
-    y +=
-      0.113 *
-      verge *
-      smooth((y - 0.9) / 0.6) *
-      smooth((abs(z) - 5.6) / 2.2) *
-      smooth((hypot(x - 11, z + 22) - 3.8) / 2.5);
-  }
-  const edge = bankDistance(x, z);
-  if (edge < 3.65) {
-    const bank = max(-1.32, edge * 0.51);
-    y += (min(y, bank) - y) * (1 - smooth((edge - 0.48) / 3.17));
-  }
-  if (x > 14 && edge > 0 && edge < 5.2) {
-    // Let the landing climb alongside the water before joining the high path.
-    const grade =
-      (1 - smooth((road(x, z) - 0.58) / 1.77)) * smooth((x - 14) / 2);
-    y += (min(y, edge * 0.47) - y) * grade * (1 - smooth((edge - 2.7) / 2.5));
-  }
-  // A level patch of lawn in front of the house. Ease back into the hill
-  // beyond the garden so that even a long row of posts touches the grass.
-  const border = lawnEdge(x, z);
-  if (border < 1.6) y += (frontLawn.y - y) * (1 - smooth(border / 1.6));
-  return y;
-}
-const span = (z) => 1.235 + 1.12 * cos(z * 0.294);
 const along = (x, z) => z - ((x - nearestBridge(x) - bridgeX(z)) * 0.3) / 1.09;
 const across = (x, z) => (x - nearestBridge(x) - bridgeX(z)) / Math.sqrt(1.09);
+const bridgeEnd = 7.62,
+  landingHeight = 0.49;
+const onBridge = (x, z) =>
+  abs(across(x, z)) < 1.825 && abs(along(x, z)) < bridgeEnd;
+// A broad middle with softened transitions to the planks at both ends.
+// The same curve drives the boards, railings, collision and camera.
+function span(z) {
+  const shoulder = 0.57,
+    t = min(bridgeEnd, abs(z)),
+    d = bridgeEnd - t;
+  const rise =
+    t < shoulder
+      ? bridgeEnd - shoulder - (t * t) / (2 * shoulder)
+      : d < shoulder
+        ? (d * d) / (2 * shoulder)
+        : d - shoulder / 2;
+  return landingHeight + (1.525 * rise) / (bridgeEnd - shoulder);
+}
+function profile(x, z) {
+  const radius = hypot(x, z);
+  // Long, low folds keep the view gently rolling across the fields.
+  const roll =
+    0.54 * sin(0.074 * x + 0.054 * z) +
+    0.46 * cos(0.091 * z - 0.039 * x) +
+    0.31 * sin(0.136 * x - 0.092 * z) +
+    0.58 * (noise(0.037 * x, 0.037 * z) - 0.5);
+  const fields = 1.04 + 0.29 * roll;
+  const pasture = 2.55 + roll + 1.25 * smooth((radius - 100) / 32);
+  let y = fields + (pasture - fields) * smooth((radius - 20) / 35);
+  for (const [u, v] of millSites) {
+    const d = hypot(x - u, z - v);
+    if (d < 18) {
+      const pad = u > 0 ? 1.37 : 2.55;
+      y += (pad - y) * (1 - smooth((d - 3.8) / 14));
+    }
+  }
+  // Take the lower profile at the water's edge. The pond, channels and
+  // river stay at the same sea level right through their junctions.
+  const bank = min(
+    abs(z - river(x)) - 3.24,
+    shore(z) - x - 0.86,
+    bankDistance(x, z),
+  );
+  const beach = bank * 0.133;
+  const overlap = max(0, 0.27 - abs(y - beach));
+  y = min(y, beach) - (overlap * overlap) / (4 * 0.27);
+  const house = hypot(x - 11, z + 22);
+  if (house < 11) y += (0.79 - y) * (1 - smooth((house - 4.45) / 6.55));
+  const lawn = lawnEdge(x, z);
+  if (lawn < 4.2) y += (frontLawn.y - y) * (1 - smooth((lawn - 0.4) / 3.8));
+  if (abs(z) < 15) {
+    const distance = max(
+      abs(across(x, z)) - 2.22,
+      abs(abs(along(x, z)) - bridgeEnd) - 0.72,
+    );
+    if (distance < 2.95)
+      y += (landingHeight - y) * (1 - smooth((distance + 0.18) / 3.13));
+  }
+  return max(-1.22, y);
+}
+
+// Grade the mesh once at load time. Limiting the height change along
+// both axes bounds the slope on both triangles of every half-unit square,
+// including diagonals where the profiles for two landmarks meet.
+function grades(width, height, x0, z0, step) {
+  const stride = width + 1,
+    values = new Float32Array(stride * (height + 1));
+  for (let j = 0, k = 0; j <= height; j++)
+    for (let i = 0; i <= width; i++)
+      values[k++] = profile(x0 + i * step, z0 + j * step);
+  // Soften the joins. Keep the border samples in their own rows.
+  const tmp = new Float32Array(values.length);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < values.length; i++) {
+      const col = i % stride;
+      tmp[i] =
+        col === 0 || col === width
+          ? values[i]
+          : (values[i - 1] + 2 * values[i] + values[i + 1]) * 0.25;
+    }
+    for (let i = stride; i < values.length - stride; i++)
+      values[i] = (tmp[i - stride] + 2 * tmp[i] + tmp[i + stride]) * 0.25;
+  }
+  for (let row = 0; row <= height; row++) {
+    const z = z0 + row * step;
+    if (abs(z) > 13) continue;
+    for (let col = 0; col <= width; col++) {
+      const i = row * stride + col,
+        x = x0 + col * step;
+      if (lawnEdge(x, z) <= 0) values[i] = frontLawn.y;
+      if (abs(abs(along(x, z)) - bridgeEnd) < 0.66 && abs(across(x, z)) < 2.48)
+        values[i] = landingHeight;
+    }
+  }
+  const rise = 0.139 * step,
+    diagonal = rise * Math.SQRT2;
+  for (const direction of [1, -1]) {
+    for (let row = 0; row <= height; row++) {
+      const start = (direction > 0 ? row : height - row) * stride;
+      for (let col = 0; col <= width; col++) {
+        const i = start + (direction > 0 ? col : width - col);
+        if (col) values[i] = min(values[i], values[i - direction] + rise);
+        if (row) {
+          const prev = i - direction * stride;
+          values[i] = min(values[i], values[prev] + rise);
+          if (col)
+            values[i] = min(values[i], values[prev - direction] + diagonal);
+          if (col < width)
+            values[i] = min(values[i], values[prev + direction] + diagonal);
+        }
+      }
+    }
+  }
+  return values;
+}
 // Feet use the upper deck. A swimmer already in the river continues
 // beneath the arch, including when both players share the same x and z.
 const floor = (x, z, swimming = false) =>
-  !swimming && abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47
-    ? span(along(x, z))
-    : max(0, ground(x, z));
+  !swimming && onBridge(x, z) ? span(along(x, z)) : max(0, ground(x, z));
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {
@@ -367,15 +398,21 @@ function soil() {
     .translate(-64, 0, 0);
   const p = terrain.attributes.position,
     cols = [];
+  const { widthSegments: width, heightSegments: height } = terrain.parameters;
+  const stride = width + 1,
+    x0 = p.getX(0),
+    z0 = p.getZ(0),
+    step = p.getX(1) - x0;
+  const elevations = grades(width, height, x0, z0, step);
   for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i),
+    const x = p.getX(i),
       z = p.getZ(i),
-      y = ground(x, z);
+      y = elevations[i];
     p.setY(i, y - 16 * smooth((hypot(x, z) - 139) / 19));
     cols.push(
       trailWidth(x, z),
       noise(x * 0.17, z * 0.17),
-      smooth((y + 0.07) / (bankDistance(x, z) < 2 ? 0.4 : 1.08)),
+      smooth((y + 0.019) / 0.163),
     );
   }
   terrain.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
@@ -440,7 +477,6 @@ function soil() {
   };
   // Keep the continuous surface and its shared normals. Give the renderer
   // bounds for each patch so it can skip the hills outside the view.
-  const { widthSegments: width, heightSegments: height } = terrain.parameters;
   const patch = 128;
   const point = vec();
   for (let row = 0; row < height; row += patch) {
@@ -472,15 +508,12 @@ function soil() {
   // Return the height of the actual rendered triangle under a little paw.
   // This avoids recomputing the full noise and trail functions for every
   // footstep and every sample used to tilt the animal's soft shadow.
-  const stride = width + 1;
-  const x0 = p.getX(0),
-    z0 = p.getZ(0);
-  const step = p.getX(1) - x0;
+
   return function surfaceHeight(x, z) {
     const col = (x - x0) / step,
       row = (z - z0) / step;
     if (col < 0 || row < 0 || col >= width || row >= height)
-      return ground(x, z);
+      return profile(x, z);
     const i = Math.floor(col),
       j = Math.floor(row),
       k = j * stride + i;
@@ -492,15 +525,16 @@ function soil() {
     return (u + v - 1) * p.getY(k + stride + 1) + a * (1 - v) + b * (1 - u);
   };
 }
-const wildlifeGround = soil();
+const ground = soil(),
+  wildlifeGround = ground;
 function border(x, z) {
   return 1.54 + 0.147 * sin(x * 1.67 + z * 2.43) + 0.098 * cos(z * 4.62);
 }
 function plantable(x, y, z) {
   return (
-    y > 0.46 &&
+    y > 0.085 &&
     road(x, z) > border(x, z) &&
     hypot(x - 11, z + 22) > 3.4 &&
-    !(abs(z) < 5.65 && abs(across(x, z)) < 1.96)
+    !(abs(along(x, z)) < bridgeEnd + 0.18 && abs(across(x, z)) < 1.96)
   );
 }

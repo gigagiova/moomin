@@ -27,10 +27,12 @@ with sync_playwright() as pw:
             if(valid(x,z)){queue.push(u);visited[u]=2}
           }
         }
+        // Start on dry land and walk off the opposite end of the ramp.
+        const bank=typeof bridgeEnd==="undefined"?6:bridgeEnd+.5
         let crossings=[]
         for(const dx of (typeof bridgeOffsets==="undefined"?[0]:bridgeOffsets)){
-          let p=vec(dx+bridgeX(6),0,6),rise=0
-          for(let j=0;j<250;j++){
+          let p=vec(dx+bridgeX(bank),0,bank),rise=0
+          for(let j=0;j<Math.ceil(2*bank/.05);j++){
             const q=advance(p,vec(.015,0,-.05))
             rise=max(rise,abs(floor(p.x,p.z)-floor(q.x,q.z)))
             p=q
@@ -48,14 +50,16 @@ with sync_playwright() as pw:
               if(visited[i(x,z)]===2)closest=min(closest,hypot(x-s.x,z-s.z))
           encounters[s.sound]=closest
         }
-        return {area:queue.length/4,crossings,encounters}
+        return {area:queue.length/4,bank,crossings,encounters}
     }""")
     print(result)
     if not os.getenv("BASELINE"):
         assert result["area"] > 25000
         assert len(result["crossings"]) == 3
         for dx, reached, z, slope in result["crossings"]:
-            assert reached and z < -6 and slope < 0.18, (dx, reached, z, slope)
+            assert reached and z <= -result["bank"] + 0.001 and slope < 0.012, (
+                dx, reached, z, slope
+            )
         assert set(result["encounters"]) == {
             "camp",
             "tea",

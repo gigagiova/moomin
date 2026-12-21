@@ -20,7 +20,7 @@
     honey = 0xd89052,
     brown = 0x77412e,
     rope = 0xfad597;
-  const deckY = 1.6;
+  const deckY = 0.56;
   // Face the shore. In this frame +z goes inland and +x goes south.
   function frame(parent, height = deckY) {
     const obj = group(parent);
@@ -69,10 +69,13 @@
       z,
     );
   }
-  // The rock shelf tilts away to the south. The first few planks take
-  // the same twist, then ease down to a level deck clear of the surf.
-  const roll = (z) => -0.42 * smooth((z - 6.2) / 3.2);
-  const height = (x, z) => 1.29 * smooth((z - 3.5) / 6) + x * roll(z);
+  // Meet the actual shoreline at both ends of the last plank.
+  const beach = (x) => ground(17.44, root.position.z + x) - deckY;
+  const left = beach(-1),
+    right = beach(1);
+  const roll = (z) => 0.5 * (right - left) * smooth((z - 3.5) / 5.86);
+  const height = (x, z) =>
+    0.5 * (left + right) * smooth((z - 3.5) / 5.86) + x * roll(z);
   const timbers = [0xc88456, 0xcf8c5a, 0xd39862, 0xe2a870, 0xc58451];
   for (let i = 0; i < 32; i++) {
     const z = -1.85 + i * 0.36,
@@ -145,9 +148,9 @@
     rope,
     0.04,
     [
-      [-0.86, rail + 0.35, 8.87],
+      [-0.86, height(-0.86, 8.87) + 0.71, 8.87],
       [0, rail - 0.18, 8.91],
-      [0.86, rail - 0.35, 8.87],
+      [0.86, height(0.86, 8.87) + 0.71, 8.87],
     ],
     9,
   );

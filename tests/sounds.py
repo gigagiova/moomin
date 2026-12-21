@@ -71,7 +71,7 @@ with sync_playwright() as pw:
         const surfaces=[{x:-5,z:9},{x:path(10),z:10},{x:bridgeX(0),z:0}]
         surfaces.forEach((position,i)=>{
           now=22+i
-          me={root:{position},soles:[position,position],plantedFoot:0}
+          me={root:{position,visible:true},soles:[position,position],plantedFoot:0}
           valleySounds.move(.04,walkSpeed,0)
           now+=.3
           me.plantedFoot=1

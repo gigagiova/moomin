@@ -36,9 +36,7 @@ const swimming = (() => {
     return (
       w.pad ||
       pondEdge(p.x, p.z) <= 1.45 ||
-      ((p.y === 0 ||
-        abs(along(p.x, p.z)) > 5.47 ||
-        abs(across(p.x, p.z)) > 1.825) &&
+      ((p.y === 0 || !onBridge(p.x, p.z)) &&
         pond.pads.some((pad) => hypot(pad.x - p.x, pad.z - p.z) <= reach))
     );
   }

@@ -222,9 +222,7 @@ const valleySounds = (() => {
     if (!own && hypot(x - me.root.position.x, z - me.root.position.z) > 5)
       return;
     if (!ready(own ? "step" : "friend", own ? 0.1 : 0.18)) return;
-    const wood =
-      (typeof life !== "undefined" && life.room) ||
-      (abs(across(x, z)) < 1.825 && abs(along(x, z)) < 5.47);
+    const wood = (typeof life !== "undefined" && life.room) || onBridge(x, z);
     const name = wood ? "plank" : trailWidth(x, z) < 1.36 ? "path" : "moss";
     // Running already increases the cadence. Keep the same gentle volume.
     const strength = clamp(speed / walkSpeed, 0.4, 1) * (1 - night * 0.22);

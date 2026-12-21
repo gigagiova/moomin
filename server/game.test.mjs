@@ -102,6 +102,43 @@ function game(t) {
   };
   return { run, $, step, click };
 }
+test("the valley and bridges stay under 12 degrees and meet without steps", (t) => {
+  const { run } = game(t);
+  const { slope, deck, gap, closed } = run(`(() => {
+    let slope = 0, deck = 0, gap = 0, closed = 0;
+    // Measure both triangle gradients in each half-unit cell. Include
+    // cells straddling the coast and outer walking boundary.
+    const r = valleyRadius + 1;
+    for (let z = -r; z < r; z += .5) {
+      const limit = shore(z) - 3;
+      for (let x = -r; x < limit; x += .5) {
+        if (x*x + z*z > r*r) continue;
+        const a = ground(x,z), b = ground(x+.5,z);
+        const c = ground(x,z+.5), d = ground(x+.5,z+.5);
+        slope = max(slope, 2*hypot(a-b,a-c), 2*hypot(d-b,d-c));
+      }
+    }
+    for (const offset of bridgeOffsets) {
+      for (let z = -bridgeEnd; z < bridgeEnd; z += .05) {
+        const x = offset + bridgeX(z), nextX = offset + bridgeX(z+.05);
+        deck = max(deck, abs(floor(x,z) - floor(nextX,z+.05)) / hypot(nextX-x,.05));
+        if (!valid(x,z)) closed++;
+      }
+      for (const z of [-bridgeEnd, bridgeEnd]) {
+        for (let side = -1.75; side <= 1.75; side += .25) {
+          const y = ground(offset + bridgeX(z) + side, z + .3*side);
+          gap = max(gap, abs(y - span(z)));
+        }
+      }
+    }
+    return {slope, deck, gap, closed};
+  })()`);
+  const limit = Math.tan((12 * Math.PI) / 180);
+  assert.ok(slope < limit, `Maximum terrain grade was ${slope}`);
+  assert.ok(deck < limit, `Maximum bridge grade was ${deck}`);
+  assert.ok(gap < 0.001, `Bridge landing step was ${gap}`);
+  assert.equal(closed, 0, "All three crossings should remain clear");
+});
 test("walk, open the book, visit each room, use furniture, return and take flight", async (t) => {
   const { run, $, step, click } = game(t);
   step();

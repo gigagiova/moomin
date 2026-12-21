@@ -28,18 +28,21 @@ function valleyWildlife() {
       }),
     );
   }
-  bed(1.09, 12.09, 2.56);
+  bed(1.09, 12.09, ground(1.09, 12.09) + 0.72);
   for (const p of blossoms) bed(p.x, p.z, p.y);
   for (const home of squirrelHomes) site(home.x, home.z, "squirrel", home);
+  const frogBank = bridgeEnd + 0.65;
+  const duckBank = bridgeEnd + 1.08;
   for (const offset of bridgeOffsets) {
     const choir = [];
     for (let i = 0; i < 4; i++) {
       const side = i < 2 ? 1 : -1,
-        z = side * 6.06;
-      const x = offset + bridgeX(side * 5.25) + (i % 2 ? 1 : -1) * 1.21;
+        acrossBank = (i % 2 ? 1 : -1) * 1.21,
+        x = offset + bridgeX(side * frogBank) + acrossBank,
+        z = side * frogBank + 0.3 * acrossBank;
       choir.push(site(x, z, "frog", { i, offset, choir }));
     }
-    site(offset - 0.58, 6.47, "ducks", { offset });
+    site(offset - 0.58, duckBank, "ducks", { offset });
   }
   for (const [x, z] of [
     [2.55, 10.45],
@@ -261,16 +264,16 @@ function valleyWildlife() {
     const side = Math.sign(s.z);
     const visitor = closest(s.x, s.z, 1.66);
     // When the walker is between the two frogs, only the closer one sings.
-    const center = offset + bridgeX(side * 5.25);
+    const center = offset + bridgeX(side * frogBank);
     const near = !!visitor && visitor.state.x > center === (i % 2 === 1);
     // Schedule both banks together so the answering notes can be heard even
     // when the partner's end of the bridge is out of the phone's draw range.
     const step = Math.floor(beat * 2.4);
     if (choir[0].lastBeat !== step) {
       choir[0].lastBeat = step;
-      const south = closest(offset + bridgeX(5.25), 6.06, 2.38);
+      const south = closest(offset + bridgeX(frogBank), frogBank, 2.38);
       const north =
-        south && closest(offset + bridgeX(-5.25), -6.06, 2.38, south);
+        south && closest(offset + bridgeX(-frogBank), -frogBank, 2.38, south);
       choir.duet = !!north;
       if (north) {
         const singer = choir[(step % 2) * 2 + (Math.floor(step / 2) % 2)];
@@ -307,7 +310,7 @@ function valleyWildlife() {
     if (!s.flock)
       s.flock = Array.from({ length: 4 }, (_, i) => ({
         x: s.offset + 0.53 - 0.49 * i,
-        z: 7.02 + 0.08 * i,
+        z: duckBank + 0.47 + 0.08 * i,
         angle: 1.04,
         step: i * 1.41,
         splash: 0,
@@ -317,8 +320,9 @@ function valleyWildlife() {
     s.near = !!slow;
     // Escort slow walkers along the open strip of path, then return to
     // the pool via the same little gap between the rocks and rail.
+    const landingX = s.offset + bridgeX(bridgeEnd);
     const z = slow
-      ? clamp(g.z - 0.56, 6.98, 10.48)
+      ? clamp(g.z - 0.56, duckBank + 0.43, 11.65)
       : 1.01 + 0.44 * cos(time * 0.81);
     const x = slow
       ? clamp(g.x + 0.94, s.offset - 2.28, s.offset + 1.53)
@@ -328,13 +332,13 @@ function valleyWildlife() {
         lead = s.flock[i - 1];
       let gx = lead ? lead.x : x,
         gz = lead ? lead.z : z;
-      const transfer = gz < 6.55 !== bird.z < 6.55;
-      if (transfer && gz < 6.55) {
-        gx = s.offset - 2.22;
-        gz = bird.x > s.offset - 2 ? 6.92 : 5.7;
+      const transfer = gz < duckBank !== bird.z < duckBank;
+      if (transfer && gz < duckBank) {
+        gx = landingX - 2.38;
+        gz = bird.x > landingX - 2.21 ? duckBank + 0.37 : duckBank - 0.85;
       } else if (transfer) {
-        gx = s.offset - 2.22;
-        gz = 7.44;
+        gx = landingX - 2.38;
+        gz = duckBank + 0.89;
       }
       const prevX = bird.x,
         prevZ = bird.z;
@@ -369,16 +373,16 @@ function valleyWildlife() {
         }
       }
       // Slide along the landing edge when nudged, staying off the rails.
-      if (bird.z < 6.55) {
-        if (bird.x > s.offset - 2 && prevZ >= 6.55) bird.z = 6.55;
+      if (bird.z < duckBank) {
+        if (bird.x > landingX - 2.21 && prevZ >= duckBank) bird.z = duckBank;
         else
           bird.x = clamp(
             bird.x,
-            s.offset - 2.68,
+            landingX - 2.69,
             s.offset +
               min(
                 -1.97 + 0.54 * smooth((2.3 - bird.z) / 0.9),
-                bridgeX(min(5.1, bird.z)) - 2.27,
+                bridgeX(min(bridgeEnd, bird.z)) - 2.27,
               ),
           );
       }

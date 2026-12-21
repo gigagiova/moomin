@@ -132,6 +132,10 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // through the three arches. Leave the meandering swim route open too.
   if (
     bankDistance(x, z) < r * 0.8 ||
+    lawnEdge(x, z) < r ||
+    (abs(z) > 4.4 &&
+      abs(along(x, z)) < bridgeEnd + 1 &&
+      abs(across(x, z)) < 2 + r) ||
     (abs(z) < 5 &&
       (abs(z - river(x)) < r * 1.14 + 0.26 || abs(z) < r * 1.12 + 1.24))
   ) {
@@ -250,8 +254,8 @@ for (const side of [-1, 1])
 function gravel(x, z, r) {
   const y = ground(x, z);
   if (
-    y < 0.53 ||
-    lawnEdge(x,z)<0 ||
+    y < 0.12 ||
+    lawnEdge(x, z) < 0 ||
     trailWidth(x, z) > 1.71 ||
     abs(z) < 5.53 ||
     hypot(x - 11, z + 22) < 3.54

@@ -46,7 +46,8 @@ function valid(x, z, afloat = false) {
   // Below the deck, leave clearance round the piers. Above it the rails
   // guide walkers across the planks in either direction.
   if (
-    afloat ? a < 2.17 && t > 2.35 && t < 5.4 : t < 5.4 && a > 1.19 && a < 1.98
+    t < bridgeEnd - 0.07 &&
+    (afloat ? a < 2.17 && t > 2.35 : a > 1.19 && a < 1.98)
   )
     return false;
   return (
@@ -213,7 +214,10 @@ function advance(p, step) {
   let x = p.x,
     z = p.z;
   const next = p.clone().add(step);
-  if (abs(along(next.x, next.z)) < 5.4 && abs(across(x, z)) < 1.38) {
+  if (
+    abs(along(next.x, next.z)) < bridgeEnd - 0.07 &&
+    abs(across(x, z)) < 1.38
+  ) {
     const shift =
       clamp(across(next.x, next.z), -1.11, 1.11) - across(next.x, next.z);
     next.x += shift / Math.sqrt(1.09);
@@ -343,15 +347,16 @@ function follow(p, dt) {
     const height = floor(x, z, under) + 0.07 + 0.6 * smooth(f);
     const ankle = p.y + 0.11;
     clearance = max(clearance, (height - ankle) / f + ankle - eyeY);
-    if (under || abs(z) > 7) continue;
+    if (under || abs(z) > bridgeEnd + 1.6) continue;
     const t = along(x, z),
       rail = abs(abs(across(x, z)) - 1.7);
-    if (rail < 0.62 && abs(t) < 6.1) {
-      const lamp = 0.53 * smooth((abs(t) - 4.4) / 0.9);
+    if (rail < 0.62 && abs(t) < bridgeEnd + 0.63) {
+      const lamp = 0.53 * smooth((abs(t) - (bridgeEnd - 1.07)) / 0.9);
       liftOver(
         span(t) + 1.38 + lamp,
         f,
-        smooth((0.62 - rail) / 0.45) * smooth((6.1 - abs(t)) / 0.8),
+        smooth((0.62 - rail) / 0.45) *
+          smooth((bridgeEnd + 0.63 - abs(t)) / 0.8),
       );
     }
   }

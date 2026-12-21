@@ -21,7 +21,10 @@ with sync_playwright() as pw:
         renderer.render=()=>{}
         let ms=0
         Date.now=()=>start+ms
-        const initial=scene.children.length
+        // Keepsakes stream in and out as the walker moves. The rest of
+        // the scene, including the wildlife pools, must stay bounded.
+        const sceneSize=()=>scene.children.filter(m=>!m.name.startsWith("keepsake-")).length
+        const initial=sceneSize()
         const animals=scene.children.filter(m=>m.name.startsWith("wildlife-"))
         const wings=scene.getObjectByName("wildlife-wings")
         const bow=scene.getObjectByName("wildlife-rainbow")
@@ -30,7 +33,7 @@ with sync_playwright() as pw:
           for(let i=0;i<seconds*25;i++){
             ms+=40
             tick(last+40)
-            if(scene.children.length!==initial)throw Error("Scene grew during play")
+            if(sceneSize()!==initial)throw Error("Scene grew during play")
             for(const m of animals){
               if(!m.isInstancedMesh)continue
               const b=m.instanceMatrix
@@ -85,9 +88,10 @@ with sync_playwright() as pw:
           state:{value:"running"},
           currentTime:{get:()=>(Date.now()-startTime)/1000}
         })
-        place(bridgeX(5.25),6)
+        const bank=bridgeEnd+.65
+        place(bridgeX(bank),bank)
         step(3)
-        const state={x:bridgeX(-5.25),z:-6,r:0,s:0}
+        const state={x:bridgeX(-bank),z:-bank,r:0,s:0}
         guests.set("friend",{model:partner,state,id:"friend"})
         step(4)
         const sound=await context.startRendering()

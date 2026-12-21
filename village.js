@@ -343,12 +343,12 @@ function buildVillage() {
     oval(m, gold, 0, 0.585, 0, 0.064, 0.073, 0.064);
   }
   function bridge() {
-    const step = 0.295,
+    const step = bridgeEnd / 24.5,
       angle = -Math.atan(0.3);
-    const plank = bevel(3.65, 0.177, 0.318, 0.041, 5);
+    const plank = bevel(3.65, 0.177, step * Math.sqrt(1.09) + 0.014, 0.041, 5);
     // Follow the same analytical arch used for feet and collision. The
     // planks have a cushioned edge and a darker inset at each brass stud.
-    for (let i = -18; i <= 18; i++) {
+    for (let i = -24; i <= 24; i++) {
       const z = i * step;
       const m = at(
         plain,
@@ -356,7 +356,9 @@ function buildVillage() {
         span(z),
         z,
         angle,
-        0.306 * sin(0.294 * z),
+        Math.atan(
+          (span(z - step / 2) - span(z + step / 2)) / (step * Math.sqrt(1.09)),
+        ),
       );
       put(
         m,
@@ -391,13 +393,13 @@ function buildVillage() {
         piping(
           plain,
           c,
-          Array.from({ length: 13 }, (_, i) => rail((i - 6) * 0.885, y, d)),
+          Array.from({ length: 17 }, (_, i) => rail((i - 8) * 3 * step, y, d)),
           r,
           34,
           10,
         );
       }
-      for (let i = -9; i <= 9; i++) {
+      for (let i = -12; i <= 12; i++) {
         const z = i * step * 2,
           m = at(plain, ...rail(z, 0), angle);
         if (i % 3 === 0) {
@@ -423,7 +425,7 @@ function buildVillage() {
             [0.19, 1.095],
           ]);
           oval(m, gold, 0, 0.62, 0.148, 0.053, 0.055, 0.017);
-          if (abs(i) === 9) {
+          if (abs(i) === 12) {
             acornLamp(at(m, 0, 1.118, 0));
             const box = at(m, s * 0.345, 0.23, 0, (PI * s) / 2);
             board(box, espresso, 0, -0.093, -0.061, 0.292, 0.116, 0.451, 0.05);
