@@ -238,10 +238,11 @@ const valleyEditor = (() => {
     sheet.hidden = false;
     menu.replaceChildren();
     const bar = element(menu, "div", "ve-heading");
-    element(bar, "h2", "", title).id = "ve-heading";
-    button(bar, "Close", dismiss, "close", "ve-cream", true).focus({
-      preventScroll: true,
-    });
+    const heading = element(bar, "h2", "", title);
+    heading.id = "ve-heading";
+    heading.tabIndex = -1;
+    button(bar, "Close", dismiss, "close", "ve-cream", true);
+    heading.focus({ preventScroll: true });
   }
   function dismiss() {
     if (sheet.hidden) return;

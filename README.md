@@ -203,6 +203,7 @@ The additional graphics and quick room tests use Python Playwright and Chromium.
 - `python tests/interior.py` checks room crossings and both flights of stairs. `python tests/piano.py` exercises the full keyboard, touch chords, sustain, duet notes and simulated MIDI input.
 - `python tests/album.py` imports a rotated phone picture and tests the attic board. `python tests/scrapbook.py` checks mobile editing, saving and shared changes.
 - `python tests/calls.py` checks Walk and Talk, joining, switching friends, split-screen controls, rotation and cleanup with simulated media. Set `CALL_VIEWS` to an output folder for screenshots.
+- `python tests/interface.py` checks menu spacing, tap targets, clipping, safe areas and scrolling at seven phone, tablet and desktop sizes. It runs locally with simulated valley data.
 - `python tests/touch.py` checks portrait and landscape controls, full-screen artwork and name tags with emulated touch input and phone safe areas. Set `TOUCH_VIEWS` to an output folder to save screenshots.
 - `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and name tags when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.

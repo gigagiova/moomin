@@ -68,7 +68,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 42px;
+  min-height: var(--tap);
   font-size: 14px;
   line-height: 1.15;
   font-weight: 900;
@@ -90,7 +90,8 @@
   stroke-linejoin: round;
 }
 #scrapbook .sb-round {
-  width: 42px;
+  width: var(--tap);
+  flex-shrink: 0;
   border-radius: 50%;
   padding: 0;
 }
@@ -249,7 +250,7 @@
 .sb-nav {
   grid-area: nav;
   padding: 0 16px;
-  gap: 3px;
+  gap: 4px;
   justify-content: center;
 }
 .sb-nav > :first-child {
@@ -476,7 +477,7 @@
 
 @media (max-width: 380px), (max-height: 680px) {
   .sb-main {
-    grid-template-rows: 58px minmax(0, 1fr) 48px 114px;
+    grid-template-rows: 60px minmax(0, 1fr) 54px 116px;
   }
   .sb-toolbar {
     margin: 0 8px;
@@ -487,6 +488,9 @@
   .sb-header {
     padding: 0 7px;
     gap: 2px;
+  }
+  #scrapbook .sb-header .sb-green {
+    min-width: var(--tap);
   }
   #scrapbook .sb-nav .sb-cream,
   #scrapbook .sb-header .sb-green {
@@ -502,7 +506,7 @@
     gap: 12px;
   }
 }
-@media (max-width: 339px) {
+@media (max-width: 339px), (orientation: landscape) and (max-width: 680px) {
   .sb-status {
     font-size: 10px;
   }
@@ -526,7 +530,7 @@
     width: min(800px, var(--x-room));
   }
   .sb-main {
-    grid-template-columns: minmax(0, 1fr) min(51%, 372px);
+    grid-template-columns: minmax(0, 1fr) clamp(294px, 51%, 372px);
     grid-template-areas: "stage head" "stage nav" "stage tools";
     grid-template-rows: minmax(58px, 1fr) minmax(48px, 0.9fr) minmax(
         113px,

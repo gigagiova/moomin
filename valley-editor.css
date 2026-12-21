@@ -26,6 +26,9 @@
 #valley-editor:has(.ve-shade:not([hidden])) {
   z-index: 2;
 }
+#valley-editor :is(.ve-top, .ve-dock)[inert] {
+  visibility: hidden;
+}
 .talking #valley-editor {
   --ve-top: 9px;
 }
@@ -299,6 +302,12 @@
   max-height: 100%;
   padding: 14px;
 }
+.ve-heading h2:focus {
+  outline: none;
+}
+#valley-editor .ve-heading button {
+  border-radius: 50%;
+}
 .ve-menu p {
   margin: 0;
   text-align: center;
@@ -314,17 +323,21 @@
 }
 .ve-heading h2 {
   margin: 0;
+  text-align: left;
   font: 400 clamp(18px, 5.5cqw, 25px)/1.15 var(--heading);
 }
 .ve-list,
 .ve-destinations {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  gap: 8px;
-  padding: 3px 3px 6px;
+  gap: 11px 9px;
+  padding: 4px 4px 7px;
+  scrollbar-width: thin;
+  scrollbar-color: #ceaa77 transparent;
 }
 #valley-editor :is(.ve-list, .ve-destinations) button {
   padding: 8px 4px;
@@ -338,10 +351,24 @@
   font-size: 14px;
   box-shadow: 0 2px #d4ae73;
 }
+.ve-destinations {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#valley-editor .ve-destinations .ve-player {
+  grid-column: 1 / -1;
+  min-height: 52px;
+  flex-direction: row;
+}
+.ve-player .ve-icon {
+  width: 32px;
+  height: 32px;
+}
 #valley-editor .ve-list small {
   color: #87633e;
 }
 .ve-icon {
+  /* Each atlas cell must stay square, even inside a shallow grid row. */
+  flex: none;
   display: grid;
   place-items: center;
   width: 47px;
@@ -406,11 +433,11 @@
     padding: 6px 9px;
   }
   .ve-menu {
-    padding: 9px;
+    padding: 12px;
   }
   .ve-list,
   .ve-destinations {
-    gap: 5px;
+    gap: 9px 7px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #valley-editor .ve-find {
@@ -449,17 +476,42 @@
     height: 24px;
   }
   .ve-menu {
-    padding: 9px;
+    width: min(696px, 100%);
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .ve-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(103px, 100%), 1fr));
+  }
+  .ve-heading {
+    padding-bottom: 6px;
+  }
+  .ve-list .ve-icon {
+    width: 36px;
+    height: 36px;
   }
   #valley-editor .ve-list button {
+    padding-block: 5px;
+    gap: 2px;
     font-size: 13px;
-    min-height: 78px;
+    min-height: 80px;
   }
-  #valley-editor .ve-actions .ve-green {
-    min-height: 42px;
-  }
+
   #valley-editor .ve-go {
     min-height: 48px;
+  }
+}
+@container editor (height < 504px) and (width >= 630px) {
+  .ve-destinations {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #valley-editor .ve-destinations .ve-player {
+    grid-column: auto;
+    flex-direction: column;
+  }
+  .ve-player .ve-icon {
+    width: 47px;
+    height: 47px;
   }
 }
 @container editor (height < 504px) and (width < 410px) {

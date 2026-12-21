@@ -68,7 +68,7 @@ const activities = (() => {
   }
   const action = (title, fn, cls = "") =>
     button(body, title, "", fn, cls || "primary");
-  const grid = () => node("div", "", "book-grid");
+  const grid = (variant = "") => node("div", "", "book-grid " + variant);
   const hint = (text) => node("p", text, "book-hint");
   function release() {
     inboxOpen = false;
@@ -90,7 +90,7 @@ const activities = (() => {
     $("#book-back").onclick = () => back?.();
     if (!dialog.open) dialog.showModal();
     dialog.querySelector(".book-scroll").scrollTop = 0;
-    $("#book-close").focus({ preventScroll: true });
+    $("#book-title").focus({ preventScroll: true });
   }
   function close() {
     release();
@@ -151,7 +151,7 @@ const activities = (() => {
     if (life.room) action("Arrange furniture", go(arranger.open));
     else if (!life.mode) action("Shape the valley", go(valleyEditor.open));
     if (life.room) {
-      const g = grid();
+      const g = grid("tasks");
       for (const s of life.model.spots)
         button(
           g,
@@ -161,25 +161,23 @@ const activities = (() => {
           "local-task",
         );
     }
-    const g = grid();
+    const g = grid(life.room || life.mode ? "" : "tiles");
     button(
       g,
       life.room ? "Change room" : "Visit home",
       "🏡",
       life.room ? house : go(() => life.goto("house")),
     );
+    button(g, "Adventures", "🌼", adventures);
+    button(g, "Together", "💞", () => together());
     button(
       g,
       "Mailbox" + (diary.unread() ? " · " + diary.unread() : ""),
       "💌",
       () => mailbox(),
     ).lastElementChild.className = "mailbox-label";
-    if (!life.room && !life.mode)
-      button(g, "Arrange garden", "🪴", go(arranger.open));
-    button(g, "Together", "💞", () => together());
-    button(g, "Adventures", "🌼", adventures);
-    button(g, "Take a photo", "📷", cameraShot);
     button(g, "Scrapbook", "📖", () => album());
+    button(g, "Take a photo", "📷", cameraShot);
     button(g, "Wardrobe", "🎀", wardrobe);
     button(
       g,
@@ -187,6 +185,8 @@ const activities = (() => {
       life.room ? "🪴" : "🌱",
       life.room ? decorate : garden,
     );
+    if (!life.room && !life.mode)
+      button(g, "Arrange garden", "🪴", go(arranger.open));
     if (life.room)
       action(
         "Step outside",
@@ -194,13 +194,11 @@ const activities = (() => {
         "paper-link",
       );
     if (!diary.shared)
-      hint(
-        "Quick room · This visit’s keepsakes stay on this device until you leave. Enter a shared valley to save them together.",
-      );
+      hint("Quick room · Use a shared valley to keep your changes.");
   }
   function house() {
     open(diary.decor.houseName || "Our house");
-    const g = grid();
+    const g = grid("tiles");
     for (const [id, title] of Object.entries(life.rooms)) {
       const b = button(
         g,
@@ -264,43 +262,37 @@ const activities = (() => {
       select(title, values, d[key], (i) => diary.set(key, i));
     choose("wallpaper", "Wallpaper", ["Honey", "Mint", "Blush"]);
     choose("furniture", "Furniture", ["Sage", "Rose", "Sky"]);
-    action("Arrange furniture", go(arranger.open));
     choose("rug", "Rug", ["Cider", "Lagoon", "Lilac"]);
     choose("curtains", "Curtains", ["Peach", "Fern", "Iris"]);
     choose("bedding", "Bedding", ["Petal", "Sky", "Apple"]);
-    action(
+    const links = grid("links");
+    const option = (title, fn) => button(links, title, "", fn);
+    option("Arrange furniture", go(arranger.open));
+    option(
       d.anniversary ? "Put away the hearts" : "Hang anniversary hearts",
       async () => {
         await diary.set("anniversary", !d.anniversary);
         decorate();
       },
-      "paper-link",
     );
-    action(
-      "Name your house",
-      () =>
-        written(
-          "House name",
-          "Our little house",
-          32,
-          d.houseName || "",
-          async (value) => {
-            await diary.set("houseName", value);
-            house();
-          },
-          decorate,
-        ),
-      "paper-link",
+    option("Name your house", () =>
+      written(
+        "House name",
+        "Our little house",
+        32,
+        d.houseName || "",
+        async (value) => {
+          await diary.set("houseName", value);
+          house();
+        },
+        decorate,
+      ),
     );
     if (d.frame)
-      action(
-        "Take down the photo",
-        async () => {
-          await diary.set("frame", "");
-          decorate();
-        },
-        "paper-link",
-      );
+      option("Take down the photo", async () => {
+        await diary.set("frame", "");
+        decorate();
+      });
     action("Done", close);
   }
   function written(
@@ -382,7 +374,7 @@ const activities = (() => {
       const inbox = node("div");
       studio.album(inbox, rows, null, erase);
     } else hint("Leave a little something for their next walk.");
-    const g = grid();
+    const g = grid("tiles");
     for (const kind of [
       "letter",
       "note",
@@ -741,7 +733,7 @@ const activities = (() => {
   }
   function adventures() {
     open("Out for a walk");
-    const g = grid();
+    const g = grid("tiles");
     const jump = (title, icon, run) => button(g, title, icon, go(run));
     jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
       life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),

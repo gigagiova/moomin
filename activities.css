@@ -85,129 +85,174 @@ footer.touch-only {
   max-width: min(280px, 86vw);
 }
 #daybook {
-  --book-h: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
-  position: fixed;
-  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  margin: auto;
+  --book-width: 486px;
+  --tile-gap: clamp(8px, 2.5vw, 12px);
+  width: min(
+    var(--book-width),
+    100vw - var(--safe-right) - var(--safe-left) - 24px
+  );
   overflow: hidden;
-  padding: 15px 13px 19px;
-  max-width: none;
-  width: min(462px, 100vw - var(--safe-right) - var(--safe-left) - 24px);
-  max-height: var(--book-h);
+  padding: 18px 0 16px;
 }
-#daybook .book-scroll {
-  overflow: auto;
-  overscroll-behavior: contain;
-  max-height: calc(var(--book-h) - 38px);
-  padding: 0 clamp(8px, 3vw, 16px) 11px;
-  scrollbar-color: #ceaa77 transparent;
-  scrollbar-width: thin;
+#daybook[open] {
+  display: flex;
+  flex-direction: column;
 }
 #daybook header {
-  position: sticky;
-  z-index: 3;
-  top: 0;
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+  gap: 5px;
   align-items: center;
-  padding: 6px 0 10px;
-  margin-bottom: 8px;
-  background: linear-gradient(#fffbed 75%, #fff9e8ef 90%, transparent);
+  margin: 0 var(--gutter) 8px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px dashed #e2c99e;
 }
 #book-title {
   grid-column: 2;
   margin: 0;
-  font: 400 clamp(22px, 6.6vw, 29px)/1.07 var(--heading);
+  font: 400 clamp(21px, 6.4vw, 29px)/1.1 var(--heading);
   overflow-wrap: anywhere;
-  letter-spacing: -0.4px;
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+#daybook .book-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px var(--gutter) 13px;
+  scrollbar-color: #ceaa77 transparent;
+  scrollbar-width: thin;
+}
+#book-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--stack);
+  align-items: start;
+}
+#book-body > * {
+  min-width: 0;
+  margin-block: 0;
 }
 #daybook header button,
 #daybook .book-grid button,
 #daybook .swatches button,
-#daybook #book-body > button {
+#book-body > button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 0;
+  min-height: var(--tap);
   height: auto;
-  min-height: 44px;
-  padding: 8px;
-  line-height: 1.16;
+  border-radius: 16px;
+  padding: 8px 6px;
+  line-height: 1.18;
   font-weight: 900;
   overflow-wrap: anywhere;
-  touch-action: manipulation;
+  text-wrap: balance;
+  background-color: #f0e2c6;
 }
 #daybook header button {
-  background: #ebd9b670;
+  background: #f1e4c9;
+  width: var(--tap);
   border-radius: 50%;
-  width: 42px;
-  min-height: 42px;
-  align-self: start;
 }
-#daybook #book-body > button {
-  margin-top: 14px;
-  min-height: 50px;
+#book-body > button {
+  width: 100%;
+  min-height: 48px;
+  font-size: 16px;
+  padding: 12px;
 }
-#daybook #book-body > .paper-link {
-  background: #f0e2c6;
-  min-height: 45px;
+#book-body > .primary {
+  font-size: 17px;
+  border-radius: 19px;
 }
 #daybook .book-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 10px;
-  margin-bottom: 16px;
+  gap: calc(var(--tile-gap) + 2px) var(--tile-gap);
 }
 #daybook .book-grid button {
   flex-direction: column;
-  min-height: 81px;
+  min-height: 78px;
   color: #305248;
-  font-size: 16px;
-  border: 1px solid #ead3ae;
-  background: linear-gradient(160deg, #fffff6, #f9ebce);
+  font-size: clamp(14px, 3.8vw, 16px);
+  border: 1px solid #e8d2aa;
+  background: linear-gradient(155deg, #fffff8, #f9ebce);
   box-shadow:
     inset 0 2px 1px #fff,
     0 3px #ddc19d,
     0 5px 6px #663e1712;
 }
-#daybook .book-grid button:nth-child(4n + 2),
-#daybook .book-grid button:nth-child(4n + 3) {
-  background: linear-gradient(160deg, #fffff6, #f8e0d1);
+#daybook .book-grid:where(:not(.tiles)) > :where(:last-child:nth-child(odd)) {
+  grid-column: 1/-1;
+  flex-direction: row;
+  min-height: 50px;
 }
 #daybook .seal {
-  font-size: 27px;
+  flex: none;
+  line-height: 1.1;
+  font-size: 29px;
   filter: drop-shadow(0 2px 1px #99552129);
 }
-#daybook .book-grid button.local-task {
-  min-height: 48px;
+#daybook .book-grid .local-task,
+#daybook .tasks + .book-grid button,
+#daybook .book-grid.links button {
   flex-direction: row;
-  background: #dfede1;
-  border-color: #acc8b2;
+  min-height: 50px;
+  padding: 8px;
+}
+#daybook .book-grid .local-task {
+  background: linear-gradient(#edf6e9, #dcecdc);
+  border-color: #bbcdb3;
   box-shadow: 0 3px #b6c8a9;
 }
+#daybook .tasks + .book-grid .seal {
+  font-size: 23px;
+}
 #daybook .local-task .seal {
-  color: #bb7946;
+  color: #b77836;
   font-size: 15px;
+}
+/* Keep groups of six or nine in complete rows. The icon and label
+   occupy consistent tracks even when a label needs two lines. */
+#daybook .book-grid.tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+}
+#daybook .tiles > button {
+  grid-column: auto;
+  flex-direction: column;
+  min-height: 92px;
+  padding: 11px 3px 8px;
+}
+#daybook .tiles > button > :last-child {
+  min-height: 2.36em;
+  display: grid;
+  place-items: center;
 }
 #daybook .swatches {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  border: none;
-  padding: 0;
-  margin: 0 0 18px;
-  min-width: 0;
+  gap: 7px;
 }
 #daybook .swatches legend {
+  margin: 0;
   text-align: left;
-  padding: 0 0 5px;
-  font-weight: 950;
+  padding: 0 0 6px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #405f51;
 }
 #daybook .swatches button {
-  font-size: 15px;
+  font-size: clamp(13px, 3.8vw, 15px);
   border-radius: 14px;
   padding: 6px 3px;
+  gap: 4px;
+}
+#daybook .book-grid.links button {
+  background: #f0e2c6;
+  box-shadow: none;
+  border: none;
 }
 #daybook .book-grid button.book-selected,
 #daybook .swatches button[aria-pressed="true"] {
@@ -219,19 +264,76 @@ footer.touch-only {
 }
 .book-hint,
 #book-error {
-  margin: 8px 0 15px;
-  font-size: 15px;
+  margin: 0;
+  font-size: 14px;
+  color: #526858;
   line-height: 1.4;
   font-weight: 750;
+  text-wrap: pretty;
 }
 #book-error {
   color: #993442;
-  margin-top: 18px;
+  margin-top: 12px;
+}
+@media (max-width: 362px) {
+  #daybook {
+    --tile-gap: 6px;
+    --gutter: 18px;
+  }
+  #daybook .book-grid button {
+    font-size: 13px;
+    padding-inline: 2px;
+  }
+}
+@media (min-width: 500px) and (max-height: 520px) {
+  #daybook {
+    --book-width: 682px;
+    --stack: 11px;
+    --tile-gap: 8px;
+    --gutter: 20px;
+    padding-block: 13px;
+  }
+  #daybook header {
+    margin-bottom: 4px;
+    padding-bottom: 5px;
+  }
+  #book-title {
+    font-size: 22px;
+  }
+  #daybook .book-grid > button {
+    min-height: 46px;
+    padding: 6px;
+    flex-direction: row;
+    font-size: 14px;
+  }
+  #daybook .book-scroll {
+    padding-bottom: 8px;
+  }
+  #book-body > button {
+    min-height: var(--tap);
+    padding-block: 10px;
+  }
+  #daybook .tasks + .book-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #daybook .swatches {
+    grid-template-columns: minmax(100px, 0.9fr) repeat(3, minmax(0, 1fr));
+    align-items: center;
+  }
+  #daybook .swatches legend {
+    float: left;
+    padding: 0;
+  }
+  #daybook .tiles > button > :last-child {
+    min-height: 0;
+  }
+  #daybook .book-grid:not(.tasks) .seal {
+    font-size: 23px;
+  }
 }
 :is(#daybook, #scrapbook) .stationery {
   display: block;
   width: 100%;
-  margin-top: 11px;
   padding: 12px 14px;
   background: #fffff6;
   color: var(--evergreen);
@@ -309,14 +411,6 @@ footer.touch-only {
     bottom: calc(var(--pad-y) + var(--pad) * 0.22 + 190px);
   }
 }
-@media (max-width: 370px) {
-  #daybook .book-grid button {
-    font-size: 14px;
-  }
-  #daybook .swatches button {
-    font-size: 13px;
-  }
-}
 /* The room picker stays clear of both the portrait and the call controls. */
 .in-call #floor-label {
   top: calc(var(--safe-top) + var(--portrait-h) + 35px);
@@ -345,19 +439,6 @@ footer.touch-only {
     top: calc(var(--safe-top) + 76px);
     padding-inline: 8px;
     font-size: 14px;
-  }
-}
-@media (max-height: 500px) {
-  #daybook .book-grid {
-    gap: 9px;
-  }
-  #daybook .book-grid button {
-    min-height: 57px;
-    flex-direction: row;
-    font-size: 14px;
-  }
-  #daybook .book-grid .seal {
-    font-size: 22px;
   }
 }
 #daybook .swatches button[style*="--fabric"]::before {
@@ -400,6 +481,7 @@ footer.touch-only {
   left: calc(var(--call-w) + var(--safe-left));
   right: var(--safe-right);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   gap: 10px;
   pointer-events: none;
@@ -429,7 +511,7 @@ footer.touch-only {
   padding: 7px;
   gap: 6px;
   border-radius: 26px;
-  width: min(530px, 96%);
+  width: min(530px, 100% - 18px);
 }
 .arrange-tools button,
 #piece {
@@ -479,6 +561,9 @@ footer.touch-only {
     gap: 4px;
     padding: 6px;
   }
+  .arrange-tools button {
+    min-width: var(--tap);
+  }
   .arrange-tools button span {
     display: none;
   }
@@ -486,22 +571,21 @@ footer.touch-only {
     padding: 8px 12px;
   }
   #piece {
-    font-size: 14px;
     padding-inline: 5px;
+    text-overflow: ellipsis;
   }
 }
 @media (max-height: 510px) {
   #arrange {
-    gap: 4px;
-    bottom: calc(var(--safe-bottom) + 6px);
+    gap: 7px;
+    bottom: calc(var(--safe-bottom) + 9px);
   }
   #move-hint {
     font-size: 12px;
     padding: 2px 12px;
   }
-  .arrange-tools button,
-  #piece {
-    min-height: 37px;
+  .arrange-tools {
+    padding: 5px;
   }
 }
 
@@ -546,7 +630,7 @@ footer.touch-only {
 }
 #piano header {
   gap: clamp(5px, 1.45vw, 13px);
-  padding: 0 1px 5px;
+  padding: 1px 3px 8px;
 }
 #piano-title {
   gap: 5px;
@@ -567,7 +651,7 @@ footer.touch-only {
   box-shadow:
     inset 0 2px 3px #18373277,
     0 1px #acd5b0aa;
-  border-radius: 18px;
+  border-radius: 26px;
   margin: 0 auto 8px;
 }
 #piano-octave {
@@ -577,8 +661,8 @@ footer.touch-only {
 #piano button {
   display: grid;
   place-items: center;
-  height: 35px;
-  width: 35px;
+  height: var(--tap);
+  width: var(--tap);
   margin: 0;
   background: #fff6d8;
   color: #275548;
@@ -603,7 +687,7 @@ footer.touch-only {
 }
 #piano #piano-sound {
   width: 100%;
-  height: 34px;
+  height: var(--tap);
   margin-bottom: 8px;
   font-size: 15px;
   border-radius: 20px;
@@ -820,10 +904,6 @@ footer.touch-only {
   #piano-title img {
     display: none;
   }
-  #piano header button {
-    width: 34px;
-    height: 34px;
-  }
   #piano header {
     gap: 5px;
   }
@@ -843,7 +923,7 @@ footer.touch-only {
 }
 @media (max-width: 350px) {
   #piano-title {
-    font-size: 16px;
+    font-size: 15px;
   }
   #piano #piano-sustain {
     gap: 3px;
@@ -857,7 +937,7 @@ footer.touch-only {
     padding: 4px 8px 9px;
   }
   #piano header {
-    padding-bottom: 4px;
+    padding-bottom: 6px;
   }
   #piano-title {
     font-size: 20px;
@@ -865,10 +945,6 @@ footer.touch-only {
   #piano-range {
     padding: 2px;
     margin-bottom: 6px;
-  }
-  #piano-range button {
-    height: 29px;
-    width: 31px;
   }
   #piano-map {
     height: 24px;
@@ -1048,7 +1124,7 @@ footer.touch-only {
 }
 #puzzle-tray header {
   display: grid;
-  grid-template-columns: 38px 1fr 38px;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
   align-items: center;
   gap: 3px;
 }
@@ -1094,8 +1170,8 @@ footer.touch-only {
 }
 #puzzle-tray header button {
   border-radius: 50%;
-  width: 37px;
-  height: 37px;
+  width: var(--tap);
+  height: var(--tap);
   display: grid;
   place-items: center;
   font: 900 25px/1 Nunito;
@@ -1134,8 +1210,8 @@ footer.touch-only {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: clamp(9px, 2vw, 16px);
-  padding-bottom: 6px;
+  gap: 18px clamp(10px, 3vw, 16px);
+  padding-bottom: 8px;
 }
 .box-0 {
   --lid: #536a97;
@@ -1202,7 +1278,7 @@ footer.touch-only {
   pointer-events: none;
 }
 .toy-lid {
-  height: clamp(55px, calc(var(--height) * 0.155), 119px);
+  height: clamp(50px, calc(var(--height) * 0.139), 112px);
   width: 100%;
   max-width: 100%;
   filter: drop-shadow(0 3px 1px #48372c52);
@@ -1216,8 +1292,10 @@ footer.touch-only {
   transform: rotate(-4deg);
 }
 .game-levels {
-  display: flex;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 340px);
+  gap: 4px;
   border-radius: 22px;
   background: #8e694128;
   padding: 4px;
@@ -1227,9 +1305,9 @@ footer.touch-only {
   box-shadow: none;
   background: none;
   border-color: transparent;
-  padding-inline: clamp(10px, 4vw, 22px);
+  padding-inline: 5px;
   font-size: 15px;
-  min-height: 34px;
+  min-height: var(--tap);
 }
 .game-levels button[aria-pressed="true"],
 #puzzle-table .game-primary {
@@ -1701,7 +1779,7 @@ footer.touch-only {
   #puzzle-table .game-tools button {
     font-size: 13px;
     min-width: 40%;
-    min-height: 31px;
+    min-height: 40px;
   }
   .vault-case {
     height: var(--edge-size);
@@ -1749,10 +1827,10 @@ footer.touch-only {
 }
 @media (max-height: 350px) and (min-aspect-ratio: 6/5) {
   #puzzle-table {
-    --gap: 4px;
+    --gap: 5px;
   }
   .game-box {
-    padding-block: 10px;
+    padding-block: 9px;
   }
   .vault-fruit button {
     max-width: 37px;

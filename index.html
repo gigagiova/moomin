@@ -189,7 +189,7 @@
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="Leave blank to create a room"
+                placeholder="Blank for a new room"
                 maxlength="32"
               />
             </span>
@@ -470,7 +470,7 @@
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>
-        <h2 id="room-title">Your room</h2>
+        <h2 id="room-title" tabindex="-1" autofocus>Your room</h2>
         <p id="status"></p>
         <button id="meet" class="primary" hidden>Find my friends</button>
         <button id="stop" hidden>Stop sharing camera &amp; mic</button>
@@ -522,24 +522,24 @@
       </form>
     </dialog>
     <dialog id="daybook" class="paper" aria-labelledby="book-title">
+      <header>
+        <button
+          id="book-back"
+          type="button"
+          aria-label="Back to the valley book"
+        >
+          <svg viewBox="0 0 24 24" class="icon">
+            <path d="M3 5q5-2 9 1q4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14" />
+          </svg>
+        </button>
+        <h2 id="book-title" tabindex="-1"></h2>
+        <button type="button" id="book-close" aria-label="Close book">
+          <svg viewBox="0 0 24 24" class="icon">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </header>
       <div class="book-scroll">
-        <header>
-          <button
-            id="book-back"
-            type="button"
-            aria-label="Back to the valley book"
-          >
-            <svg viewBox="0 0 24 24" class="icon">
-              <path d="M3 5q5-2 9 1q4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14" />
-            </svg>
-          </button>
-          <h2 id="book-title"></h2>
-          <button type="button" id="book-close" aria-label="Close book">
-            <svg viewBox="0 0 24 24" class="icon">
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </header>
         <div id="book-body"></div>
         <p id="book-error" role="alert" hidden></p>
       </div>
