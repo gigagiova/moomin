@@ -188,6 +188,7 @@ function removeGuest(id) {
   const g = guests.get(id);
   if (!g) return;
   arranger.release(id);
+  piano.release(id);
   guests.delete(id);
   g.destroy();
   g.model.root.visible = false;
@@ -248,6 +249,12 @@ function onPacket(id, d) {
   const guest = guests.get(id);
   if (!guest) return;
   if (d.kind === "arrange") return arranger.receive(id, d);
+  if (d.kind === "piano") {
+    if (!piano.receive(guest, d)) return;
+    if (hosting)
+      broadcast({ kind: "piano", from: id, note: d.note, down: d.down }, id);
+    return;
+  }
   if (d.kind === "household") {
     diary.incoming();
     return;
@@ -295,6 +302,8 @@ function onPacket(id, d) {
     if (d.h?.room || d.h?.mode) guest.model.water = swimming.make();
     else swimming.reset(guest.model);
   }
+  if (guest.state?.h?.room === "lounge" && d.h?.room !== "lounge")
+    piano.release(id);
   guest.state = d;
   focusGuest();
   if (!hosting && id === link.peer && arrivalSlot) {

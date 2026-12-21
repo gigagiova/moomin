@@ -14,6 +14,7 @@ const life = (() => {
     sofa: "Sit together",
     fireplace: "Fireplace",
     record: "Record player",
+    piano: "Play piano",
     bed: "Sleep",
     bedside: "Bedside note",
     wardrobe: "Wardrobe",
@@ -142,7 +143,8 @@ const life = (() => {
     if (!model) return;
     for (const [a, obj] of Object.entries(suites))
       obj.arrange(roomPlan.layout(a, diary.decor));
-    if (seat >= 0 && model.seats[seat]) {
+    if (pose === "piano") atPiano();
+    else if (seat >= 0 && model.seats[seat]) {
       here().fromArray(model.seats[seat]);
       me.root.rotation.y = model.seatAngles[seat] + (pose === "sleep" ? 0 : PI);
     } else if (!interiorOK(here().x, here().z)) warp(here().x, here().z);
@@ -279,6 +281,7 @@ const life = (() => {
   }
   function reset() {
     if (!session) return;
+    piano.reset();
     arranger.reset();
     yard?.dispose();
     yard = null;
@@ -356,6 +359,7 @@ const life = (() => {
     if (peer && to) broadcast({ kind: "gesture", to, action, gesture: kind });
   }
   function stop(tell = true) {
+    if (pose === "piano") piano.close();
     if (relation && tell) sendGesture("stop", relation.id, relation.kind);
     relation = null;
     if (seat >= 0 && standing) {
@@ -383,6 +387,7 @@ const life = (() => {
   }
   function travel(dest = "", x = porch.x, z = porch.z) {
     if (dest && !Object.hasOwn(rooms, dest)) return;
+    if (room === "lounge") piano.reset();
     arranger.close();
     stop();
     mode = "";
@@ -537,6 +542,21 @@ const life = (() => {
   }
   function face(p) {
     me.root.rotation.y = Math.atan2(here().x - p.x, here().z - p.z);
+  }
+  function atPiano() {
+    const spot = model.spots.find((s) => s.id === "piano");
+    // Leave the other half of the keys free for a duet.
+    let offset = me === mammaModel ? 0.305 : -0.305;
+    for (const g of guests.values()) {
+      if (g.state?.h?.room !== "lounge" || g.state.h.pose !== "piano") continue;
+      const side =
+        (g.state.x - spot.x) * cos(spot.angle) -
+        (g.state.z - spot.z) * sin(spot.angle);
+      offset = side > 0 ? -0.305 : 0.305;
+      break;
+    }
+    warp(spot.x + cos(spot.angle) * offset, spot.z - sin(spot.angle) * offset);
+    me.root.rotation.y = spot.angle;
   }
   function fly() {
     const balcony = room === "balcony";
@@ -705,6 +725,7 @@ const life = (() => {
       warm.target.position.set(camX, camY, 0);
       camZ += (p.z * 0.34 - camZ) * q;
       const scale = clamp(zoom / view.distance, 0.77, 1.21);
+      if (pose === "piano") return piano.frame();
       camera.position.set(
         camX,
         camY + 5.25 * scale + 0.32,
@@ -791,7 +812,8 @@ const life = (() => {
     if (room) {
       stage.background.set(0x6da391).lerp(rgb(0x263555), night);
       for (const obj of Object.values(suites)) obj.move(t, night);
-      if (room === "lounge" && diary.decor.playing) valleySounds.record();
+      if (room === "lounge" && diary.decor.playing && !piano.playing)
+        valleySounds.record();
     }
     objects(t);
     if (t > nearTimer) {
@@ -823,6 +845,7 @@ const life = (() => {
         "row",
         "eat",
         "paint",
+        "piano",
       ].includes(d.pose) &&
       (!d.mode || (!d.room && d.mode === d.pose)) &&
       Number.isInteger(d.seat) &&
@@ -1028,6 +1051,7 @@ const life = (() => {
     }
     if (room) {
       for (const s of model.spots) consider(s.id, s, s.r);
+      if (option?.id === "piano") return option;
       consider("out", { x: centres(room), z: 2.82 }, 0.6);
     } else {
       consider("home", porch, 2.38);
@@ -1089,6 +1113,11 @@ const life = (() => {
         return travel();
       case "launch":
         return fly();
+      case "piano":
+        if (room !== "lounge" || arranger.active) return;
+        act("piano");
+        atPiano();
+        return piano.open();
       case "sofa":
       case "bed":
         return chair(id);

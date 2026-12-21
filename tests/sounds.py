@@ -82,6 +82,11 @@ with sync_playwright() as pw:
           guests.clear()
         })
         me=player
+        // A held middle C, then a soft damper release in the shared mix.
+        now=25
+        const release=valleySounds.pianoNote(60,true)
+        now=25.35
+        release()
         const audio=await context.startRendering()
         function peak(a,b,channel=1) {
           const samples=audio.getChannelData(channel).subarray(a*rate,b*rate)
@@ -95,6 +100,7 @@ with sync_playwright() as pw:
         }
         return {
           beats, muted:peak(2,3)===0,
+          piano:[peak(25,25.25),peak(25.3,25.35),peak(25.8,26)],
           steps:surfaces.map((_,i)=>{
             const t=22+i
             return {walk:peak(t,t+.25), onset:peak(t,t+.008),
@@ -107,6 +113,8 @@ with sync_playwright() as pw:
         }
     }""")
     assert result["beats"] == 6, result
+    attack, held, damped = result["piano"]
+    assert 0.02 < held < attack < 0.19 and damped == 0, result["piano"]
     for step in result["steps"]:
         assert 0.002 < step["walk"] < 0.011, step
         assert step["onset"] < 0.55 * step["walk"], step

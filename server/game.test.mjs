@@ -319,3 +319,46 @@ test("arrange, undo, sit, preview another walker’s move and walk both flights"
   assert.equal(run("arranger.snapshot().yard.bench[2]"), 1);
   step("end()");
 });
+
+test("play the piano from the book, accept room notes and release all keys on leaving", (t) => {
+  const { run, step, $, click } = game(t);
+  step('life.travel("lounge");activities.main()');
+  click("Play piano");
+  step();
+  assert.ok($("#piano").open);
+  assert.equal(run("life.pose"), "piano");
+  assert.equal(run("life.nearest().id"), "piano");
+  assert.equal(
+    run("life.model.pieces.piano.getObjectByName('daisy-keys').count"),
+    25,
+  );
+  const key = (kind, code) =>
+    run(
+      'window.dispatchEvent(new KeyboardEvent("' +
+        kind +
+        '",{code:"Key' +
+        code +
+        '",bubbles:true}))',
+    );
+  key("keydown", "A");
+  key("keydown", "W");
+  assert.ok(run("piano.key(0)===1 && piano.key(1)===1 && !keys.size"));
+  key("keyup", "W");
+  $("#piano-higher").click();
+  assert.ok(run("!piano.key(0) && !piano.key(1)"));
+  assert.equal($("#piano-octave").textContent, "C5");
+  key("keydown", "D");
+  assert.equal(run("piano.key(16)"), 1);
+  run(
+    'const player=addGuest({name:"Lily",id:"lily",mamma:true});const note={kind:"piano",note:68,down:true};onPacket("lily",note)',
+  );
+  assert.equal(run("piano.key(8)"), 0);
+  run(
+    'player.state={h:{room:"lounge"}};onPacket("lily",note);onPacket("lily",{...note,note:85});onPacket("lily",{...note,down:"no",note:69})',
+  );
+  assert.ok(run("piano.key(8)===2 && !piano.key(9)"));
+  run('life.travel("kitchen");onPacket("lily",note)');
+  assert.ok(!$("#piano").open);
+  assert.ok(run("!piano.playing&&!piano.key(8)&&!piano.key(16)"));
+  run("end()");
+});

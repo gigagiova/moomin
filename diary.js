@@ -144,8 +144,8 @@ const diary = (() => {
     importPlans(plans) {
       if (current) return;
       for (const area of Object.keys(roomPlan.definitions)) {
-        if (roomPlan.valid(area, plans[area]))
-          decor["plan." + area] = plans[area];
+        const plan = roomPlan.complete(area, plans[area]);
+        if (roomPlan.valid(area, plan)) decor["plan." + area] = plan;
       }
       changed();
     },

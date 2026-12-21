@@ -936,7 +936,7 @@ h2 {
   width: 32px;
   height: 32px;
 }
-dialog button:not(#close) {
+dialog:where(.paper) button:not(#close) {
   display: block;
   width: 100%;
   height: 48px;
@@ -1180,11 +1180,11 @@ body:has(aside:not([hidden])) footer {
     margin-bottom: 5px;
     font-size: 25px;
   }
-  .touch dialog button:not(#close),
+  .touch dialog:where(.paper) button:not(#close),
   .touch dialog small {
     margin-top: 7px;
   }
-  .touch dialog button:not(#close) {
+  .touch dialog:where(.paper) button:not(#close) {
     height: 44px;
   }
   .touch .postcard {

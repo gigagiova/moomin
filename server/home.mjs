@@ -84,7 +84,15 @@ export async function homeAPI(
     ]);
     return reply({
       decor: Object.fromEntries(
-        decor.results.map((s) => [s.name, JSON.parse(s.value)]),
+        decor.results.map((s) => {
+          const value = JSON.parse(s.value);
+          return [
+            s.name,
+            s.name === "plan.lounge"
+              ? roomPlan.complete("lounge", value)
+              : value,
+          ];
+        }),
       ),
       items: notes.results,
       strokes: lines.results.map((s) => JSON.parse(s.stroke)),
@@ -113,7 +121,7 @@ export async function homeAPI(
         key,
       ).first();
       const plan = row
-        ? JSON.parse(row.value)
+        ? roomPlan.complete(area, JSON.parse(row.value))
         : roomPlan.layout(area, {
             layout: Number(
               (

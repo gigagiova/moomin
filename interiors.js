@@ -428,14 +428,12 @@ function makeInterior(room, decor = {}) {
     draw();
     parent = root;
     local.set(id, {
-      targets: spots
-        .slice(start)
-        .map((spot) => ({
-          spot,
-          point: xyz(spot.x, 0, spot.z),
-          pin: spot.pin?.clone(),
-          angle: spot.angle,
-        })),
+      targets: spots.slice(start).map((spot) => ({
+        spot,
+        point: xyz(spot.x, 0, spot.z),
+        pin: spot.pin?.clone(),
+        angle: spot.angle,
+      })),
       chairs: seats
         .slice(chair)
         .map((p, i) => ({ point: xyz(...p), index: i + chair })),
@@ -1087,6 +1085,175 @@ function makeInterior(room, decor = {}) {
       );
     }
   }
+  function upright() {
+    target("piano", 0, 0.81, 1.12);
+    grounding(0, -0.02, 1.04, 0.51);
+    // A little painted spinet with a bowed crown, turned legs and brass toes.
+    box(accent, 0, 0.62, -0.197, 1.84, 1.08, 0.54, 0.1);
+    box(upholstery, 0, 0.598, -0.139, 1.75, 0.938, 0.5, 0.091);
+    box(caramel, 0, 0.126, -0.185, 1.88, 0.128, 0.572, 0.056);
+    for (const s of [-1, 1]) {
+      const x = s * 0.853;
+      for (const z of [-0.29, 0.322]) {
+        oval(pine, x, 0.066, z, 0.097, 0.065, 0.096);
+        oval(honey, x, 0.107, z, 0.081, 0.035, 0.08);
+      }
+      rod(accent, [x, 0.098, 0.32], [x, 0.398, 0.32], 0.05, 0.081, 12);
+      oval(upholstery, x, 0.217, 0.32, 0.073, 0.105, 0.073);
+      oval(honey, x, 0.302, 0.32, 0.078, 0.025, 0.079);
+      box(caramel, x, 0.521, 0.209, 0.154, 0.244, 0.534, 0.073);
+      box(upholstery, x, 0.56, 0.214, 0.16, 0.199, 0.53, 0.069);
+      box(accent, x, 0.826, -0.079, 0.145, 0.702, 0.378, 0.07);
+      for (const y of [0.643, 1.086])
+        oval(honey, x, y, 0.109, 0.081, 0.029, 0.03);
+      daisy(x, 0.878, 0.122, 0.073);
+      box(brass, s * 0.092, 0.118, 0.128, 0.072, 0.077, 0.24, 0.033);
+      oval(honey, s * 0.092, 0.13, 0.253, 0.057, 0.024, 0.094);
+    }
+    box(pine, 0, 0.392, 0.169, 1.912, 0.132, 0.608, 0.055);
+    box(honey, 0, 0.432, 0.191, 1.868, 0.048, 0.586, 0.021);
+    box(ink, 0, 0.477, 0.244, 1.593, 0.062, 0.46, 0.023);
+    box(rose, 0, 0.533, 0.094, 1.58, 0.056, 0.059, 0.02);
+    box(caramel, 0, 0.601, 0.063, 1.648, 0.097, 0.186, 0.032);
+    box(honey, 0, 0.626, 0.071, 1.633, 0.04, 0.183, 0.017);
+    box(upholstery, 0, 0.883, 0.002, 1.609, 0.471, 0.243, 0.069);
+    box(accent, 0, 0.878, 0.121, 1.46, 0.337, 0.055, 0.027);
+    box(caramel, 0, 1.139, -0.132, 1.942, 0.126, 0.683, 0.061);
+    box(honey, 0, 1.117, -0.129, 1.902, 0.058, 0.669, 0.028);
+    box(upholstery, 0, 1.219, -0.143, 1.91, 0.094, 0.653, 0.047);
+    oval(upholstery, 0, 1.223, -0.267, 0.684, 0.21, 0.169);
+    curve(
+      honey,
+      [
+        [-0.62, 1.248, -0.059],
+        [-0.296, 1.347, -0.088],
+        [0, 1.372, -0.09],
+        [0.296, 1.347, -0.088],
+        [0.62, 1.248, -0.059],
+      ],
+      0.02,
+      24,
+    );
+    daisy(0, 1.322, -0.047, 0.098);
+    // Scrolling stems frame the open songbook. Two raised pages meet at the spine.
+    for (const s of [-1, 1]) {
+      curve(
+        mint,
+        [
+          [s * 0.358, 0.76, 0.158],
+          [s * 0.55, 0.792, 0.16],
+          [s * 0.633, 0.916, 0.16],
+          [s * 0.535, 0.994, 0.157],
+        ],
+        0.015,
+      );
+      leafPair(s * 0.509, 0.803, 0.167, 0.075);
+      daisy(s * 0.597, 0.925, 0.18, 0.104, cream);
+      daisy(s * 0.413, 0.774, 0.17, 0.059, rose);
+      at(
+        s * 0.171,
+        0.865,
+        0.234,
+        () => {
+          box(rose, 0, 0, -0.034, 0.368, 0.393, 0.065, 0.03);
+          box(cream, 0, 0, 0.003, 0.34, 0.371, 0.038, 0.019);
+          for (let l = -2; l <= 2; l++)
+            box(0xd0a780, 0, l * 0.035, 0.024, 0.254, 0.008, 0.007, 0.003);
+          for (let i = 0; i < 2; i++) {
+            const x = (i - 0.5) * 0.135,
+              y = (i - 0.5) * s * 0.063;
+            oval(ink, x, y, 0.03, 0.024, 0.018, 0.006);
+            box(ink, x + 0.019, y + 0.047, 0.03, 0.009, 0.094, 0.008);
+          }
+        },
+        -s * 0.15,
+        -0.21,
+      );
+    }
+    box(pine, 0, 0.66, 0.232, 0.827, 0.048, 0.178, 0.024);
+    box(honey, 0, 0.673, 0.315, 0.811, 0.038, 0.036, 0.014);
+    // All keys share one draw. Lower and tint only the ones that change.
+    const keys = new T.InstancedMesh(
+      new T.BoxGeometry(1, 1, 1),
+      new T.MeshStandardMaterial({ roughness: 0.72 }),
+      25,
+    );
+    keys.name = "daisy-keys";
+    keys.castShadow = keys.receiveShadow = true;
+    parent.add(keys);
+    const last = new Int8Array(25).fill(-1),
+      matrix = new T.Matrix4(),
+      tint = new T.Color();
+    const offsets = [];
+    let whiteIndex = 0;
+    for (let i = 0; i < 25; i++) {
+      const black = [1, 3, 6, 8, 10].includes(i % 12);
+      offsets.push({ black, x: (whiteIndex - 7 - (black ? 0.5 : 0)) * 0.103 });
+      if (!black) whiteIndex++;
+    }
+    function keyPress() {
+      for (let i = 0; i < 25; i++) {
+        const held = piano.key(i);
+        if (held === last[i]) continue;
+        last[i] = held;
+        const { black, x } = offsets[i];
+        matrix
+          .makeScale(
+            black ? 0.059 : 0.098,
+            black ? 0.059 : 0.056,
+            black ? 0.231 : 0.37,
+          )
+          .setPosition(
+            x,
+            (black ? 0.58 : 0.527) - (held ? 0.02 : 0),
+            black ? 0.217 : 0.287,
+          );
+        keys.setMatrixAt(i, matrix);
+        keys.setColorAt(
+          i,
+          tint.set(held === 2 ? 0xff8e99 : held ? honey : black ? ink : white),
+        );
+        keys.instanceMatrix.needsUpdate = keys.instanceColor.needsUpdate = true;
+      }
+    }
+    keyPress();
+    callbacks.push(keyPress);
+    // A few tiny eighth notes lift off the lid with the music.
+    for (let i = 0; i < 3; i++)
+      mobile(
+        0,
+        0,
+        0,
+        () => {
+          const c = [honey, rose, cream][i];
+          oval(c, 0, 0, 0, 0.062, 0.043, 0.027);
+          rod(c, [0.046, 0, 0], [0.046, 0.173, 0], 0.014);
+          curve(
+            c,
+            [
+              [0.046, 0.173, 0],
+              [0.125, 0.125, 0],
+              [0.129, 0.09, 0],
+            ],
+            0.018,
+            6,
+          );
+        },
+        (obj) => {
+          const note = piano.flight(i),
+            t = note ? (performance.now() - note.time) / 1050 : 2;
+          obj.visible = t >= 0 && t < 1;
+          if (!obj.visible) return;
+          obj.position.set(
+            offsets[note.key].x + 0.105 * sin(t * 5 + i),
+            1.412 + t * 0.71,
+            0.23,
+          );
+          obj.rotation.z = 0.27 * sin(t * 5 + i);
+          obj.scale.setScalar(Math.sqrt(sin(PI * t)));
+        },
+      );
+  }
   function gramophone() {
     target("record", 0, 0.942);
     stand(1.241, 0.793, 0.879, upholstery, 2);
@@ -1408,6 +1575,7 @@ function makeInterior(room, decor = {}) {
   } else if (room === "lounge") {
     piece("fire", hearth, 0.96, 0.8);
     piece("sofa", settee, 1, 0.8);
+    piece("piano", upright);
     piece("music", gramophone, 1, 0.89);
     piece("tea", () => {
       grounding(0, 0, 1.05, 0.53);
@@ -1611,6 +1779,7 @@ function makeInterior(room, decor = {}) {
     const materials = new Set();
     root.traverse((obj) => {
       if (!obj.isMesh) return;
+      if (obj.isInstancedMesh) obj.dispose();
       obj.geometry.dispose();
       materials.add(obj.material);
     });

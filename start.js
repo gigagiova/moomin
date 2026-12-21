@@ -71,6 +71,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "interiors",
     "diary",
     "life",
+    "piano",
     "activities",
     "arrange",
     "walk",

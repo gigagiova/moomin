@@ -542,6 +542,21 @@
         <p id="book-error" role="alert" hidden></p>
       </div>
     </dialog>
+    <dialog id="piano" aria-labelledby="piano-title">
+      <header>
+        <h2 id="piano-title"><img src="art/daisy.svg" alt="" />Daisy piano</h2>
+        <div id="piano-range">
+          <button type="button" id="piano-lower" aria-label="Lower octave">−</button>
+          <output id="piano-octave" aria-label="First note">C4</output>
+          <button type="button" id="piano-higher" aria-label="Higher octave">+</button>
+        </div>
+        <button type="button" id="piano-close" aria-label="Close piano" autofocus>
+          <svg viewBox="0 0 24 24" class="icon"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
+      <button type="button" id="piano-sound" hidden>Turn on game sound</button>
+      <div id="piano-keys" role="group" aria-label="Piano keys"></div>
+    </dialog>
     <script src="home.js"></script>
     <script src="valleys.js"></script>
     <script src="start.js"></script>

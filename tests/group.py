@@ -115,6 +115,20 @@ with sync_playwright() as pw:
         )
     c.evaluate('arranger.close();life.travel("",-.85,13.8)')
     print("Guest furniture move and undo reached all players")
+    # Guests may be playing together while the relay host is still outdoors.
+    for p in (c,d):
+        p.evaluate('life.travel("lounge")')
+    a.wait_for_function('[...guests.values()].filter(g=>g.state?.h?.room==="lounge").length>=2')
+    d.wait_for_function('[...guests.values()].some(g=>g.state?.h?.room==="lounge")')
+    c.evaluate('life.use({id:"piano"})')
+    c.keyboard.down("s")
+    d.wait_for_function("piano.key(2)===2", timeout=6000)
+    assert a.evaluate("!piano.playing")
+    c.keyboard.up("s")
+    d.wait_for_function("!piano.key(2)")
+    for p in (c,d):
+        p.evaluate('life.travel("",-.85,13.8)')
+    print("Only listeners in the living room heard the guest piano")
     d.evaluate("place(-62,73)")
     for p in [a, c]:
         p.wait_for_function(

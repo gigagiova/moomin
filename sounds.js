@@ -29,6 +29,19 @@ const valleySounds = (() => {
     };
   }
   const voices = {
+    // Two slightly different strings, a felt hammer and brighter partials
+    // that die away before the soundboard. Pitch this one sample from C4.
+    piano: [
+      4.1,
+      0.008,
+      (t, low) =>
+        (0.44 * wave(261.626, t) + 0.19 * wave(261.96, t)) * fall(t, 1.32) +
+        0.31 * wave(523.54, t) * fall(t, 2.44) +
+        0.16 * wave(785.93, t) * fall(t, 3.8) +
+        0.093 * wave(1049.45, t) * fall(t, 5.6) +
+        0.065 * wave(1315.4, t) * fall(t, 8.9) +
+        (0.084 * wave(1839, t) + 0.27 * low) * fall(t, 36),
+    ],
     // duration, attack, waveform
     moss: [0.19, 0.035, footfall(218, 0.29, 0.95, 0.03)],
     path: [0.19, 0.03, footfall(241, 0.37, 0.77, 0.055)],
@@ -161,13 +174,14 @@ const valleySounds = (() => {
     // Prepare the small mono bank on entry or unmute. The first chime
     // should take no more time on a walking frame than the second one.
     if (enabled && context) {
-      for (const name of Object.keys(voices)) sample(name);
+      for (const name of Object.keys(voices))
+        if (name !== "piano") sample(name);
     }
     if (bus && bus.context === context) mix();
   }
-  function ready(kind, gap) {
+  function ready(kind, gap, userTap = false) {
     if (!enabled || !context) return false;
-    if (context.state !== "running" && kind !== "chime") return false;
+    if (context.state !== "running" && !userTap) return false;
     if (!bus || bus.context !== context) {
       if (bus) reset();
       bus = context.createGain();
@@ -204,9 +218,27 @@ const valleySounds = (() => {
     source.start(context.currentTime + delay);
   }
   // Start a real sound inside the tap that unlocks audio on iPhone.
-  // Only this short confirmation can queue while the context is waking.
+  function pianoNote(note, own) {
+    if (!ready("piano", 0, own)) return;
+    const voice = context.createBufferSource(),
+      gain = context.createGain();
+    voice.buffer = sample("piano");
+    voice.playbackRate.value = 2 ** ((note - 60) / 12);
+    gain.gain.value = own ? 0.135 : 0.105;
+    voice.connect(gain).connect(bus);
+    const clock = context,
+      start = clock.currentTime;
+    voice.start(start);
+    // Keep a quick tap musical. A held key rings down naturally.
+    return () => {
+      if (clock.state === "closed") return;
+      const release = Math.max(clock.currentTime, start + 0.115);
+      gain.gain.setTargetAtTime(0, release, 0.071);
+      voice.stop(release + 0.42);
+    };
+  }
   function chime() {
-    if (!ready("chime", 0.32)) return;
+    if (!ready("chime", 0.32, true)) return;
     const { x, z } = me.root.position;
     play("drop", x, z, 0.12);
     play("drop", x, z, 0.1, 1.33, 0.13);
@@ -339,5 +371,5 @@ const valleySounds = (() => {
     play("drop", x, z, 0.075, 0.63 * 2 ** (melody[i] / 12));
     if (i % 4 === 0) play("drop", x, z, 0.048, 0.31, 0.06);
   }
-  return { enable, reset, chime, move, animal, visit, record };
+  return { enable, reset, chime, move, animal, visit, record, pianoNote };
 })();

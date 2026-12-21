@@ -1979,6 +1979,18 @@ function walker(mamma) {
           reach(0, -0.512, 0.856, -0.44);
         }
         break;
+      case "piano":
+        head.rotation.x -= a * (0.14 + 0.036 * pulse);
+        for (let i = 0; i < 2; i++) {
+          const press = piano.paw(root, i);
+          reach(
+            i,
+            (i ? 1 : -1) * 0.349,
+            1.228 + 0.032 * rhythm - 0.12 * press,
+            -0.716,
+          );
+        }
+        break;
       case "paint":
       case "feed":
       case "eat":

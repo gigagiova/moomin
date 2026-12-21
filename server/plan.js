@@ -18,6 +18,7 @@ const roomPlan = (() => {
   }
   add("lounge", "sofa", "Sofa", 3, 1, 2, 1);
   wings("lounge", ["fire", "Hearth"], ["music", "Record player"]);
+  add("lounge", "piano", "Daisy piano", 2, 1, 5, 1);
   add("lounge", "tea", "Tea table", 2, 1, 3, 3);
   add("lounge", "pot", "Teapot", 1, 1, 0, 0, "table");
   add("lounge", "flowers", "Wildflowers", 1, 1, 2, 0, "table");
@@ -51,8 +52,31 @@ const roomPlan = (() => {
     Object.hasOwn(definitions, a) &&
     typeof id === "string" &&
     Object.hasOwn(definitions[a], id);
+  // Give an already decorated living room a piano without moving anything.
+  // Try the usual spot first, then a free pair of squares facing the room.
+  function complete(area, plan) {
+    if (
+      area !== "lounge" ||
+      !plan ||
+      Object.hasOwn(plan, "piano") ||
+      Object.keys(plan).length !== Object.keys(definitions.lounge).length - 1 ||
+      !Object.entries(plan).every(([id, at]) => shape(area, id, at))
+    )
+      return plan;
+    const free = (at) => !check(area, plan, "piano", at);
+    // Prefer a second clear row where two players can stand at the keys.
+    // Test an empty row with the same footprint and clearance rules.
+    const usual = definitions.lounge.piano.pose;
+    const candidates = [usual];
+    for (let z = 0; z < 5; z++)
+      for (let x = 0; x < 7; x++) candidates.push([x, z, 0]);
+    const spot =
+      candidates.find((at) => free(at) && free([at[0], at[1] + 1, 0])) ||
+      candidates.find(free);
+    return spot ? { ...plan, piano: [...spot] } : plan;
+  }
   function layout(area, decor = {}) {
-    if (decor["plan." + area]) return decor["plan." + area];
+    if (decor["plan." + area]) return complete(area, decor["plan." + area]);
     return Object.fromEntries(
       Object.entries(definitions[area]).map(([id, item]) => {
         let [x, z, r] = item.pose;
@@ -61,6 +85,7 @@ const roomPlan = (() => {
         if (area !== "yard" && item.layer !== "table") {
           if (decor.layout === 1) x = 8 - x - item.w;
           if (decor.layout === 2 && item.w === 2 && z === 0) z = 1;
+          if (decor.layout === 2 && id === "piano") z = 2;
         }
         return [id, [x, z, r]];
       }),
@@ -119,6 +144,7 @@ const roomPlan = (() => {
     Object.entries(plan).every(([k, p]) => !check(area, plan, k, p));
   return {
     definitions,
+    complete,
     floors,
     level,
     side,

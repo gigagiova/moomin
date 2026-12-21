@@ -360,3 +360,29 @@ test("private grid edits merge, preserve old keepsakes and reject stale moves an
   assert.equal(decor.wallpaper, 2);
   assert.equal(items[0].id, note.id);
 });
+
+test("an existing lounge gains a movable piano without displacing saved furniture", async () => {
+  const { request, env, a, b, id } = await pair();
+  const old = roomPlan.layout("lounge");
+  delete old.piano;
+  old.lamp = [5, 1, 0];
+  env.DB.prepare("INSERT INTO home_decor(valley,name,value) VALUES(?,?,?)")
+    .bind(id, "plan.lounge", JSON.stringify(old))
+    .run();
+  const plan = (await request(a, "home", { id })).decor["plan.lounge"];
+  assert.ok(roomPlan.valid("lounge", plan));
+  assert.deepEqual(plan, roomPlan.layout("lounge", { "plan.lounge": old }));
+  assert.deepEqual({ ...plan, piano: undefined }, { ...old, piano: undefined });
+  assert.notDeepEqual(plan.piano, old.lamp);
+  const move = {
+    id,
+    area: "lounge",
+    item: "piano",
+    before: plan.piano,
+    at: [6, 2, 1],
+  };
+  await request(a, "arrange", move);
+  const updated = (await request(b, "home", { id })).decor["plan.lounge"];
+  assert.deepEqual(updated, { ...old, piano: move.at });
+  await request(b, "arrange", { ...move, at: [5, 2, 0] }, 409);
+});

@@ -340,6 +340,41 @@ with sync_playwright() as pw:
     finger("End")
     a.wait_for_function("other.s===0 && other.z<12", timeout=7000)
     print("touchscreen movement and release received by desktop partner")
+    # Play a duet without media. Hold two touch points across a slide
+    # while the other player adds the third note using a physical key.
+    for p in pages:
+        p.evaluate('life.travel("lounge");life.use({id:"piano"})')
+    for p in pages:
+        p.wait_for_function('other?.h?.pose==="piano"')
+    rect = c.locator("#piano-keys").bounding_box()
+    def chord(notes):
+        mobile.send("Input.dispatchTouchEvent", {
+            "type": "touchStart" if notes == [0, 2] else "touchMove",
+            "touchPoints": [
+                {"x": rect["x"] + (n + 0.5) * rect["width"] / 8,
+                 "y": rect["y"] + rect["height"] * 0.8, "id": i + 1}
+                for i, n in enumerate(notes)
+            ],
+        })
+    chord([0, 2])
+    a.wait_for_function('piano.key(0)===2 && piano.key(4)===2')
+    chord([0, 3])
+    a.wait_for_function('piano.key(0)===2 && !piano.key(4) && piano.key(5)===2')
+    a.keyboard.down("g")
+    c.wait_for_function('piano.key(7)===2')
+    assert c.evaluate('!stream && piano.key(0)===1 && piano.key(5)===1')
+    finger("End")
+    a.keyboard.up("g")
+    for p in pages:
+        p.wait_for_function('!piano.key(0) && !piano.key(5) && !piano.key(7)')
+    a.keyboard.down("w")
+    c.wait_for_function('piano.key(1)===2')
+    a.keyboard.press("Escape")
+    a.keyboard.up("w")
+    c.wait_for_function('!piano.key(1)')
+    c.locator("#piano-close").click()
+    assert all(p.evaluate('!life.pose && !keys.size && !piano.playing') for p in pages)
+    print("Two-way touch and keyboard duet, slide and release without microphones passed")
     a.evaluate('$("#leave").click()')
     c.wait_for_function("!guests.size && !stream && !!peer")
     c.evaluate('$("#leave").click()')
