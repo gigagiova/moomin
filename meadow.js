@@ -429,7 +429,9 @@ function nearCaps(x, z) {
   );
 }
 const keepClear = (x, z) =>
-  (abs(x - 11) < 2.1 && z > -19 && z < -15.4) || lawnEdge(x, z) < 0;
+  beaconPath(x, z) < 1.17 ||
+  (abs(x - 11) < 2.1 && z > -19 && z < -15.4) ||
+  lawnEdge(x, z) < 0;
 // Keep flower placement fixed when the individual grass blades change.
 seed = 1837355476;
 for (let i = 0; i < 47500; i++) {
@@ -591,6 +593,40 @@ for (let i = 0; i < 126000; i++) {
     const s = 0.68 + rand() * 1.14;
     stamp(mushroom, 0xffffff, x, y, z, s, s, s, 0, z, rand() * 0.26 - 0.13);
     pool(x, z, 0.37 * s, 0.52);
+  }
+}
+// Carry the wildflowers and short grass out to the headland. A strip
+// of sand stays open for the swim across and the walk to the door.
+seed = 5656681;
+for (let i = 0; i < 720; i++) {
+  const a = rand() * tau,
+    r = 2.62 + 6.84 * rand();
+  const x = beaconSite.x + r * cos(a),
+    z = beaconSite.z + r * sin(a),
+    y = ground(x, z);
+  if (y < 0.08 || keepClear(x, z)) continue;
+  const h = 0.14 + 0.25 * rand();
+  stamp(
+    grass,
+    rgb(0x519357).lerp(rgb(0xc5de55), rand() * 0.78),
+    x,
+    y - 0.012,
+    z,
+    0.35,
+    h,
+    0.35,
+    0,
+    tau * rand(),
+  );
+  if (i % 52 === 0 && r > 3.5) flowerPatch(x, z, 7, pick(palette), 0.91);
+}
+for (const side of [-1, 1]) {
+  for (let i = 0; i < 5; i++) {
+    const { x, z } = beaconSite.point(
+      2.85 + i * 1.35,
+      side * (1.68 + rand() * 0.55),
+    );
+    flowerPatch(x, z, 12, [spike, daisy, gold, poppy, daisy][i], 0.73);
   }
 }
 // A lower band of sedge grows below the meadow's planting line. Use the

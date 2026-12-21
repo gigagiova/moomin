@@ -437,3 +437,232 @@
     }
   }
 }
+
+/* The cork and little enamel pins match the album desk in the attic. */
+#daybook :is(.memory-tabs, .memory-tools) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+#daybook .memory-tabs {
+  background: #ebdabc;
+  box-shadow: inset 0 1px 3px #724c2738;
+  border-radius: 24px;
+  padding: 4px;
+  gap: 2px;
+}
+#daybook :is(.memory-tabs, .memory-tools) button {
+  min-height: 42px;
+  border-radius: 18px;
+  padding: 6px 4px;
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 900;
+  line-height: 1.15;
+  touch-action: manipulation;
+}
+#daybook .memory-tabs [aria-pressed="true"] {
+  background: #fffef3;
+  box-shadow: 0 2px 3px #95694154;
+}
+#daybook .memory-tools {
+  margin-bottom: 18px;
+}
+#daybook .memory-tools button,
+#daybook #book-body > .choose-photo {
+  background: #efdfbf;
+  box-shadow:
+    inset 0 1px #fff5d5,
+    0 3px #cea065;
+  color: #32574a;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 900;
+}
+#daybook .memory-tools .choose-photo {
+  background: linear-gradient(#528b73, #336b59);
+  box-shadow:
+    inset 0 2px #ffffff38,
+    0 3px #244c41;
+  color: #fff9e5;
+}
+#daybook .memory-tools .choose-photo::before {
+  content: "+ ";
+  color: #ffe8b6;
+  font-size: 1.12em;
+  line-height: 1;
+}
+#keepsake-studio .keepsake-board {
+  width: 100%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 7cqw, 26px) clamp(10px, 4cqw, 20px);
+  padding: clamp(18px, 7cqw, 25px) clamp(12px, 4.6cqw, 20px)
+    clamp(16px, 5.6cqw, 22px);
+  background:
+    radial-gradient(#91614057 0.8px, transparent 1.4px) 2px 1px / 7px 7px,
+    radial-gradient(#f7c88870 1px, transparent 1.5px) 3px 4px / 5px 5px,
+    linear-gradient(165deg, #e1ad72, #c08255);
+  border: 7px solid #a95f39;
+  outline: 2px solid #803e2c;
+  box-shadow:
+    inset 0 0 0 2px #f4c284,
+    inset 0 4px 8px #723d27bd,
+    0 4px #783c29,
+    0 8px 11px #63301945;
+  border-radius: 18px;
+  margin-bottom: 20px;
+}
+#keepsake-studio .keepsake-board + .keepsake-turn {
+  margin-bottom: 12px;
+}
+#keepsake-studio.keepsake-root button.keepsake-print,
+#keepsake-studio .keepsake-blank {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(5px, 2.4cqw, 9px);
+  border-radius: 4px;
+  background: linear-gradient(130deg, #fffdfa, #fff7dd);
+  box-shadow:
+    0 2px #f3d9b2,
+    0 5px 7px #783c2975;
+  transform: rotate(-4deg);
+  --pin-color: #e35e57;
+}
+#keepsake-studio .keepsake-board button.keepsake-print:nth-child(2) {
+  --pin-color: #619d86;
+  transform: rotate(3deg);
+}
+#keepsake-studio .keepsake-board button.keepsake-print:nth-child(3) {
+  --pin-color: #f1ad32;
+  transform: rotate(2deg);
+}
+#keepsake-studio .keepsake-board button.keepsake-print:nth-child(4) {
+  --pin-color: #7c94bf;
+  transform: rotate(-3deg);
+}
+#keepsake-studio .keepsake-board button.keepsake-print:only-child {
+  grid-column: 1/-1;
+  width: 70%;
+  justify-self: center;
+}
+#keepsake-studio .keepsake-print::before,
+#keepsake-studio .keepsake-blank::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  z-index: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 33% 24%, #fff5d6 4%, transparent 25%),
+    var(--pin-color);
+  box-shadow:
+    inset 0 -3px 2px #69382544,
+    0 2px 0 #77382190,
+    0 4px 4px #562c226b;
+}
+#keepsake-studio .keepsake-snapshot {
+  width: 100%;
+  aspect-ratio: 1.2;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  border-radius: 2px;
+  background: #c7e0da;
+  font-size: 13px;
+  line-height: 1.15;
+  color: #375943;
+  overflow: hidden;
+}
+#keepsake-studio .keepsake-snapshot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-width: 0;
+  min-height: 0;
+}
+#keepsake-studio .keepsake-caption {
+  text-align: center;
+  line-height: 1.35;
+  width: 100%;
+  font-size: clamp(13px, 4.1cqw, 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 5px;
+}
+#keepsake-studio .keepsake-blank {
+  grid-column: 1/-1;
+  width: 88%;
+  text-align: center;
+  justify-self: center;
+  color: #724831;
+  padding: 20px 14px;
+  transform: rotate(-2deg);
+  background: linear-gradient(#ffedb5, #fff6c8);
+}
+#keepsake-studio .keepsake-blank strong {
+  font: 400 1.18rem/1.1 var(--heading);
+}
+#keepsake-studio .keepsake-blank p {
+  margin: 7px 0 0;
+  font-size: 15px;
+}
+#keepsake-studio .keepsake-blank strong::before {
+  content: "";
+  display: block;
+  height: 54px;
+  margin: 2px auto 10px;
+  background: url(art/daisy.svg) 50% 50% / contain no-repeat;
+  filter: drop-shadow(0 3px 3px #bf8d385e);
+}
+#daybook .memory-tools .memory-arrange {
+  grid-column: 1/-1;
+  background: #ffe5cb;
+  color: #894c35;
+  box-shadow:
+    inset 0 1px #fff8f1,
+    0 3px #d99670;
+  position: relative;
+}
+#daybook .memory-tools .memory-arrange::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  background: url(art/daisy.svg) 50% 50% / contain no-repeat;
+  margin-right: 6px;
+}
+:is(#daybook, #scrapbook) textarea.memory-caption {
+  min-height: 82px;
+  max-height: 34dvh;
+  padding-top: 8px;
+  line-height: 28px;
+}
+:is(#daybook, #scrapbook) .memory-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 15px;
+  margin: 8px 0;
+  font-weight: 900;
+}
+:is(#daybook, #scrapbook) .memory-date input {
+  padding: 6px 10px;
+  line-height: 1.2;
+  min-height: 42px;
+  border-radius: 14px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}

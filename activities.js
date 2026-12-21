@@ -121,6 +121,7 @@ const activities = (() => {
     mail();
   }
   function mail() {
+    studio.refreshPhotos(diary.items);
     const n = diary.unread();
     if (inboxOpen && n) return mailbox();
     const label = body.querySelector(".mailbox-label");
@@ -172,7 +173,8 @@ const activities = (() => {
       "💌",
       () => mailbox(),
     ).lastElementChild.className = "mailbox-label";
-    if (!life.room) button(g, "Arrange garden", "🪴", go(arranger.open));
+    if (!life.room && !life.mode)
+      button(g, "Arrange garden", "🪴", go(arranger.open));
     button(g, "Together", "💞", () => together());
     button(g, "Adventures", "🌼", adventures);
     button(g, "Take a photo", "📷", cameraShot);
@@ -394,29 +396,183 @@ const activities = (() => {
     await diary.save("erase", { item: id });
     mail();
   }
-  function album(type = "all") {
+  function tapAlbum(e) {
+    const desk = life.model?.pieces.album;
+    if (!desk || arranger.active) return false;
+    const rect = canvas.getBoundingClientRect(),
+      ray = new T.Raycaster();
+    ray.setFromCamera(
+      {
+        x: (2 * (e.clientX - rect.left)) / rect.width - 1,
+        y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
+      },
+      camera,
+    );
+    if (
+      !ray
+        .intersectObject(desk, true)
+        .some((hit) => !hit.object.material.transparent)
+    )
+      return false;
+    album("board");
+    return true;
+  }
+  function album(type = "all", selected) {
+    const board = type === "board",
+      detail = type === "photo";
     open(
       type === "journal"
         ? "Our journal"
         : type === "souvenir"
           ? "Little treasures"
-          : "Scrapbook",
+          : detail
+            ? "Photo album"
+            : "Scrapbook",
+      detail ? () => album("board", selected) : main,
     );
+    if (board || type === "all") {
+      const tabs = node("div", "", "memory-tabs");
+      for (const [mode, label] of [
+        ["board", "Photo board"],
+        ["all", "All pages"],
+      ]) {
+        const tab = button(tabs, label, "", () => album(mode));
+        tab.setAttribute("aria-pressed", String(mode === type));
+      }
+      const tools = node("div", "", "memory-tools");
+      choosePhoto(tools, "Add photo", (image) => previewPhoto(image, type));
+      button(tools, "Take a photo", "", cameraShot);
+      button(
+        tools,
+        "Arrange pages",
+        "",
+        go(() => scrapbook.open(() => album())),
+        "memory-arrange",
+      );
+    }
     const items = diary.items.filter((i) => type === "all" || i.kind === type);
     if (type === "souvenir" && !items.length)
       hint("Look for golden hearts on the trails, or try fishing near water.");
     const mount = node("div");
-    studio.album(
-      mount,
-      items,
-      async (id) => {
-        await diary.set("frame", id);
-      },
-      erase,
-      diary.photo,
-    );
+    if (board) {
+      studio.board(
+        mount,
+        diary.items,
+        diary.photo,
+        (id) => album("photo", id),
+        selected,
+      );
+    } else {
+      studio.album(
+        mount,
+        items,
+        (id) => diary.set("frame", id),
+        erase,
+        diary.photo,
+        selected,
+        detail ? () => album("board") : null,
+      );
+    }
     if (type === "journal") action("Write a page", () => compose("journal"));
-    if (type === "all") action("Take a photo", cameraShot);
+    if (board || type === "all")
+      hint(
+        diary.shared
+          ? "Everyone in this valley can see these memories. The latest three photos appear on the attic desk."
+          : "Quick room · Memories stay on this device until you leave.",
+      );
+  }
+
+  // Open the native picker in the tap handler, including in an iPhone PWA.
+  function choosePhoto(parent, label, ready, save, report = error) {
+    const input = node("input", "", "", parent);
+    input.type = "file";
+    input.accept = "image/*";
+    input.hidden = true;
+    const pick = button(parent, label, "", () => input.click(), "choose-photo");
+    let preparing = false;
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file || preparing) return;
+      input.value = "";
+      const ticket = page;
+      preparing = pick.disabled = true;
+      if (save) save.disabled = true;
+      pick.lastElementChild.textContent = "Preparing…";
+      try {
+        const image = await studio.importPhoto(file);
+        if (ticket === page) ready(image);
+      } catch (e) {
+        if (ticket === page) report(e);
+      } finally {
+        preparing = pick.disabled = false;
+        if (save) save.disabled = false;
+        pick.lastElementChild.textContent = label;
+      }
+    };
+    return pick;
+  }
+  function photoFields(parent, url, imported = true) {
+    const img = node("img", "", "developed", parent);
+    img.alt = imported ? "Your selected photo" : "Your valley photo";
+    img.src = url;
+    const caption = node("textarea", "", "stationery memory-caption", parent);
+    caption.maxLength = 500;
+    caption.rows = 2;
+    caption.placeholder = "What do you want to remember?";
+    const dateLine = node("label", "Memory date", "memory-date", parent);
+    const date = node("input", "", "stationery", dateLine);
+    date.type = "date";
+    date.max = "9999-12-31";
+    const now = new Date();
+    date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+    caption.setAttribute("aria-label", "Photo caption");
+    node(
+      "p",
+      diary.shared
+        ? "Saving shares this photo, caption and date with everyone in this valley."
+        : "Quick room · This photo stays on this device until you leave.",
+      "book-hint",
+      parent,
+    );
+    return { img, caption, date };
+  }
+  function previewPhoto(url, back) {
+    const imported = !!back;
+    open("A little memory", imported ? () => album(back) : main);
+    const ticket = page;
+    const { img, caption, date } = photoFields(body, url, imported);
+    const save = action("Save to scrapbook", async () => {
+      if (!date.reportValidity()) return;
+      save.lastElementChild.textContent = "Saving…";
+      caption.disabled = date.disabled = replace.disabled = true;
+      try {
+        await diary.write(
+          "photo",
+          caption.value.trim(),
+          imported ? "Photo album" : life.rooms[life.room] || "Valley",
+          img.src,
+          date.value,
+        );
+      } finally {
+        save.lastElementChild.textContent = "Save to scrapbook";
+        caption.disabled = date.disabled = replace.disabled = false;
+      }
+      if (ticket !== page) return;
+      valleySounds.chime();
+      album("board");
+    });
+    const replace = imported
+      ? choosePhoto(
+          body,
+          "Choose another",
+          (image) => {
+            img.src = image;
+          },
+          save,
+        )
+      : action("Retake", cameraShot, "paper-link");
   }
   function easel() {
     open("Paint together");
@@ -456,42 +612,8 @@ const activities = (() => {
     life.capture((source) => {
       photoPending = false;
       try {
-        const shot = document.createElement("canvas"),
-          ratio = min(1, 640 / max(source.width, source.height));
-        shot.width = Math.round(source.width * ratio);
-        shot.height = Math.round(source.height * ratio);
-        // Only the rendered valley is copied. The other player's video element
-        // lives in the HTML overlay and cannot appear in the photo.
-        shot.getContext("2d").drawImage(source, 0, 0, shot.width, shot.height);
-        let url,
-          quality = 0.83;
-        do {
-          url = shot.toDataURL("image/jpeg", quality);
-          quality -= 0.1;
-        } while (url.length > 123000 && quality > 0.18);
-        open("A little memory");
-        const img = node("img", "", "developed");
-        img.alt = "Your valley photo";
-        img.src = url;
-        const caption = node("input", "", "stationery");
-        caption.maxLength = 120;
-        caption.placeholder = "A caption, if you like";
-        caption.setAttribute("aria-label", "Photo caption");
-        hint(
-          diary.shared
-            ? "Saved photos are visible to everyone in this valley. Video calls stay out of the picture."
-            : "Saved until this quick room ends.",
-        );
-        action("Save to scrapbook", async () => {
-          await diary.write(
-            "photo",
-            caption.value.trim(),
-            life.rooms[life.room] || "Valley",
-            url,
-          );
-          album();
-        });
-        action("Retake", cameraShot, "paper-link");
+        // The call portrait lives in the HTML overlay, outside the canvas.
+        previewPhoto(studio.encodePhoto(source));
       } catch {
         notify("Couldn’t take that photo. Try a different view.");
       }
@@ -623,6 +745,7 @@ const activities = (() => {
     jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
       life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),
     );
+    jump("Lighthouse beach", "🌊", () => life.goto("lighthouse"));
     jump("Fishing", "🎣", () => {
       if (!life.nearWater() || life.mode) life.goto("water");
       if (!life.nearWater()) {
@@ -755,7 +878,7 @@ const activities = (() => {
       case "easel":
         return easel();
       case "album":
-        return album();
+        return album("board");
       case "trunk":
         return album("souvenir");
       case "telescope":
@@ -774,6 +897,9 @@ const activities = (() => {
   }
   return {
     main,
+    tapAlbum,
+    choosePhoto,
+    photoFields,
     spot,
     together,
     garden,

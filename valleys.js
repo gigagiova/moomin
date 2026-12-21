@@ -51,7 +51,11 @@ const valleyHome = (() => {
   async function api(action, payload = {}) {
     const keepalive = action === "release";
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    const large =
+      action === "photo" ||
+      action === "book" ||
+      (action === "write" && payload.kind === "photo");
+    const timeout = setTimeout(() => controller.abort(), large ? 60000 : 12000);
     try {
       const response = await fetch("./api/valley/" + action, {
         method: "POST",

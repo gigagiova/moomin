@@ -6,6 +6,13 @@ const windows = new T.MeshBasicMaterial({
 });
 const beacon = new T.MeshBasicMaterial({ color: 0xffe3aa });
 const rotors = [];
+// Keep the exterior in place when the stair cutaway hides the near wall.
+const beaconShell = {
+  foundation: group(),
+  walls: group(),
+  rail: group(),
+  lantern: group(),
+};
 const sweepLight = buildVillage();
 function buildVillage() {
   const ivory = 0xffefcf,
@@ -124,7 +131,7 @@ function buildVillage() {
       for (const k of g.userData.distant) distant.push(k + base);
     else for (let j = begin; j < indices.length; j++) distant.push(indices[j]);
   }
-  function finish() {
+  function finish(parent = scene) {
     for (const [material, b] of batches) {
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute(b.vertices, 3));
@@ -132,17 +139,17 @@ function buildVillage() {
       if (material.vertexColors)
         g.setAttribute("color", new T.Float32BufferAttribute(b.tints, 3));
       g.setIndex(b.indices);
-      const obj = mesh(scene, g, material, 0, 0, 0);
+      const obj = mesh(parent, g, material, 0, 0, 0);
       obj.castShadow = material === paint;
       if (b.distant.length < b.indices.length) {
         const distant = new T.BufferGeometry();
         for (const [name, attr] of Object.entries(g.attributes))
           distant.setAttribute(name, attr);
         distant.setIndex(b.distant);
-        const coarse = mesh(scene, distant, material, 0, 0, 0),
+        const coarse = mesh(parent, distant, material, 0, 0, 0),
           lod = new T.LOD();
         coarse.castShadow = obj.castShadow;
-        scene.add(lod);
+        parent.add(lod);
         g.computeBoundingSphere();
         lod.position.copy(g.boundingSphere.center);
         obj.position.copy(lod.position).negate();
@@ -885,21 +892,24 @@ function buildVillage() {
     finish();
   }
   function lighthouse() {
-    const base = at(plain, 40, 2, -59);
+    const { x, y, z, doorRadius } = beaconSite;
+    const base = at(plain, x, y, z);
+    obstacles.push([x, z, 2.72]);
+    pool(x, z, 3.86, 0.83);
     const red = 0xd33c38;
     const radius = (y) => 1.311 + 1.064 * Math.pow(max(0, 1 - y / 11.2), 2.1);
     turned(
       base,
       0x6a6271,
       [
-        [3.28, -1.682],
-        [2.833, -0.08],
-        [2.628, 0.216],
-        [2.32, 0.368],
-        [0, 0.369],
+        [2.62, 0.31],
+        [2.55, 0.41],
+        [2.45, 0.47],
+        [2.24, 0.51],
       ],
       42,
     );
+    finish(beaconShell.foundation);
     for (let j = 0; j < 5; j++) {
       const profile = [];
       for (let k = 0; k <= 6; k++) {
@@ -909,8 +919,9 @@ function buildVillage() {
       turned(base, j % 2 ? red : ivory, profile, 42);
     }
     for (let i = 0; i < 5; i++) {
-      const f = at(base, 0, 0, 0, (tau * (i - 0.415)) / 5);
+      const f = at(base, 0, 0, 0, beaconSite.yaw + (tau * i) / 5);
       for (const y of [1.341, 5.306, 9.474]) {
+        if (i === 0 && y === 1.341) continue;
         const port = at(f, 0, y, radius(y), 0, -0.179 * (1 - y / 11));
         turned(
           at(port, 0, 0, 0, 0, PI / 2),
@@ -926,16 +937,84 @@ function buildVillage() {
         porthole(at(port, 0, 0, 0.142), 0.37, gold);
       }
     }
+    // A brass-rimmed porthole lights the painted plank door. Recess
+    // the jamb and its arched hood far enough to meet the tapered wall.
+    const facing = at(base, 0, 0, 0, beaconSite.yaw);
+    const door = at(facing, 0, beaconSite.floor - y, doorRadius);
+    const r = 0.76,
+      h = 1.27;
+    for (const side of [-1, 1]) {
+      board(
+        door,
+        ink,
+        side * 0.81,
+        h * 0.5,
+        -0.43,
+        0.23,
+        h + 0.09,
+        0.94,
+        0.041,
+      );
+      const bracket = at(base, 0, 1.42, 0, beaconSite.yaw + side * 0.66);
+      board(bracket, ink, 0, -0.077, 2.25, 0.397, 0.154, 0.84, 0.062);
+      oval(bracket, gold, 0, -0.141, 2.249, 0.121, 0.18, 0.251);
+      acornLamp(at(bracket, 0, 0, 2.455));
+    }
+    const hood = new T.Shape();
+    hood.absarc(0, h, 0.925, 0, PI, false);
+    hood.absarc(0, h, 0.713, PI, 0, true);
+    hood.closePath();
+    put(
+      door,
+      new T.ExtrudeGeometry(hood, {
+        depth: 0.91,
+        curveSegments: 18,
+        bevelEnabled: false,
+      }),
+      ink,
+      0,
+      0,
+      -0.87,
+    );
+    arch(door, ink, r + 0.02, h, -0.14);
+    for (let i = -4; i <= 4; i++) {
+      const px = i * 0.162;
+      const top = h + Math.sqrt(r * r - px * px);
+      board(
+        door,
+        i % 2 ? 0x368784 : 0x439590,
+        px,
+        top * 0.5,
+        -0.043,
+        0.162,
+        top,
+        0.09,
+        0.024,
+      );
+    }
+    frame(door, ivory, r + 0.04, h, 0.019, 0.106);
+    frame(door, gold, r - 0.038, h, 0.063, 0.029);
+    const glass = at(door, 0, 1.39, 0.072);
+    oval(glass, ink, 0, 0, -0.052, 0.389, 0.389, 0.056);
+    porthole(glass, 0.263, gold);
+    oval(door, ink, 0.51, 0.73, 0.027, 0.077, 0.161, 0.044);
+    oval(door, custard, 0.51, 0.753, 0.119, 0.09, 0.09, 0.092);
+    for (const height of [0.33, 1.055]) {
+      board(door, ink, -0.587, height, 0.029, 0.299, 0.081, 0.064, 0.029);
+      oval(door, gold, -0.491, height, 0.063, 0.029, 0.029, 0.019);
+    }
+    board(door, 0xa88e80, 0, -0.024, 0.057, 1.99, 0.1, 0.497, 0.046);
+    finish(beaconShell.walls);
     turned(
       base,
       ink,
       [
         [1.27, 10.179],
         [1.488, 10.26],
-        [1.611, 10.56],
-        [2.117, 10.797],
-        [2.171, 10.949],
-        [2.107, 11.115],
+        [1.93, 10.56],
+        [2.786, 10.797],
+        [2.94, 10.949],
+        [2.84, 11.115],
         [0, 11.142],
       ],
       40,
@@ -944,18 +1023,18 @@ function buildVillage() {
       base,
       red,
       [
-        [1.989, 10.881],
-        [2.192, 10.944],
-        [2.172, 11.061],
-        [2.058, 11.126],
+        [2.821, 10.881],
+        [2.96, 10.944],
+        [2.924, 11.061],
+        [2.8, 11.126],
       ],
       40,
     );
     const lamp = at(base, 0, 12.436, 0);
-    for (let i = 0; i < 14; i++) {
-      const f = at(lamp, 0, 0, 0, (tau * i) / 14);
+    for (let i = 0; i < 20; i++) {
+      const f = at(lamp, 0, 0, 0, (tau * i) / 20);
       turned(
-        at(f, 0, 0, 1.951),
+        at(f, 0, 0, 2.76),
         ink,
         [
           [0.066, -1.378],
@@ -964,6 +1043,16 @@ function buildVillage() {
         ],
         8,
       );
+    }
+    for (let y of [-0.979, -0.548])
+      put(
+        at(lamp, 0, y, 0, 0, PI / 2),
+        new T.TorusGeometry(2.76, 0.066, 7, 48),
+        ink,
+      );
+    finish(beaconShell.rail);
+    for (let i = 0; i < 14; i++) {
+      const f = at(lamp, 0, 0, 0, (tau * i) / 14);
       turned(
         at(f, 0, 0, 1.218),
         ink,
@@ -974,12 +1063,6 @@ function buildVillage() {
         8,
       );
     }
-    for (let y of [-0.979, -0.548])
-      put(
-        at(lamp, 0, y, 0, 0, PI / 2),
-        new T.TorusGeometry(1.954, 0.066, 7, 48),
-        ink,
-      );
     turned(
       lamp,
       ink,
@@ -1029,7 +1112,7 @@ function buildVillage() {
       44,
     );
     oval(lamp, custard, 0, 2.296, 0, 0.181, 0.211, 0.181);
-    finish();
+    finish(beaconShell.lantern);
     // Only the moving light stays out of the static bake.
     const shaft = new T.CylinderGeometry(3.35, 0.8, 31, 32, 1, true)
       .rotateZ(PI / 2)
@@ -1045,7 +1128,7 @@ function buildVillage() {
       fragmentShader: `uniform float night;varying vec3 n;varying float reach;
        void main(){gl_FragColor=vec4(1.,.68,.32,.184*night*pow(1.-clamp(reach,0.,1.),1.6)*abs(n.z));}`,
     });
-    const cast = mesh(scene, shaft, beam, 40, 14.436, -59);
+    const cast = mesh(scene, shaft, beam, x, y + 12.436, z);
     cast.castShadow = false;
     return cast;
   }

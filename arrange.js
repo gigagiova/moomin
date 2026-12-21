@@ -244,9 +244,11 @@ const arranger = (() => {
     const parent = root.parent;
     board.add(root);
     try {
+      obj.showEditFloor(true);
       renderer.setRenderTarget(null);
       renderer.render(board, eye);
     } finally {
+      obj.showEditFloor(false);
       parent.add(root);
     }
   }

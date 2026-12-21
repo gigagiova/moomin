@@ -29,19 +29,6 @@ const valleySounds = (() => {
     };
   }
   const voices = {
-    // Two slightly different strings, a felt hammer and brighter partials
-    // that die away before the soundboard. Pitch this one sample from C4.
-    piano: [
-      4.1,
-      0.008,
-      (t, low) =>
-        (0.44 * wave(261.626, t) + 0.19 * wave(261.96, t)) * fall(t, 1.32) +
-        0.31 * wave(523.54, t) * fall(t, 2.44) +
-        0.16 * wave(785.93, t) * fall(t, 3.8) +
-        0.093 * wave(1049.45, t) * fall(t, 5.6) +
-        0.065 * wave(1315.4, t) * fall(t, 8.9) +
-        (0.084 * wave(1839, t) + 0.27 * low) * fall(t, 36),
-    ],
     // duration, attack, waveform
     moss: [0.19, 0.035, footfall(218, 0.29, 0.95, 0.03)],
     path: [0.19, 0.03, footfall(241, 0.37, 0.77, 0.055)],
@@ -174,8 +161,7 @@ const valleySounds = (() => {
     // Prepare the small mono bank on entry or unmute. The first chime
     // should take no more time on a walking frame than the second one.
     if (enabled && context) {
-      for (const name of Object.keys(voices))
-        if (name !== "piano") sample(name);
+      for (const name of Object.keys(voices)) sample(name);
     }
     if (bus && bus.context === context) mix();
   }
@@ -217,24 +203,113 @@ const valleySounds = (() => {
     } else volume.connect(bus);
     source.start(context.currentTime + delay);
   }
-  // Start a real sound inside the tap that unlocks audio on iPhone.
-  function pianoNote(note, own) {
+  // Render one upright string set per octave on first use. Re-pitch by at
+  // most six semitones, keeping the hammer and decay realistic at both ends.
+  // Cache under 4 MB of mono samples, with no files to fetch on a phone.
+  function pianoSample(anchor) {
+    if (samples.has(anchor)) return samples.get(anchor);
+    const hz = 440 * 2 ** ((anchor - 69) / 12),
+      sr = 24000;
+    const bass = clamp((60 - anchor) / 36, 0, 1),
+      treble = clamp((anchor - 60) / 48, 0, 1);
+    const duration = 6 + 2 * bass - 4.25 * treble;
+    const buffer = context.createBuffer(1, Math.ceil(duration * sr), sr);
+    const data = buffer.getChannelData(0);
+
+    // Damped sinusoid by recurrence. The wound bass strings have a
+    // stronger second harmonic. Upper registers use slightly detuned
+    // pairs and trios with brighter, shorter-lived high partials.
+    function mode(freq, amp, decay) {
+      if (freq > 8100) return;
+      const angle = (tau * freq) / sr,
+        loss = fall(1 / sr, decay);
+      const a = 2 * loss * cos(angle),
+        b = loss * loss;
+      let y0 = (-sin(angle) / loss) * amp,
+        y1 = 0;
+      const n = min(data.length, Math.ceil((7 * sr) / decay));
+      for (let j = 0; j < n; j++) {
+        const y = a * y1 - b * y0;
+        data[j] += y;
+        y0 = y1;
+        y1 = y;
+      }
+    }
+    const stiffness = 0.00013 + 0.00016 * bass + 0.0023 * treble ** 2;
+    const weights = [
+      0.71 - 0.39 * bass,
+      0.35 + 0.28 * bass,
+      0.19 + 0.22 * bass,
+      0.14 + 0.17 * bass,
+      0.127,
+      0.069,
+      0.096,
+      0.064,
+      0.035,
+      0.044,
+      0.026,
+      0.031,
+    ];
+    for (let i = 0; i < weights.length; i++) {
+      const n = i + 1,
+        f = hz * n * Math.sqrt(1 + stiffness * (n * n - 1));
+      const amp = weights[i];
+      const decay = (0.83 - 0.36 * bass + 2.35 * treble ** 2) * (1 + i * 0.82);
+      mode(f, amp * (anchor < 36 ? 1 : 0.66), decay);
+      if (anchor >= 36)
+        mode(f * 1.00116, amp * (anchor < 48 ? 0.34 : 0.24), decay * 0.78);
+      if (anchor >= 48 && n <= 6) mode(f * 0.99908, amp * 0.14, decay * 1.15);
+      mode(f, amp * 0.4, decay + 17);
+    }
+    // A soft felt strike, with short soundboard resonances. Fade each
+    // sample cleanly at both ends to avoid clicks in long passages.
+    mode(104, 0.063, 22);
+    mode(194, 0.039, 32);
+    let felt = 0,
+      peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      if (i < sr * 0.06) {
+        felt += 0.32 * (Math.random() * 2 - 1 - felt);
+        data[i] += 0.27 * felt * fall(i / sr, 82);
+      }
+      data[i] *=
+        smooth(i / (sr * 0.004)) * smooth((data.length - i) / (sr * 0.28));
+      peak = max(peak, abs(data[i]));
+    }
+    for (let i = 0; i < data.length; i++) data[i] /= peak;
+    samples.set(anchor, buffer);
+    return buffer;
+  }
+  function pianoNote(note, own, velocity = 0.84) {
     if (!ready("piano", 0, own)) return;
+    const anchor = 12 * Math.round(note / 12);
     const voice = context.createBufferSource(),
       gain = context.createGain();
-    voice.buffer = sample("piano");
-    voice.playbackRate.value = 2 ** ((note - 60) / 12);
-    gain.gain.value = own ? 0.135 : 0.105;
-    voice.connect(gain).connect(bus);
+    voice.buffer = pianoSample(anchor);
+    voice.playbackRate.value = 2 ** ((note - anchor) / 12);
+    gain.gain.value =
+      (own ? 0.175 : 0.144) * (0.059 + 0.941 * velocity ** 1.25);
+    const tone = context.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.Q.value = -0.8;
+    tone.frequency.value = min(
+      context.sampleRate * 0.46,
+      700 + 440 * 2 ** ((note - 69) / 12) * 1.1 + velocity ** 2 * 5600,
+    );
+    voice.connect(tone).connect(gain);
+    if (context.createStereoPanner) {
+      const pan = context.createStereoPanner();
+      pan.pan.value = clamp((note - 60) * 0.006, -0.22, 0.22);
+      gain.connect(pan).connect(bus);
+    } else gain.connect(bus);
     const clock = context,
       start = clock.currentTime;
     voice.start(start);
-    // Keep a quick tap musical. A held key rings down naturally.
     return () => {
       if (clock.state === "closed") return;
-      const release = Math.max(clock.currentTime, start + 0.115);
-      gain.gain.setTargetAtTime(0, release, 0.071);
-      voice.stop(release + 0.42);
+      const release = max(clock.currentTime, start + 0.083);
+      gain.gain.setTargetAtTime(0, release, 0.048);
+      voice.stop(release + 0.35);
     };
   }
   function chime() {

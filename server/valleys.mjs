@@ -1,4 +1,4 @@
-import { homeAPI } from "./home.mjs";
+import { homeAPI, photoKey } from "./home.mjs";
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 
 // A phone holds a random, unlisted membership key. The server stores its digest,
@@ -155,7 +155,8 @@ export async function api(request, env, ctx) {
     request.headers.get("sec-fetch-site") === "cross-site"
   )
     return fail("Use the game to open a valley.", 403);
-  const limit = action === "write" ? 132000 : 8192;
+  const limit =
+    action === "write" ? 1210000 : action === "book" ? 330000 : 8192;
   if (Number(request.headers.get("content-length")) > limit)
     return fail("Request is too large.", 413);
   const raw = await request.text();
@@ -284,6 +285,7 @@ export async function api(request, env, ctx) {
       "arrange",
       "plant",
       "write",
+      "book",
       "photo",
       "erase",
       "paint",
@@ -298,7 +300,16 @@ export async function api(request, env, ctx) {
       ).first())
     )
       return unavailable();
-    return homeAPI(action, body, { device, sql, reply, fail, now, random, db });
+    return homeAPI(action, body, {
+      device,
+      sql,
+      reply,
+      fail,
+      now,
+      random,
+      db,
+      bucket: env.BUCKET,
+    });
   }
   if (action === "invite") {
     const token = random(32);
@@ -328,7 +339,13 @@ export async function api(request, env, ctx) {
         );
   }
   if (action === "remove") {
-    const [deleted, left] = await db.batch([
+    const [photos, deleted, left] = await db.batch([
+      sql(
+        "SELECT id FROM keepsakes WHERE valley=? AND kind='photo' AND photo IS NULL AND EXISTS (SELECT 1 FROM valleys WHERE id=? AND owner=?)",
+        id,
+        id,
+        device,
+      ),
       sql(
         "DELETE FROM valleys WHERE id=? AND owner=? RETURNING id",
         id,
@@ -350,6 +367,8 @@ export async function api(request, env, ctx) {
         device,
       ),
     ]);
+    if (deleted.results.length && photos.results.length && env.BUCKET)
+      await env.BUCKET.delete(photos.results.map((p) => photoKey(id, p.id)));
     return deleted.results.length || left.results.length
       ? reply({})
       : unavailable();

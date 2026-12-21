@@ -386,3 +386,101 @@ test("an existing lounge gains a movable piano without displacing saved furnitur
   assert.deepEqual(updated, { ...old, piano: move.at });
   await request(b, "arrange", { ...move, at: [5, 2, 0] }, 409);
 });
+
+test("the private book retains phone photos, protects concurrent edits and removes withdrawn prints", async () => {
+  const { request, env, a, b, id } = await pair();
+  const image = "data:image/jpeg;base64,/9j/" + "AbcD".repeat(78000);
+  const fields = {
+    id,
+    author: "Fern",
+    kind: "photo",
+    image,
+    room: "attic",
+    x: 1,
+    z: 0,
+    text: "Bridge",
+    anchor: "Album desk",
+    memoryDate: "2024-02-29",
+  };
+  await request(a, "write", { ...fields, memoryDate: "2025-02-29" }, 400);
+  const { id: first } = await request(a, "write", fields);
+  const { id: second } = await request(b, "write", {
+    ...fields,
+    text: "Meadow",
+  });
+  const keyFor = (item) => "memories/" + id + "/" + item + ".jpg";
+  assert.ok(await env.BUCKET.get(keyFor(first)));
+  const outsider = key();
+  await request(outsider, "photo", { id, item: first }, 403);
+  assert.equal((await request(b, "photo", { id, item: first })).image, image);
+  const piece = {
+    id: first,
+    x: 0.36,
+    y: 0.5,
+    w: 0.65,
+    angle: -5,
+    caption: "In the sunshine 🌤",
+  };
+  const page = {
+    title: "Our day",
+    paper: 1,
+    pieces: [piece, { ...piece, id: second }],
+  };
+  const pages = [page, { ...page, pieces: [piece] }];
+  const book = { id, revision: 0, pages };
+  await request(outsider, "book", book, 403);
+  await request(b, "decorate", { id, name: "scrapbook", value: book }, 400);
+  await request(
+    b,
+    "book",
+    { ...book, pages: [{ ...page, pieces: [{ ...piece, w: 100 }] }] },
+    400,
+  );
+  await request(
+    b,
+    "book",
+    {
+      ...book,
+      pages: [{ ...page, pieces: [{ ...piece, id: key().slice(0, 32) }] }],
+    },
+    409,
+  );
+  assert.equal((await request(a, "book", book)).revision, 1);
+  await request(b, "book", book, 409);
+  const { items, decor } = await request(b, "home", { id });
+  assert.equal(items[0].memoryDate, fields.memoryDate);
+  assert.ok(!JSON.stringify(items).includes("base64"));
+  assert.deepEqual(decor.scrapbook, { revision: 1, pages });
+  await request(b, "erase", { id, item: first }, 403);
+  assert.ok(await env.BUCKET.get(keyFor(first)));
+  await request(a, "erase", { id, item: first });
+  assert.equal(await env.BUCKET.get(keyFor(first)), null);
+  const updated = (await request(b, "home", { id })).decor.scrapbook;
+  assert.equal(updated.revision, 2);
+  assert.deepEqual(updated.pages[0].pieces, [page.pieces[1]]);
+  assert.deepEqual(updated.pages[1].pieces, []);
+  await request(b, "book", { ...book, revision: 2 }, 409);
+  await request(b, "book", { ...book, revision: 2, pages: updated.pages });
+  await request(b, "remove", { id });
+  assert.ok(await env.BUCKET.get(keyFor(second)));
+  await request(a, "remove", { id });
+  assert.equal(await env.BUCKET.get(keyFor(second)), null);
+});
+test("older inline photos remain readable when the shared bucket is enabled", async () => {
+  const { request, env, a, b, id } = await pair();
+  const bucket = env.BUCKET;
+  delete env.BUCKET;
+  const image = "data:image/jpeg;base64,/9j/AAAA";
+  const { id: item } = await request(a, "write", {
+    id,
+    author: "Fern",
+    kind: "photo",
+    x: 0,
+    z: 0,
+    text: "",
+    image,
+    room: "",
+  });
+  env.BUCKET = bucket;
+  assert.equal((await request(b, "photo", { id, item })).image, image);
+});

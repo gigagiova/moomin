@@ -345,46 +345,176 @@ const studio = (() => {
     sheet?.update?.(strokes);
   }
 
-  function album(container, items, onHang, onDelete, loadPhoto) {
-    const previous =
-      sheet?.root.parentNode === container ? sheet.page : undefined;
+  // Redraw just the pixels. No filename or EXIF (including location) is
+  // put in a keepsake. The service accepts JPEG data URLs up to 1,200,000 chars.
+  function encodePhoto(source, maxEdge = 2200) {
+    const canvas = document.createElement("canvas"),
+      ctx = canvas.getContext("2d"),
+      width = source.naturalWidth || source.width,
+      height = source.naturalHeight || source.height;
+    if (!ctx || !width || !height)
+      throw new Error("Couldn’t open that photo. Try a JPEG or PNG.");
+    try {
+      for (let edge = maxEdge; edge >= 300; edge = Math.floor(edge * 0.76)) {
+        const ratio = Math.min(1, edge / Math.max(width, height));
+        canvas.width = Math.max(1, Math.round(width * ratio));
+        canvas.height = Math.max(1, Math.round(height * ratio));
+        ctx.imageSmoothingQuality = "high";
+        ctx.fillStyle = cream;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.9, 0.82, 0.74]) {
+          const image = canvas.toDataURL("image/jpeg", quality);
+          if (
+            image.length <= 1160000 &&
+            image.startsWith("data:image/jpeg;base64,/9j/")
+          )
+            return image;
+        }
+      }
+      throw new Error(
+        "Couldn’t fit that photo in the album. Try a smaller picture.",
+      );
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
+  }
+  async function importPhoto(file) {
+    if (
+      !file.size ||
+      !/^image\/(?:jpeg|jpg|png|webp|gif|avif|heic|heif|bmp)$/i.test(file.type)
+    )
+      throw new Error("Choose a photo, such as a JPEG or PNG.");
+    if (file.size > 32 * 1024 * 1024)
+      throw new Error("Choose a photo smaller than 32 MB.");
+    const image = new Image(),
+      url = URL.createObjectURL(file);
+    try {
+      // HTMLImageElement decodes in the camera's EXIF orientation, including
+      // on WebKit. Drawing the result once avoids a second manual rotation.
+      image.src = url;
+      try {
+        await image.decode();
+      } catch {
+        throw new Error(
+          "Your device couldn’t open that photo. Try a JPEG or PNG.",
+        );
+      }
+      return encodePhoto(image);
+    } finally {
+      URL.revokeObjectURL(url);
+      image.removeAttribute("src");
+    }
+  }
+  // Bytes live in diary's bounded cache, never in the movement packets.
+  async function showPhoto(owner, item, picture, loadPhoto, hang) {
+    const failed = () => {
+      if (sheet !== owner || !owner.root.contains(picture)) return;
+      picture.textContent = "The photo couldn’t load.";
+      if (hang) hang.hidden = true;
+    };
+    try {
+      picture.textContent = "Developing…";
+      const url = item.image || (await loadPhoto(item.id));
+      if (sheet !== owner || !owner.root.contains(picture)) return;
+      if (
+        typeof url !== "string" ||
+        !/^data:image\/(?:jpeg|jpg|webp|png);base64,/i.test(url)
+      )
+        return failed();
+      picture.replaceChildren();
+      const img = element("img", picture);
+      img.alt = item.text || "A day in the valley";
+      img.draggable = false;
+      img.decoding = "async";
+      img.onerror = failed;
+      img.src = url;
+      if (hang) hang.hidden = false;
+    } catch {
+      failed();
+    }
+  }
+
+  function board(container, items, loadPhoto, select, selected) {
+    const pageSize = 4;
     const owner = mount(container),
       { root } = owner;
-    const pages = items.slice(),
-      photos = new Map();
-    // Load only the page being read and ignore late responses after the
-    // book closes or turns. Photo bytes stay out of routine valley refreshes.
-    async function showPhoto(item, picture, hang) {
-      try {
-        let url = item.image;
-        if (!url && loadPhoto) {
-          picture.textContent = "Developing…";
-          if (!photos.has(item.id))
-            photos.set(item.id, Promise.resolve(loadPhoto(item.id)));
-          const result = await photos.get(item.id);
-          url = typeof result === "string" ? result : result?.image;
-        }
-        if (sheet !== owner || !root.contains(picture)) return;
-        if (
-          typeof url !== "string" ||
-          !/^data:image\/(?:jpeg|jpg|webp|png);base64,/i.test(url)
-        )
-          throw new Error("Missing photo");
-        picture.replaceChildren();
-        const img = element("img", picture);
-        img.alt = item.text || "A day in the valley";
-        img.draggable = false;
-        img.onerror = () => {
-          picture.textContent = "The photo couldn’t load.";
-          if (hang) hang.hidden = true;
-        };
-        img.src = url;
-        if (hang) hang.hidden = false;
-      } catch {
-        photos.delete(item.id);
-        picture.textContent = "The photo couldn’t load.";
+    const cork = element("div", root, "board"),
+      controls = element("div", root, "turn");
+    const newer = button(controls, "Newer", () => {
+      start -= pageSize;
+      draw();
+    });
+    const number = element("span", controls);
+    number.setAttribute("aria-live", "polite");
+    const older = button(controls, "Older", () => {
+      start += pageSize;
+      draw();
+    });
+    let photos = items.filter((i) => i.kind === "photo");
+    let start = pageStart(selected);
+    function pageStart(id) {
+      const index = photos.findIndex((photo) => photo.id === id);
+      return index < 0 ? 0 : index - (index % pageSize);
+    }
+    function draw() {
+      cork.replaceChildren();
+      const end = Math.min(photos.length, start + pageSize);
+      controls.hidden = photos.length <= pageSize;
+      newer.disabled = start === 0;
+      older.disabled = end === photos.length;
+      number.textContent = `${start + 1}–${end} of ${photos.length}`;
+      if (!photos.length) {
+        const blank = element("div", cork, "blank");
+        element("strong", blank, null, "Our first memory");
+        element(
+          "p",
+          blank,
+          null,
+          "Add a picture from your device or take one on your walk.",
+        );
+        return;
+      }
+      for (const item of photos.slice(start, end)) {
+        const print = button(cork, "", () => select(item.id));
+        print.classList.add("keepsake-print");
+        const paper = element("span", print, "snapshot");
+        const label = item.text || "@" + item.author;
+        element("bdi", print, "caption", label);
+        print.setAttribute("aria-label", "Open photo · " + label);
+        showPhoto(owner, item, paper, loadPhoto);
       }
     }
+    owner.refreshPhotos = (items) => {
+      const list = items.filter((i) => i.kind === "photo");
+      if (
+        list.length === photos.length &&
+        list.every((item, i) => item.id === photos[i].id)
+      )
+        return;
+      const previous = start && photos[start]?.id;
+      photos = list;
+      start = pageStart(previous);
+      draw();
+    };
+    draw();
+  }
+
+  function album(
+    container,
+    items,
+    onHang,
+    onDelete,
+    loadPhoto,
+    selected,
+    onEmpty,
+  ) {
+    const previous =
+      selected ??
+      (sheet?.root.parentNode === container ? sheet.page : undefined);
+    const owner = mount(container),
+      { root } = owner;
+    let pages = items.slice();
     let index = Math.max(
       0,
       pages.findIndex((item) => item.id === previous),
@@ -406,6 +536,21 @@ const studio = (() => {
       day: "numeric",
       year: "numeric",
     });
+    function retain(keep) {
+      const next = pages.filter(keep);
+      if (next.length === pages.length) return;
+      pages = next;
+      if (!pages.length && onEmpty) return onEmpty();
+      const current = pages.findIndex((item) => item.id === owner.page);
+      index =
+        current >= 0 ? current : Math.max(0, Math.min(pages.length - 1, index));
+      render();
+    }
+    // Drop a withdrawn photo even while the other walker is viewing it.
+    owner.refreshPhotos = (items) => {
+      const available = new Set(items.map((item) => item.id));
+      retain((item) => item.kind !== "photo" || available.has(item.id));
+    };
     function render() {
       const item = pages[index];
       controls.hidden = pages.length < 2;
@@ -459,8 +604,11 @@ const studio = (() => {
         null,
         "@" + String(item.author || "").replace(/^@+/, ""),
       );
-      if (Number.isFinite(item.created) && Math.abs(item.created) <= 8.64e15)
-        element("time", signed, null, date.format(item.created));
+      const memory = item.memoryDate
+        ? Date.parse(item.memoryDate + "T12:00:00")
+        : item.created;
+      if (Number.isFinite(memory) && Math.abs(memory) <= 8.64e15)
+        element("time", signed, null, date.format(memory));
       const actions = element("div", leaf, "actions");
       if (picture && onHang) {
         hang = button(actions, "Hang photo", async () => {
@@ -476,21 +624,18 @@ const studio = (() => {
         hang.classList.add("keepsake-hang");
         hang.hidden = true;
       }
-      if (picture) showPhoto(item, picture, hang);
+      if (picture) showPhoto(owner, item, picture, loadPhoto, hang);
       if ((item.mine === true || item.mine === 1) && onDelete) {
         const remove = button(actions, "Remove", () =>
-          confirm(owner, actions, "Delete this page?", async () => {
-            await onDelete(item.id);
-            if (sheet !== owner) return;
-            pages.splice(pages.indexOf(item), 1);
-            photos.delete(item.id);
-            const selected = pages.findIndex((p) => p.id === owner.page);
-            index =
-              selected >= 0
-                ? selected
-                : Math.max(0, Math.min(pages.length - 1, index));
-            render();
-          }),
+          confirm(
+            owner,
+            actions,
+            picture ? "Remove from album and all pages?" : "Delete this page?",
+            async () => {
+              await onDelete(item.id);
+              if (sheet === owner) retain((entry) => entry.id !== item.id);
+            },
+          ),
         );
         remove.classList.add("keepsake-remove");
       }
@@ -518,6 +663,12 @@ const studio = (() => {
     sync,
     image,
     album,
+    board,
+    refreshPhotos(items) {
+      sheet?.refreshPhotos?.(items);
+    },
+    importPhoto,
+    encodePhoto,
     dispose,
     get paper() {
       return sheet?.paper;

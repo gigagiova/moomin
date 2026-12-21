@@ -68,7 +68,8 @@ const diary = (() => {
         break;
       case "write":
         items.unshift({ ...data, mine: true, id: id(), created: now });
-        break;
+        changed();
+        return { id: items[0].id };
       case "plant":
         if (data.crop === "pick") decor.garden = null;
         else if (data.crop === "water")
@@ -78,6 +79,18 @@ const diary = (() => {
       case "erase":
         items = items.filter((x) => x.id !== data.item);
         if (data.item === decor.frame) delete decor.frame;
+        if (decor.scrapbook) {
+          const book = decor.scrapbook;
+          if (
+            book.pages.some((page) =>
+              page.pieces.some((piece) => piece.id === data.item),
+            )
+          ) {
+            book.revision++;
+            for (const p of book.pages)
+              p.pieces = p.pieces.filter((piece) => piece.id !== data.item);
+          }
+        }
         break;
       case "paint":
         strokes.push(data.stroke);
@@ -87,6 +100,24 @@ const diary = (() => {
         break;
     }
     changed();
+  }
+  async function saveBook(pages, revision) {
+    if (current) {
+      try {
+        return (await save("book", { pages, revision })).revision;
+      } catch (err) {
+        incoming();
+        throw err;
+      }
+    }
+    if (revision !== (decor.scrapbook?.revision || 0))
+      throw new Error("Please reopen the book. A photo changed.");
+    decor.scrapbook = {
+      revision: revision + 1,
+      pages: JSON.parse(JSON.stringify(pages)),
+    };
+    changed();
+    return revision + 1;
   }
   async function photo(item) {
     const pic = items.find((i) => i.id === item && i.kind === "photo");
@@ -120,7 +151,7 @@ const diary = (() => {
         localStorage.setItem(key(), String(read));
       } catch {}
   }
-  function write(kind, text, anchor = "", image) {
+  function write(kind, text, anchor = "", image, memoryDate) {
     let { x, z } = me.root.position;
     if (life.room) x = clamp(x - life.originX, -4, 4);
     if (kind === "bottle") {
@@ -136,6 +167,7 @@ const diary = (() => {
       x,
       z,
       image,
+      ...(memoryDate && { memoryDate }),
     });
   }
   return {
@@ -150,6 +182,7 @@ const diary = (() => {
       changed();
     },
     save,
+    saveBook,
     photo,
     write,
     letter,

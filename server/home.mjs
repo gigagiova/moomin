@@ -62,10 +62,63 @@ function validStroke(s) {
     s.points.every((n) => oneOf(n, 1000))
   );
 }
+export const photoKey = (valley, id) =>
+  "memories/" + valley + "/" + id + ".jpg";
+const jpeg = "data:image/jpeg;base64,";
+function dataURL(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 16384)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
+  return jpeg + btoa(binary);
+}
+// Store a bounded, versioned book with no arbitrary external image references.
+function bookData({ revision, pages }) {
+  if (
+    !oneOf(revision, Number.MAX_SAFE_INTEGER - 1) ||
+    !Array.isArray(pages) ||
+    pages.length > 48
+  )
+    return;
+  const within = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  const book = { revision: revision + 1, pages: [] };
+  let count = 0;
+  for (const p of pages) {
+    if (
+      typeof p?.title !== "string" ||
+      p.title.length > 100 ||
+      !oneOf(p.paper, 5) ||
+      !Array.isArray(p.pieces) ||
+      p.pieces.length > 10
+    )
+      return;
+    const pieces = [];
+    for (const piece of p.pieces) {
+      if (
+        ++count > 100 ||
+        typeof piece?.id !== "string" ||
+        !/^[a-f0-9]{32}$/.test(piece.id)
+      )
+        return;
+      const { id, x, y, w, angle, caption } = piece;
+      if (
+        !within(x, 0, 1) ||
+        !within(y, 0, 1) ||
+        !within(w, 0.1, 1) ||
+        !within(angle, -180, 180) ||
+        typeof caption !== "string" ||
+        caption.length > 500
+      )
+        return;
+      pieces.push({ id, x, y, w, angle, caption: text(caption, 500) });
+    }
+    book.pages.push({ title: text(p.title, 100), paper: p.paper, pieces });
+  }
+  return book;
+}
 export async function homeAPI(
   action,
   b,
-  { device, sql, reply, fail, now, random, db },
+  { device, sql, reply, fail, now, random, db, bucket },
 ) {
   const v = b.id;
   const bad = () => fail("Check your selection and try again.");
@@ -73,7 +126,7 @@ export async function homeAPI(
     const [decor, notes, lines] = await db.batch([
       sql("SELECT name,value FROM home_decor WHERE valley=?", v),
       sql(
-        "SELECT id,kind,message AS text,author,created,room,anchor,x,z,device=? AS mine FROM keepsakes WHERE valley=? ORDER BY created DESC",
+        "SELECT id,kind,message AS text,author,created,memory_date AS memoryDate,room,anchor,x,z,device=? AS mine FROM keepsakes WHERE valley=? ORDER BY created DESC",
         device,
         v,
       ),
@@ -105,7 +158,40 @@ export async function homeAPI(
       v,
       b.item,
     ).first();
-    return row ? reply({ image: row.photo }) : fail("This photo is gone.", 404);
+    if (row?.photo) return reply({ image: row.photo }); // original inline albums
+    const saved = row && bucket && (await bucket.get(photoKey(v, b.item)));
+    return saved
+      ? reply({ image: dataURL(new Uint8Array(await saved.arrayBuffer())) })
+      : fail("This photo is gone.", 404);
+  }
+  if (action === "book") {
+    const book = bookData(b);
+    if (!book) return bad();
+    const value = JSON.stringify(book);
+    // Compare revisions and verify every picture belongs to this valley in
+    // the same statement. An erase or another save can never race the check.
+    const saved = await sql(
+      `INSERT INTO home_decor(valley,name,value)
+       SELECT ?,'scrapbook',?
+       WHERE COALESCE((SELECT json_extract(value,'$.revision') FROM home_decor WHERE valley=? AND name='scrapbook'),0)=?
+       AND NOT EXISTS (
+         SELECT 1 FROM json_each(?,'$.pages') p, json_each(p.value,'$.pieces') i
+         WHERE NOT EXISTS (SELECT 1 FROM keepsakes k WHERE k.valley=? AND k.kind='photo' AND k.id=json_extract(i.value,'$.id'))
+       )
+       ON CONFLICT(valley,name) DO UPDATE SET value=excluded.value RETURNING name`,
+      v,
+      value,
+      v,
+      b.revision,
+      value,
+      v,
+    ).first();
+    return saved
+      ? reply({ revision: book.revision })
+      : fail(
+          "The book or photos changed. Your edits are still here. Reopen to see the latest pages.",
+          409,
+        );
   }
   if (action === "arrange") {
     const { area, item, at, before } = b;
@@ -204,7 +290,17 @@ export async function homeAPI(
       anchor = text(b.anchor, 40);
     const { kind, room, x, z } = b,
       photo = kind === "photo" ? b.image : null;
-    const r = room ? 5 : 126;
+    const memoryDate = b.memoryDate ?? null;
+    if (
+      memoryDate !== null &&
+      (kind !== "photo" ||
+        typeof memoryDate !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(memoryDate) ||
+        !Number.isFinite(Date.parse(memoryDate)) ||
+        new Date(memoryDate).toISOString().slice(0, 10) !== memoryDate)
+    )
+      return bad();
+    const r = room ? 6 : 126;
     if (
       !author ||
       !kinds.includes(kind) ||
@@ -219,31 +315,51 @@ export async function homeAPI(
     if (
       kind === "photo" &&
       (typeof photo !== "string" ||
-        photo.length > 125000 ||
-        !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(photo))
+        photo.length > 1200000 ||
+        !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(photo))
     )
-      return fail("Use a smaller in-game photo.");
+      return fail("Use a smaller JPEG photo.");
     const id = random();
-    const added = await sql(
-      `INSERT INTO keepsakes(id,valley,author,device,kind,message,room,anchor,x,z,created,photo)
-     SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM keepsakes WHERE valley=?)<300
+    const key = photo && bucket ? photoKey(v, id) : null;
+    if (key) {
+      let bytes;
+      try {
+        bytes = Uint8Array.from(atob(photo.slice(jpeg.length)), (c) =>
+          c.charCodeAt(0),
+        );
+      } catch {
+        return bad();
+      }
+      await bucket.put(key, bytes, {
+        httpMetadata: { contentType: "image/jpeg" },
+      });
+    }
+    let added;
+    try {
+      added = await sql(
+        `INSERT INTO keepsakes(id,valley,author,device,kind,message,room,anchor,x,z,created,photo,memory_date)
+     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM keepsakes WHERE valley=?)<300
        AND (?<>'photo' OR (SELECT COUNT(*) FROM keepsakes WHERE valley=? AND kind='photo')<36) RETURNING id`,
-      id,
-      v,
-      author,
-      device,
-      kind,
-      message,
-      room,
-      anchor,
-      x,
-      z,
-      now,
-      photo,
-      v,
-      kind,
-      v,
-    ).first();
+        id,
+        v,
+        author,
+        device,
+        kind,
+        message,
+        room,
+        anchor,
+        x,
+        z,
+        now,
+        key ? null : photo,
+        memoryDate,
+        v,
+        kind,
+        v,
+      ).first();
+    } finally {
+      if (key && !added) await bucket.delete(key);
+    }
     return added
       ? reply({ id })
       : fail(
@@ -253,9 +369,29 @@ export async function homeAPI(
   }
   if (action === "erase") {
     if (typeof b.item !== "string") return bad();
-    const [deleted] = await db.batch([
+    // Remove every use of a withdrawn photo and its captions. Keep page,
+    // layer and paper order, including empty pages, and invalidate stale edits.
+    const [, deleted] = await db.batch([
       sql(
-        "DELETE FROM keepsakes WHERE valley=? AND device=? AND id=? RETURNING id",
+        `UPDATE home_decor SET value=json_set(value,
+          '$.revision',json_extract(value,'$.revision')+1,
+          '$.pages',json((SELECT json_group_array(json_set(p.value,'$.pieces',
+            json((SELECT json_group_array(json(i.value)) FROM json_each(p.value,'$.pieces') i
+             WHERE json_extract(i.value,'$.id')<>?))
+          )) FROM json_each(home_decor.value,'$.pages') p)))
+        WHERE valley=? AND name='scrapbook'
+          AND EXISTS (SELECT 1 FROM keepsakes WHERE valley=? AND device=? AND id=? AND kind='photo')
+          AND EXISTS (SELECT 1 FROM json_each(home_decor.value,'$.pages') p, json_each(p.value,'$.pieces') i
+            WHERE json_extract(i.value,'$.id')=?)`,
+        b.item,
+        v,
+        v,
+        device,
+        b.item,
+        b.item,
+      ),
+      sql(
+        "DELETE FROM keepsakes WHERE valley=? AND device=? AND id=? RETURNING id,kind,photo IS NULL AS stored",
         v,
         device,
         b.item,
@@ -268,6 +404,9 @@ export async function homeAPI(
         b.item,
       ),
     ]);
+    const removed = deleted.results[0];
+    if (removed?.kind === "photo" && removed.stored && bucket)
+      await bucket.delete(photoKey(v, b.item));
     return deleted.results.length
       ? reply({})
       : fail("Only the author can take that back.", 403);

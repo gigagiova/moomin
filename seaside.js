@@ -400,6 +400,13 @@
     ],
     13,
   );
+  // Swimmers can now reach the pier from all sides. Follow the deck
+  // with a row of short spans and leave a channel around the moored skiff.
+  obstacles.push([26.8, root.position.z, 2.38]);
+  for (let x = 18.56; x < 25.5; x += 0.86)
+    lowObstacles.push([x, root.position.z, 1.08, deckY + 0.86]);
+  for (let i = -1; i <= 1; i++)
+    lowObstacles.push([xBoat + i * 0.95, zBoat, 0.69, 0.52]);
   pool(xBoat, zBoat, 2.16, 0.83);
   pool(26.8, -12.5, 3.55, 0.97);
 
@@ -439,7 +446,7 @@
     shift.copy(hitch).applyQuaternion(boat.quaternion).sub(hitch);
     boat.position.set(
       xBoat - root.position.x - shift.x,
-      0.083 * (0.8 * sin(swell) + 0.61 * sin(tide)) - root.position.y,
+      0.005 * (0.8 * sin(swell) + 0.61 * sin(tide)) - root.position.y,
       zBoat - root.position.z - shift.z,
     );
   });

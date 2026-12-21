@@ -1,7 +1,42 @@
 const shore = (z) =>
   24 + 1.48 * sin(0.205 * z) + 0.61 * cos(0.36 * z) - 1.9 * smooth(-z / 16);
-// Every bridge uses the same local arch and landing profile.
 const valleyRadius = 124;
+// All doors, stairs, landings and navigation use this one local frame.
+// Positive distance points out of the tower towards the mainland.
+const beaconSite = {
+  x: 40,
+  z: -59,
+  yaw: -0.52,
+  y: 0.51,
+  doorRadius: 2.52,
+  get floor() {
+    return this.y + 0.369;
+  },
+  get deck() {
+    return this.y + 11.142;
+  },
+  point(distance, side = 0) {
+    return {
+      x: this.x + distance * sin(this.yaw) + side * cos(this.yaw),
+      z: this.z + distance * cos(this.yaw) - side * sin(this.yaw),
+    };
+  },
+  get beach() {
+    return this.point(43);
+  },
+};
+// The coastline is a beach, so the eastern limit now lies out at sea.
+const inValley = (x, z) =>
+  x * x + z * z < valleyRadius * valleyRadius && x < 60;
+function beaconPath(x, z) {
+  if (x < 15 || z > -16 || z < -64) return Infinity;
+  const u = x - beaconSite.x,
+    v = z - beaconSite.z,
+    along = u * sin(beaconSite.yaw) + v * cos(beaconSite.yaw),
+    side = u * cos(beaconSite.yaw) - v * sin(beaconSite.yaw);
+  return max(abs(side), -along, along - 44);
+}
+// Every bridge uses the same local arch and landing profile.
 const bridgeOffsets = [0, -48, -96];
 const nearestBridge = (x) =>
   bridgeOffsets[clamp(Math.round((1.62 - x) / 48), 0, 2)];
@@ -77,6 +112,7 @@ function trailWidth(x, z) {
     (1 - smooth((abs(across(x, z)) - 2) / 1.5));
   return min(
     3,
+    beaconPath(x, z) * 1.13,
     road(x, z) +
       2.12 * max(underDeck, smooth((5.06 - abs(z)) / 1.49)) +
       2.4 * smooth((4.92 - shore(z) + x) / 2.26) +
@@ -187,6 +223,18 @@ function profile(x, z) {
     );
     if (distance < 2.95)
       y += (landingHeight - y) * (1 - smooth((distance + 0.18) / 3.13));
+  }
+  if (x > 23 && abs(z - beaconSite.z) < 20) {
+    // Roll the flat doorstep into a gently scalloped beach. Using the
+    // main mesh keeps the render, swimming and both players' feet in sync.
+    const u = x - beaconSite.x,
+      v = z - beaconSite.z,
+      d = hypot(u, v);
+    const edge =
+      (0.48 * sin(0.59 * u + 0.21 * v) + 0.39 * cos(0.42 * v - 0.29 * u)) *
+      smooth((d - 5) / 4);
+    const r = max(0, d + edge - 3.52);
+    y = max(y, beaconSite.floor - 0.133 * (r < 1.6 ? (r * r) / 3.2 : r - 0.8));
   }
   return max(-1.22, y);
 }
@@ -393,9 +441,9 @@ const contactShader = `
   }
 `;
 function soil() {
-  const terrain = new T.PlaneGeometry(192, 320, 384, 640)
+  const terrain = new T.PlaneGeometry(216, 320, 432, 640)
     .rotateX(-PI / 2)
-    .translate(-64, 0, 0);
+    .translate(-52, 0, 0);
   const p = terrain.attributes.position,
     cols = [];
   const { widthSegments: width, heightSegments: height } = terrain.parameters;
@@ -481,6 +529,13 @@ function soil() {
   const point = vec();
   for (let row = 0; row < height; row += patch) {
     for (let col = 0; col < width; col += patch) {
+      // Skip the submerged extension north and south of the island.
+      if (
+        x0 + col * step >= 32 &&
+        (z0 + (row + patch) * step < beaconSite.z - 14 ||
+          z0 + row * step > beaconSite.z + 14)
+      )
+        continue;
       const w = min(patch, width - col),
         h = min(patch, height - row);
       const tile = new T.BufferGeometry();

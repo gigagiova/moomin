@@ -80,57 +80,17 @@ stone.finish.onBeforeCompile = (shader) => {
     );
 };
 
-// The beacon sits on a single domed island. A broad flat crown under the
-// tower folds down to a lobed apron of moss and exposed stone.
-function islandGround(x, z) {
-  const u = x - 40,
-    v = z + 59,
-    r = hypot(u, v);
-  const rim =
-    8.95 + 0.68 * sin(u * 0.81 + v * 0.39) + 0.74 * cos(v * 0.83 - u * 0.39);
-  const t = smooth((r - 2.37) / (rim - 2.37));
-  return 2.13 - 3.4 * t + 1.06 * t * (1 - t) * sin(0.61 * u - 0.84 * v);
-}
-function headland() {
-  const turf = new T.PlaneGeometry(22, 22, 55, 55)
-    .rotateX(-PI / 2)
-    .translate(40, 0, -59);
-  const p = turf.attributes.position,
-    tint = [];
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      z = p.getZ(i),
-      h = islandGround(x, z);
-    p.setY(i, h);
-    const n = noise(x * 0.81, z * 0.81);
-    const grass = rgb(0x46813f).lerp(rgb(0xb7c658), n);
-    const color = rgb(0x807980).lerp(grass, smooth((h + 0.53 * n - 1.07) * 2));
-    const d = hypot(x - 40, z + 59);
-    tint.push(
-      ...color
-        .multiplyScalar(
-          (0.39 + 0.6 * smooth((d - 2.33) / 1.52)) * (0.74 + 0.46 * n),
-        )
-        .toArray(),
-    );
-  }
-  turf.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
-  turf.computeVertexNormals();
-  mesh(
-    scene,
-    turf,
-    new T.MeshLambertMaterial({ vertexColors: true }),
-    0,
-    0,
-    0,
-  ).castShadow = false;
-}
-headland();
-
 function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // Keep a full leaf's radius plus clearance along the central line
   // through the three arches. Leave the meandering swim route open too.
   if (
+    // Keep broad landing lanes open on both shores of the crossing.
+    beaconPath(x, z) < 2.1 + 1.33 * r ||
+    (x > 15 &&
+      x < 26 &&
+      x > shore(z) - 4 &&
+      abs(z) > 5 &&
+      abs(sin(z * 0.225)) < 0.38) ||
     bankDistance(x, z) < r * 0.8 ||
     lawnEdge(x, z) < r ||
     (abs(z) > 4.4 &&
@@ -147,7 +107,7 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   }
   // Only outcrops above the walking surface block a step. Bridge supports
   // rise above the riverbed but stay completely below the planks.
-  if (r * h > 0.35 && x < shore(z) - 2 && y + r * h > floor(x, z) + 0.3)
+  if (r * h > 0.35 && y + r * h > floor(x, z) + 0.3)
     lowObstacles.push([x, z, r * 1.12, y + r * h]);
   stamp(
     stone,
@@ -212,15 +172,12 @@ for (let z = -55; z < -9; z += 1.36 + rand() * 1.85) {
 }
 for (let i = 0; i < 58; i++) {
   const a = (tau * i) / 58,
-    r = 6.8 + rand() * 2.4;
-  const x = 40 + r * cos(a),
-    z = -59 + r * sin(a);
-  boulder(
-    x,
-    max(-0.32, islandGround(x, z) - 0.14),
-    z,
-    0.61 + rand() ** 2 * 1.49,
-  );
+    r = 9.46 + rand() * 2.38;
+  const x = beaconSite.x + r * cos(a),
+    z = beaconSite.z + r * sin(a);
+  // A necklace of separate rock clusters leaves beaches all round.
+  const size = 0.61 + rand() ** 2 * 1.04;
+  boulder(x, ground(x, z) - 0.19, z, sin(a * 5) > 0.29 ? 0.15 : size);
 }
 for (const [x, z, r] of [
   [30, -54, 0.95],
@@ -235,10 +192,10 @@ for (const [x, z, r] of [
 // Moss-covered outcrops in the turf break the circular shoreline.
 for (const a of [-1.4, -0.17, 0.92, 2.13, 3.54, 4.27]) {
   for (let i = 0; i < 4; i++) {
-    const r = 4.46 + rand() * 1.41,
-      x = 40 + r * cos(a + i * 0.1),
-      z = -59 + r * sin(a + i * 0.1);
-    boulder(x, islandGround(x, z) - 0.22, z, 0.51 + rand() * 0.84);
+    const r = 6.32 + rand() * 1.22,
+      x = beaconSite.x + r * cos(a + i * 0.1),
+      z = beaconSite.z + r * sin(a + i * 0.1);
+    boulder(x, ground(x, z) - 0.22, z, 0.51 + rand() * 0.84);
   }
 }
 // A row of mossy stones supports each end of the arched plank deck.
@@ -295,6 +252,14 @@ for (let i = 0; i < 1490; i++) {
   const r = 0.023 + rand() ** 2 * 0.084;
   gravel(x, z, r);
   if (r > 0.072) gravel(x + 0.143 * right, z + 0.088, r * 0.51);
+}
+
+for (let i = 0; i < 104; i++) {
+  const { x, z } = beaconSite.point(
+    (i % 3 === 0 ? 37.8 : 2.99) + 6.36 * rand(),
+    (i % 2 ? 1 : -1) * 1.21 * rand() ** 0.57,
+  );
+  gravel(x, z, 0.021 + 0.073 * rand() ** 2);
 }
 
 // Granite at the extended coast and tufts of river stones beneath both new arches.

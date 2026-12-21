@@ -45,8 +45,21 @@ export function localEnv() {
     Buffer.from(key.x, "base64url"),
     Buffer.from(key.y, "base64url"),
   ]).toString("base64url");
+  const blobs = new Map();
   return {
     DB,
+    BUCKET: {
+      async get(k) {
+        const bytes = blobs.get(k);
+        return bytes ? { arrayBuffer: async () => bytes.slice().buffer } : null;
+      },
+      async put(k, bytes) {
+        blobs.set(k, bytes.slice());
+      },
+      async delete(keys) {
+        for (const k of [keys].flat()) blobs.delete(k);
+      },
+    },
     VALLEY_PUSH: JSON.stringify({
       publicKey,
       privateKey: key.d,

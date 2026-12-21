@@ -1,0 +1,560 @@
+/* A cloth bound book with a fixed page ratio. The controls keep their space
+   while a print is dragged so that the paper never jumps under a fingertip. */
+#scrapbook {
+  --x-room: calc(100vw - var(--safe-left) - var(--safe-right) - 12px);
+  --y-room: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 18px);
+  --cream: #fff7df;
+  --brown: #986333;
+  position: fixed;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin: auto;
+  width: min(558px, var(--x-room));
+  height: min(920px, var(--y-room), calc(125vw + 228px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  color: var(--evergreen);
+  border: 2px solid #fffdf2;
+  border-radius: 30px;
+  background: linear-gradient(164deg, #fffdf0, #ffefca);
+  box-shadow:
+    inset 0 -4px 3px #d1a46280,
+    0 5px 0 #996a40,
+    0 20px 50px #192c2947;
+  touch-action: manipulation;
+}
+#scrapbook::backdrop {
+  background: #17322d83;
+  backdrop-filter: blur(7px);
+}
+.sb-main {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: 66px minmax(0, 1fr) 54px 126px;
+  grid-template-areas: "head" "stage" "nav" "tools";
+}
+.sb-header,
+.sb-nav,
+.sb-row,
+.sb-actions,
+.sb-sheet-top,
+.sb-sliders {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sb-header {
+  grid-area: head;
+  padding: 0 12px;
+}
+.sb-heading {
+  flex: 1;
+  min-width: 0;
+}
+#scrapbook h2,
+.sb-sheet h3 {
+  margin: 0;
+  font: 400 clamp(18px, 5.1vw, 25px)/1.15 var(--heading);
+}
+.sb-status {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #657462;
+}
+#scrapbook button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  font-size: 14px;
+  line-height: 1.15;
+  font-weight: 900;
+  border-radius: 16px;
+  padding: 7px 12px;
+}
+#scrapbook button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#scrapbook button svg {
+  flex-shrink: 0;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#scrapbook .sb-round {
+  width: 42px;
+  border-radius: 50%;
+  padding: 0;
+}
+#scrapbook .sb-green {
+  background: linear-gradient(#4c927b, #2e6a56);
+  color: #fffbed;
+  box-shadow:
+    inset 0 1px 2px #cceccc70,
+    0 3px 0 #245244,
+    0 4px 8px #48746533;
+}
+#scrapbook .sb-cream {
+  background: linear-gradient(#f6ebce, #efdfbb);
+  box-shadow: 0 2px 0 #d9c49b;
+}
+#scrapbook .sb-red {
+  color: #963e42;
+}
+.sb-stage {
+  position: relative;
+  grid-area: stage;
+  display: grid;
+  place-items: center;
+  margin: 0 9px;
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    repeating-linear-gradient(45deg, #a4d5ba0c 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, #b2edcd0e 0 1px, transparent 1px 4px),
+    linear-gradient(120deg, #346958, #437964 58%, #346953);
+  box-shadow: inset 0 4px 8px #102f274d;
+  container-type: size;
+}
+.sb-stage::before {
+  pointer-events: none;
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 16px;
+  border: 1.5px dashed #e2dba685;
+}
+.sb-leaf {
+  position: relative;
+  width: min(calc(100cqw - 32px), calc(80cqh - 28px));
+  aspect-ratio: 4/5;
+  margin-left: 6px;
+  border-radius: 5px 11px 11px 5px;
+  box-shadow:
+    0 2px #e6ca8b,
+    0 4px #fff2cf,
+    0 6px #d3b77f,
+    0 7px 12px #163c37aa;
+}
+.sb-leaf canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  touch-action: none;
+  cursor: grab;
+}
+.sb-leaf canvas:active {
+  cursor: grabbing;
+}
+.sb-leaf canvas:focus-visible {
+  outline: 3px solid #faad52;
+}
+.sb-rings {
+  position: absolute;
+  inset: 8% auto 8% -10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  pointer-events: none;
+}
+.sb-rings i {
+  width: 21px;
+  height: 8px;
+  border-radius: 5px;
+  background: linear-gradient(#875528, #fff1bc 30%, #eeb762 65%, #ad6d31);
+  box-shadow: 1px 2px 2px #48261377;
+}
+.sb-invitation {
+  position: absolute;
+  inset: 17% 8%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  font: 400 clamp(16px, 5cqw, 26px) var(--heading);
+  pointer-events: none;
+}
+.sb-invitation strong {
+  font-weight: 400;
+}
+#scrapbook .sb-invitation button {
+  font-family: Nunito, system-ui, sans-serif;
+  pointer-events: auto;
+}
+/* Two little paper landscapes, held together with a strip of rose tape. */
+.sb-stamp {
+  width: clamp(62px, 29cqw, 135px);
+  aspect-ratio: 1.2;
+  transform: rotate(9deg);
+  border-radius: 4px;
+  background: #c5d6a0;
+  border: 5px solid #fffefa;
+  box-shadow: 0 2px 5px #98633344;
+}
+.sb-stamp i {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-20%) rotate(-18deg);
+  border: 5px solid #fffefa;
+  border-bottom-width: 10px;
+  border-radius: 4px;
+  background:
+    radial-gradient(ellipse 75% 62% at 20% 106%, #57937b 96%, transparent 100%),
+    radial-gradient(ellipse 66% 56% at 90% 92%, #a7c278 96%, transparent 100%),
+    radial-gradient(circle at 70% 27%, #f8cf66 12%, transparent 13%),
+    linear-gradient(#91c6dc, #ffefc3);
+  box-shadow: 0 2px 5px #98633359;
+}
+.sb-stamp i::after {
+  content: "";
+  position: absolute;
+  top: -18%;
+  left: 25%;
+  width: 48%;
+  height: 24%;
+  transform: rotate(-8deg);
+  background: repeating-linear-gradient(
+    60deg,
+    #df8082dd 0 4px,
+    #f1978cdd 4px 7px
+  );
+}
+@container (height < 310px) {
+  .sb-stamp {
+    display: none;
+  }
+}
+@container (height < 210px) {
+  .sb-invitation strong {
+    display: none;
+  }
+  #scrapbook .sb-invitation button {
+    padding: 4px;
+    font-size: 12px;
+  }
+  #scrapbook .sb-invitation svg {
+    display: none;
+  }
+}
+.sb-nav {
+  grid-area: nav;
+  padding: 0 16px;
+  gap: 3px;
+  justify-content: center;
+}
+.sb-nav > :first-child {
+  margin-right: auto;
+}
+.sb-nav > :last-child {
+  margin-left: auto;
+}
+.sb-counter {
+  min-width: 54px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.sb-toolbar {
+  grid-area: tools;
+  display: grid;
+  grid-template-rows: 50px 1fr;
+  margin: 0 14px;
+  padding-bottom: 12px;
+  border-top: 1.5px dashed #ddbd86;
+}
+.sb-hint {
+  align-self: center;
+  font-size: 14px;
+  color: #77603f;
+}
+.sb-actions {
+  gap: 4px;
+}
+#scrapbook .sb-actions button {
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 57px;
+  padding: 6px 1px;
+  font-size: 13px;
+}
+#scrapbook .sb-actions button:not(.sb-green):enabled:hover {
+  background: #fffaf0;
+}
+.sb-sliders {
+  gap: 20px;
+}
+.sb-sliders label {
+  flex: 1;
+  text-align: left;
+  height: 100%;
+  padding-top: 5px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 900;
+}
+.sb-sliders span {
+  float: right;
+  color: #7e6743;
+  font-weight: 800;
+}
+.sb-sliders input {
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  accent-color: #34745e;
+}
+.sb-error {
+  position: absolute;
+  z-index: 1;
+  inset: 78px 12% auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  background: #ffe5d9;
+  color: #803434;
+  box-shadow: 0 2px 15px #532c1640;
+}
+.sb-curtain {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  background: #102f275e;
+  backdrop-filter: blur(3px);
+}
+.sb-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 22px;
+  width: min(440px, 100%);
+  max-height: 100%;
+  border-radius: 26px;
+  background: linear-gradient(160deg, #fffef4, #fff2d6);
+  box-shadow:
+    inset 0 0 0 2px #fffbee,
+    0 5px #b58b51,
+    0 15px 40px #19362f55;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sb-sheet > * {
+  flex-shrink: 0;
+}
+.sb-sheet-top {
+  justify-content: space-between;
+  text-align: left;
+  border-bottom: 2px dashed #e2bd82;
+  padding-bottom: 7px;
+}
+.sb-sheet p {
+  font-size: 15px;
+  margin: 0;
+}
+.sb-feedback {
+  padding: 10px;
+  background: #dcedce;
+  color: #325943;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.sb-feedback:empty {
+  display: none;
+}
+.sb-feedback.sb-failed {
+  color: #83373c;
+  background: #ffe4d5;
+}
+.sb-row > * {
+  flex: 1;
+}
+.sb-field {
+  text-align: left;
+}
+.sb-field input,
+.sb-field textarea {
+  display: block;
+  margin-top: 5px;
+  padding: 10px 12px;
+  width: 100%;
+  border-radius: 14px;
+  background: #fffef6;
+  color: var(--evergreen);
+  font:
+    750 16px/1.35 Nunito,
+    system-ui,
+    sans-serif;
+  user-select: text;
+  border: 2px solid #e1cc9f;
+}
+.sb-field textarea {
+  height: clamp(90px, 18dvh, 160px);
+  resize: vertical;
+}
+.sb-papers {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px;
+}
+#scrapbook .sb-papers button {
+  width: min(13%, 44px);
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #90603938;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 -3px 4px #a2704029,
+    0 2px 3px #a2704033;
+}
+.sb-papers button[aria-pressed="false"] svg {
+  opacity: 0;
+}
+.sb-papers button[aria-pressed="true"] {
+  outline: 3px solid #377362;
+  outline-offset: 2px;
+}
+.sb-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+#scrapbook .sb-picker button {
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 5px;
+  background: #fffef6;
+  box-shadow: 0 2px 5px #98633344;
+}
+.sb-picker img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #f7ecd6;
+}
+.sb-picker span,
+.sb-layers span {
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.sb-layers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.sb-layers img {
+  width: 53px;
+  height: 53px;
+  object-fit: cover;
+  border: 3px solid white;
+  transform: rotate(-5deg);
+}
+.sb-layers span {
+  text-align: left;
+  padding-left: 4px;
+}
+
+@media (max-width: 380px), (max-height: 680px) {
+  .sb-main {
+    grid-template-rows: 58px minmax(0, 1fr) 48px 114px;
+  }
+  .sb-toolbar {
+    margin: 0 8px;
+    padding-bottom: 7px;
+    grid-template-rows: 46px 1fr;
+  }
+  .sb-nav,
+  .sb-header {
+    padding: 0 7px;
+    gap: 2px;
+  }
+  #scrapbook .sb-nav .sb-cream,
+  #scrapbook .sb-header .sb-green {
+    padding: 6px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .sb-hint {
+    font-size: 12px;
+  }
+  .sb-sheet {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+}
+@media (max-width: 339px) {
+  .sb-status {
+    font-size: 10px;
+  }
+  #scrapbook h2 {
+    font-size: 16px;
+  }
+  #scrapbook .sb-header .sb-green svg,
+  #scrapbook .sb-nav .sb-cream svg {
+    display: none;
+  }
+  #scrapbook .sb-actions button {
+    font-size: 12px;
+  }
+  .sb-counter {
+    min-width: 42px;
+    font-size: 13px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 550px) {
+  #scrapbook {
+    width: min(800px, var(--x-room));
+  }
+  .sb-main {
+    grid-template-columns: minmax(0, 1fr) min(51%, 372px);
+    grid-template-areas: "stage head" "stage nav" "stage tools";
+    grid-template-rows: minmax(58px, 1fr) minmax(48px, 0.9fr) minmax(
+        113px,
+        1.6fr
+      );
+  }
+  .sb-stage {
+    margin: 7px 2px 8px 7px;
+  }
+  .sb-toolbar {
+    grid-template-rows: minmax(45px, 1fr) 1.4fr;
+  }
+  .sb-sliders label {
+    height: auto;
+  }
+  #scrapbook h2 {
+    font-size: 18px;
+  }
+  .sb-error {
+    inset: 10px 50% auto 5%;
+  }
+}
+
+#scrapbook .developed {
+  max-height: 23dvh;
+  margin-bottom: 4px;
+}
+#scrapbook .memory-date,
+#scrapbook .memory-caption {
+  margin: 0;
+}

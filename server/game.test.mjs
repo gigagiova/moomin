@@ -294,20 +294,20 @@ test("arrange, undo, sit, preview another walker’s move and walk both flights"
     );
   walk(-2, 0, 82);
   assert.equal(run("life.room"), "kitchen");
-  walk(0, -2, 46);
+  walk(0, -2, 69);
   assert.equal(run("life.room"), "library");
   assert.ok(run("Math.abs(me.root.position.y-3.833)<.01"));
   walk(2, 0, 14);
-  walk(0, 2, 44);
+  walk(0, 2, 67);
   walk(2, 0, 16);
-  walk(0, -2, 44);
+  walk(0, -2, 67);
   assert.equal(run("life.room"), "balcony");
   assert.ok(run("Math.abs(me.root.position.y-7.633)<.01"));
-  walk(0, 2, 44);
+  walk(0, 2, 67);
   walk(-2, 0, 16);
-  walk(0, -2, 44);
+  walk(0, -2, 67);
   walk(-2, 0, 14);
-  walk(0, 2, 44);
+  walk(0, 2, 67);
   assert.equal(run("life.room"), "kitchen");
   assert.ok(run("Math.abs(me.root.position.y-.033)<.01"));
   step("life.travel();activities.main()");
@@ -330,7 +330,7 @@ test("play the piano from the book, accept room notes and release all keys on le
   assert.equal(run("life.nearest().id"), "piano");
   assert.equal(
     run("life.model.pieces.piano.getObjectByName('daisy-keys').count"),
-    25,
+    88,
   );
   const key = (kind, code) =>
     run(
@@ -354,7 +354,7 @@ test("play the piano from the book, accept room notes and release all keys on le
   );
   assert.equal(run("piano.key(8)"), 0);
   run(
-    'player.state={h:{room:"lounge"}};onPacket("lily",note);onPacket("lily",{...note,note:85});onPacket("lily",{...note,down:"no",note:69})',
+    'player.state={h:{room:"lounge"}};onPacket("lily",note);onPacket("lily",{...note,note:109});onPacket("lily",{...note,down:"no",note:69})',
   );
   assert.ok(run("piano.key(8)===2 && !piano.key(9)"));
   run('life.travel("kitchen");onPacket("lily",note)');
@@ -450,4 +450,61 @@ test("Christmas changes at local midnight without resetting the walk or a moved 
   assert.ok(run("christmas.active && trimmings()!==root"));
   step("wallClock=local(2032,1,6)");
   assert.ok(run("!trimmings()"));
+});
+
+test("swim to the island, climb together, descend or launch from the lighthouse", (t) => {
+  const { run, step, click } = game(t);
+  step("activities.main()");
+  click("Adventures");
+  click("Lighthouse beach");
+  step();
+  run(`const stride=(x,z,n=1)=>{for(let i=0;i<n;++i)life.step(vec(x,0,z),.05,i*.05)};
+  keys.add('KeyW');
+  let deep=false, dry=false;
+  for(let i=0;i<950;i++){
+    life.step(walkingVelocity(),.05,i*.05);
+    if(me.water.swim>.8) deep=true;
+    if(deep && !me.water.swim)dry=true;
+  }
+  keys.clear();`);
+  assert.ok(run("deep && dry"));
+  assert.equal(run("life.nearest()?.id"), "tower");
+  step("life.use(life.nearest())");
+  assert.equal(run("life.mode"), "tower");
+  assert.ok(
+    run("!life.room && me.root.parent===scene && !beaconShell.walls.visible"),
+  );
+  assert.equal(run("life.nearest().id"), "outside");
+  step(
+    "keys.add('KeyW'); for(let i=0;i<44;i++)life.step(walkingVelocity(),.05,i*.05); keys.clear()",
+  );
+  assert.ok(
+    run("me.root.position.y>1.3 && me.root.position.y<beaconSite.deck"),
+  );
+  assert.ok(
+    run(
+      "life.validPacket(life.packet()) && !life.validPacket({...life.packet(),stair:NaN})",
+    ),
+  );
+  step("life.use(life.nearest()); stride(0,0,320)");
+  assert.equal(run("life.nearest().id"), "launch");
+  assert.ok(
+    run("me.root.position.y>beaconSite.deck && beaconShell.rail.visible"),
+  );
+  step("stride(-2,0,29)");
+  assert.ok(run("life.packet().stair>lighthouse.top+lighthouse.lap/2"));
+  step(
+    "const onDeck={state:{h:life.packet(),x:me.root.position.x,z:me.root.position.z}};for(let i=0;i<350 && life.mode==='tower';i++)stride(0,2)",
+  );
+  assert.equal(run("life.mode"), "");
+  assert.ok(run("beaconShell.walls.visible && life.nearest().id==='tower'"));
+  step("life.meet(onDeck)");
+  assert.equal(run("life.nearest().id"), "launch");
+  step("life.use(life.nearest()); stride(0,-2,8)");
+  assert.equal(run("life.mode"), "fly");
+  assert.ok(run("beaconShell.walls.visible && me.root.position.y>10"));
+  step("stride(0,-2,50)");
+  assert.ok(run("beaconShell.lantern.visible && sweepLight.visible"));
+  step("life.goto('lighthouse')");
+  assert.equal(run("life.mode"), "");
 });

@@ -27,6 +27,8 @@ const life = (() => {
     telescope: "Telescope",
     stars: "Watch the sky",
     launch: "Take flight",
+    tower: "Enter lighthouse",
+    outside: "Step outside",
     home: "Go inside",
     post: "Mailbox",
     patch: "Garden",
@@ -89,6 +91,8 @@ const life = (() => {
   let room = "",
     pose = "",
     mode = "",
+    stair = 0,
+    autoClimb = false,
     since = 0,
     until = 0,
     seat = -1,
@@ -118,14 +122,14 @@ const life = (() => {
   }
   // Positions shared with peers use one space for the whole house. Keep
   // keepsake coordinates local to the individual room for older valleys.
-  const hallX = -6.8,
+  const { hallX } = homeStairs,
     centres = (a) => (roomPlan.side(a) === 1 ? 0 : hallX * 2);
   let yard,
     hallModel,
     suites = {},
     camY = 0;
   const level = () => roomPlan.level(room);
-  const height = () => 3.8 * level();
+  const height = () => homeStairs.rise * level();
   function clearFloor() {
     for (const obj of Object.values(suites)) obj.dispose();
     suites = {};
@@ -150,49 +154,46 @@ const life = (() => {
       me.root.rotation.y = model.seatAngles[seat] + (pose === "sleep" ? 0 : PI);
     } else if (!interiorOK(here().x, here().z)) warp(here().x, here().z);
   }
-  function flight(x) {
+  function flight(x, z) {
+    const { front, back, centre, halfWidth } = homeStairs;
     const u = x - hallX;
-    if (abs(u) < 0.65 || abs(u) > 2.6) return -1;
-    const base = u < 0 ? 0 : 1;
-    return level() === base || level() === base + 1 ? base : -1;
+    if (z >= front || z <= back || abs(abs(u) - centre) > halfWidth) return -1;
+    return homeStairs.flight(u, level());
+  }
+  function climb(z) {
+    return (homeStairs.front - z) / (homeStairs.front - homeStairs.back);
   }
   function groundY(x, z) {
-    const base = flight(x);
-    return (
-      0.033 +
-      (base !== -1 && abs(z) < 1.6 ? (base + (1.6 - z) / 3.2) * 3.8 : height())
-    );
+    const base = flight(x, z);
+    return 0.033 + (base < 0 ? height() : (base + climb(z)) * homeStairs.rise);
   }
   function interiorOK(x, z) {
+    const { front, back, bay, wall, centre, halfWidth, roomDepth, halfSpan } =
+      homeStairs;
     const u = x - hallX,
       a = abs(u);
-    if (a > 10.46 || abs(z) > 2.78) return false;
-    if (a < 2.8) {
-      if (abs(z) < 1.6) {
-        const base = flight(x);
-        if (base >= 0) {
-          if (a < 0.97 || a > 2.31) return false;
-          // Enter each flight only from the landing it meets.
-          if (
-            abs(here().z) >= 1.6 &&
-            level() !== (here().z > 0 ? base : base + 1)
-          )
-            return false;
-        } else if (
-          (a > 0.39 && a < 0.65 && flight(hallX + Math.sign(u) * 1.6) >= 0) ||
-          hypot(a - 1.63, z) < 0.62
-        )
-          return false;
+    if (a > halfSpan - 0.54 || z > roomDepth - 0.42 || z < wall + 0.44)
+      return false;
+    if (z < -roomDepth + 0.46 && a > bay - 0.27) return false;
+    // The boundary between rooms has no collision edge. Only block
+    // the actual rails, guard and cupboard along an existing flight.
+    const base = homeStairs.flight(u, level());
+    const offset = abs(a - centre);
+    if (base >= 0 && offset < halfWidth + 0.176) {
+      if (z <= back && level() === base) return false; // under-stair cupboard
+      if (z < front && z > back) {
+        if (offset > halfWidth - 0.246) return false;
+        if (here().z >= front && level() !== base) return false;
+        if (here().z <= back && level() !== base + 1) return false;
       }
     }
-    if (a > 2.34 && a < 3.12 && abs(z) < 1.6) return false;
     return !suites[roomPlan.floors[level()][u > 0 ? 1 : 0]]?.blocked(x, z);
   }
   function crossRoom(p) {
-    const base = flight(p.x);
+    const base = flight(p.x, p.z);
     let next = level();
-    // Reveal the lower rooms before the landing can hide a descending walker.
-    if (base >= 0 && abs(p.z) < 1.6) next = p.z > -0.75 ? base : base + 1;
+    // Reveal the next landing while the walker is still visible above its lip.
+    if (base >= 0) next = climb(p.z) > 0.76 ? base + 1 : base;
     const dest = roomPlan.floors[next][p.x > hallX ? 1 : 0];
     if (room !== dest) {
       const changedFloor = level() !== next;
@@ -241,6 +242,12 @@ const life = (() => {
       d.meal,
       d.playing,
       d.frame,
+      level() === 2
+        ? diary.items
+            .filter((item) => item.kind === "photo")
+            .slice(0, 3)
+            .map((item) => item.id)
+        : null,
       level() === 1 ? diary.strokes.at(-1)?.id : null,
     ]);
   }
@@ -284,6 +291,9 @@ const life = (() => {
   function reset() {
     if (!session) return;
     piano.reset();
+    if (mode === "tower") lighthouse.view(null);
+    if (mode === "fly") flightLantern(true);
+    scrapbook.reset();
     tableGames.reset();
     arranger.reset();
     yard?.dispose();
@@ -346,6 +356,7 @@ const life = (() => {
     if (!activities.painting) furnish();
     arranger.refresh();
     studio.sync(diary.strokes);
+    scrapbook.sync();
     activities.mail();
     nearTimer = 0;
     firefly = diary.items.find(
@@ -382,7 +393,9 @@ const life = (() => {
       return notify(
         mode === "fly"
           ? "Land first to do that."
-          : "Step out of the boat first.",
+          : mode === "tower"
+            ? "Leave the lighthouse first."
+            : "Step out of the boat first.",
       );
     stop();
     pose = name;
@@ -394,6 +407,8 @@ const life = (() => {
     if (room === "lounge") piano.reset();
     if (room === "lounge") tableGames.close();
     arranger.close();
+    if (mode === "tower") lighthouse.view(null);
+    if (mode === "fly") flightLantern(true);
     stop();
     mode = "";
     request = null;
@@ -438,7 +453,13 @@ const life = (() => {
     const d = g.state,
       there = d.h?.room || "";
     if (there !== room || mode) travel(there, d.x, d.z);
-    if (there) warp(d.x + 0.85, d.z);
+    if (d.h?.mode === "tower") {
+      const { top, lap } = lighthouse;
+      const s = d.h.stair;
+      enterTower(
+        s >= top ? top + ((s - top + lap - 1) % lap) : s < 1 ? s + 1 : s - 1,
+      );
+    } else if (there) warp(d.x + 0.85, d.z);
     else if (d.h?.mode === "row" || d.h?.mode === "fly") warp(d.x + 1.1, d.z);
     else return false;
     return true;
@@ -462,7 +483,7 @@ const life = (() => {
     return (
       g?.state &&
       g.model.root.visible &&
-      (g.state.h?.room || "") === room &&
+      roomPlan.level(g.state.h?.room) === level() &&
       !mode &&
       !g.state.h?.mode &&
       seat < 0 &&
@@ -563,7 +584,88 @@ const life = (() => {
     warp(spot.x + cos(spot.angle) * offset, spot.z - sin(spot.angle) * offset);
     me.root.rotation.y = spot.angle;
   }
+  // Stairs and gallery share a single continuous path in the outdoor scene.
+  // Keep the stick relative to that path even as the camera turns around it.
+  function enterTower(s = 0) {
+    stop();
+    resetInput();
+    request = contextAction = null;
+    mode = "tower";
+    stair = s;
+    autoClimb = false;
+    me.water = swimming.make();
+    $("#hop").hidden = true;
+    here().copy(lighthouse.point(s));
+    me.root.rotation.y = lighthouse.heading(s);
+    zoom = view.distance;
+    if (s >= lighthouse.top) lookout();
+    else notify("Walk up to climb and down to return.");
+    activities.show(null);
+  }
+  function lookout() {
+    yaw = beaconSite.yaw + PI;
+    pitch = 0.145;
+    autoClimb = false;
+    nearTimer = 0;
+    notify("Walk left or right for the view. Down returns to the stairs.");
+  }
+  function leaveTower() {
+    const gate = beaconSite.point(3.55);
+    travel("", gate.x, gate.z);
+    yaw = beaconSite.yaw;
+    me.root.rotation.y = yaw + PI;
+  }
+  function stepTower(move, dt) {
+    const { top, lap } = lighthouse;
+    if (move.lengthSq() > 0.04) autoClimb = false;
+    const up = autoClimb ? 2 : clamp(-move.z, -2.4, 2.4);
+    let speed = up;
+    if (stair >= top) {
+      let arc = stair - top;
+      if (up < -0.15 && -up > Math.abs(move.x)) {
+        // Retrace the shorter arc to the opening before descending.
+        if (arc > lap / 2) arc -= lap;
+        const remaining = Math.abs(arc) + up * dt;
+        if (remaining <= 0) stair = top + remaining;
+        else {
+          speed = -Math.sign(arc) * -up;
+          stair = top + ((lap + Math.sign(arc) * remaining) % lap);
+        }
+      } else {
+        speed = clamp(move.x, -2.4, 2.4);
+        stair = top + ((lap + arc + speed * dt) % lap);
+      }
+    } else {
+      if (stair <= 0 && up < -0.15) {
+        leaveTower();
+        return 0;
+      }
+      stair = clamp(stair + up * dt, 0, top);
+      if (stair === top) lookout();
+    }
+    here().copy(lighthouse.point(stair));
+    if (abs(speed) > 0.01) {
+      const angle = lighthouse.heading(stair) + (speed < 0 ? PI : 0);
+      steering(vec(-sin(angle), 0, -cos(angle)), dt);
+    }
+    return abs(speed);
+  }
   function fly() {
+    if (mode === "tower") {
+      if (stair < lighthouse.top)
+        return notify("Climb to the lookout to take flight.");
+      const angle =
+        beaconSite.yaw - ((stair - lighthouse.top) * tau) / lighthouse.lap;
+      yaw = me.root.rotation.y = angle + PI;
+      here().set(
+        beaconSite.x + sin(angle) * 3.65,
+        beaconSite.deck + 1.05,
+        beaconSite.z + cos(angle) * 3.65,
+      );
+      pitch = 0.04;
+      lighthouse.view(null);
+      resetInput();
+    }
     const balcony = room === "balcony";
     if (room) travel();
     act("fly");
@@ -656,13 +758,19 @@ const life = (() => {
         if (room ? !interiorOK(x, z) : !valid(x, z) || floor(x, z) === 0)
           stop();
         else {
-          p.set(x, room ? groundY(x, z) : floor(x, z), z);
+          if (room) {
+            p.set(x, p.y, z);
+            crossRoom(p);
+          } else {
+            p.set(x, floor(x, z), z);
+            lilies.move(move, dt);
+          }
           root.rotation.y = r + (k === "hold" ? 0 : PI);
-          if (!room) lilies.move(move, dt);
           return g.state.s;
         }
       }
     }
+    if (mode === "tower") return stepTower(move, dt);
     if (mode === "fly" || mode === "row") {
       const speed = move.length(),
         flying = mode === "fly";
@@ -671,8 +779,8 @@ const life = (() => {
       steering(move, dt);
       if (flying) {
         if (
-          hypot(p.x + dx, p.z + dz) < valleyRadius - 1 &&
-          p.x + dx < shore(p.z + dz) - 4.5
+          inValley(p.x + dx, p.z + dz) &&
+          hypot(p.x + dx - beaconSite.x, p.z + dz - beaconSite.z) > 3.2
         ) {
           p.x += dx;
           p.z += dz;
@@ -688,6 +796,7 @@ const life = (() => {
           dt * 6,
         );
         if (landing && p.y <= y + 0.02) {
+          flightLantern(true);
           mode = "";
           stop();
           place(p.x, p.z);
@@ -710,8 +819,23 @@ const life = (() => {
     }
     if (room) {
       if (!move.lengthSq()) return 0;
-      const dx = move.x * dt,
-        dz = move.z * dt;
+      let dx = move.x * dt;
+      const dz = move.z * dt;
+      // Guide slightly off-centre touch input between the newels as the
+      // walker approaches an open flight. Walking across remains unassisted.
+      if (abs(dx) < abs(dz) * 0.68) {
+        const { front, back, centre, halfWidth } = homeStairs;
+        const u = p.x - hallX,
+          base = homeStairs.flight(u, level());
+        const off = u - Math.sign(u) * centre;
+        if (
+          base >= 0 &&
+          abs(off) < halfWidth &&
+          ((level() === base && dz < 0 && p.z >= front && p.z < front + 0.58) ||
+            (level() !== base && dz > 0 && p.z <= back && p.z > back - 0.58))
+        )
+          dx = clamp(-off, -abs(dz), abs(dz));
+      }
       if (interiorOK(p.x + dx, p.z)) p.x += dx;
       if (interiorOK(p.x, p.z + dz)) p.z += dz;
       crossRoom(p);
@@ -720,16 +844,26 @@ const life = (() => {
     }
     return swimming.position(move, dt);
   }
+  function flightLantern(visible) {
+    beaconShell.lantern.visible = sweepLight.visible = visible;
+  }
   function cameraPosition(dt) {
+    if (mode === "tower") return lighthouse.view(stair);
     const p = here();
     if (room) {
       const q = 1 - Math.exp(-dt * 6);
-      camX += (p.x * 0.94 + 0.06 * centres(room) - camX) * q;
-      camY += ((seat >= 0 ? height() : p.y - 0.033) - camY) * q;
-      warm.position.set(camX - 3, camY + 6, 3);
-      warm.target.position.set(camX, camY, 0);
-      camZ += (p.z * 0.34 - camZ) * q;
       const scale = clamp(zoom / view.distance, 0.77, 1.21);
+      // A shared tracking target avoids a camera kick when the room label
+      // changes at the centre of the hall. Follow deeper into the stair bay.
+      const limit = max(
+        3.2,
+        homeStairs.halfSpan - 2.57 * scale * camera.aspect,
+      );
+      camX += (clamp(p.x, hallX - limit, hallX + limit) - camX) * q;
+      camY += ((seat >= 0 ? height() : p.y - 0.033) - camY) * q;
+      camZ += (p.z * 0.34 + min(0, p.z + 1) * 0.54 - camZ) * q;
+      warm.position.set(camX - 3, camY + 6, camZ + 3);
+      warm.target.position.set(camX, camY, camZ);
       if (pose === "piano") return piano.frame();
       camera.position.set(
         camX,
@@ -741,14 +875,26 @@ const life = (() => {
       return camera.position.distanceTo(p);
     }
     if (mode === "fly") {
+      // When leaving the gallery, the eye can be inside the lens or
+      // beyond it at long zoom. Test the whole line back to the walker.
       const h = clamp(pitch + 0.46, 0.18, 1.02),
-        r = zoom * 1.37;
+        r = zoom * 1.37,
+        reach = r * cos(h),
+        u = sin(yaw),
+        v = cos(yaw),
+        x = beaconSite.x - p.x,
+        z = beaconSite.z - p.z,
+        closest = clamp(x * u + z * v, 0, reach),
+        clearance = hypot(x - closest * u, z - closest * v);
+      flightLantern(clearance > 2.03);
+      // Below the lookout the regular chase camera clears the tower wall.
+      if (p.y < beaconSite.deck && clearance < 3.1) return follow(p, dt);
       target.copy(p);
       target.y += 1.02;
       camera.position.set(
-        p.x + sin(yaw) * r * cos(h),
+        p.x + u * reach,
         target.y + sin(h) * r,
-        p.z + cos(yaw) * r * cos(h),
+        p.z + v * reach,
       );
       camera.lookAt(target);
       return r;
@@ -821,6 +967,7 @@ const life = (() => {
         animation(g.model, g.state.h, t, g.state.s);
     if (room) {
       stage.background.set(0x6da391).lerp(rgb(0x263555), night);
+      hallModel.move(t, night);
       for (const obj of Object.values(suites)) obj.move(t, night);
       if (room === "lounge" && diary.decor.playing && !piano.playing)
         valleySounds.record();
@@ -838,7 +985,7 @@ const life = (() => {
       typeof d === "object" &&
       typeof d.room === "string" &&
       (d.room === "" || Object.hasOwn(rooms, d.room)) &&
-      ["", "fly", "row"].includes(d.mode) &&
+      ["", "fly", "row", "tower"].includes(d.mode) &&
       [
         "",
         "wave",
@@ -857,7 +1004,14 @@ const life = (() => {
         "paint",
         "piano",
       ].includes(d.pose) &&
-      (!d.mode || (!d.room && d.mode === d.pose)) &&
+      (!d.mode ||
+        (!d.room &&
+          (d.mode === "tower"
+            ? !d.pose &&
+              Number.isFinite(d.stair) &&
+              d.stair >= 0 &&
+              d.stair < lighthouse.top + lighthouse.lap
+            : d.mode === d.pose))) &&
       Number.isInteger(d.seat) &&
       d.seat >= -1 &&
       d.seat <= 1 &&
@@ -870,7 +1024,15 @@ const life = (() => {
     );
   }
   function packet() {
-    return { room, pose, mode, y: here().y, seat, costume };
+    return {
+      room,
+      pose,
+      mode,
+      y: here().y,
+      seat,
+      costume,
+      ...(mode === "tower" && { stair }),
+    };
   }
   function capture(fn) {
     snap = fn;
@@ -1030,6 +1192,18 @@ const life = (() => {
     function action(id, subject, label = labels[id]) {
       return { id, subject, label };
     }
+    if (mode === "tower") {
+      if (stair >= lighthouse.top)
+        return action("launch", null, "Fly from the lookout");
+      if (stair < 0.25 && !autoClimb) return action("outside");
+      return action(
+        "climb",
+        null,
+        autoClimb ? "Pause climb" : "Climb to the top",
+      );
+    }
+    if (!room && !mode && distance(beaconSite.point(3.2)) < 1.38)
+      return action("tower");
     if (request && !request.waiting)
       return action(
         "pair",
@@ -1061,8 +1235,8 @@ const life = (() => {
     }
     if (room) {
       for (const s of model.spots) consider(s.id, s, s.r);
+      if (room === "lounge") consider("out", { x: 0, z: 2.82 }, 0.54);
       if (option?.id === "piano" || option?.id === "puzzles") return option;
-      consider("out", { x: centres(room), z: 2.82 }, 0.6);
     } else {
       consider("home", porch, 2.38);
       consider("post", post, 1.82);
@@ -1092,6 +1266,19 @@ const life = (() => {
     if (!choice) return;
     const { id, subject } = choice;
     switch (id) {
+      case "tower":
+        if (!room && !mode && distance(beaconSite.point(3.2)) < 1.38)
+          enterTower();
+        return;
+      case "outside":
+        if (mode === "tower" && stair < 0.25) leaveTower();
+        return;
+      case "climb":
+        if (mode === "tower" && stair < lighthouse.top) {
+          autoClimb = !autoClimb;
+          nearTimer = 0;
+        }
+        return;
       case "pair":
         return pair(subject.id, subject.kind, true);
       case "untie":
@@ -1157,6 +1344,13 @@ const life = (() => {
   }
   function goto(name) {
     if (name === "house") return travel("lounge");
+    if (name === "lighthouse") {
+      const coast = beaconSite.beach;
+      travel("", coast.x, coast.z);
+      yaw = me.root.rotation.y = beaconSite.yaw;
+      notify("Swim straight ahead to the lighthouse island.");
+      return;
+    }
     let pt = {
       post,
       garden,

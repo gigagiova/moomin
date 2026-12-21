@@ -75,6 +75,7 @@ function walkingVelocity() {
     movementYaw = undefined;
     return move;
   }
+  if (life.mode === "tower") return move;
   movementYaw ??= yaw;
   return move.applyAxisAngle(up, movementYaw);
 }
@@ -179,7 +180,8 @@ canvas.onpointerup = (e) => {
     if (!life.mode && !life.room) swimming.tap(e);
     else if (life.room === "lounge" && !arranger.active) {
       if (!tableGames.tap(e)) piano.tap(e);
-    }
+    } else if (life.room === "attic" && !arranger.active)
+      activities.tapAlbum(e);
   }
   tapStart = null;
   pointers.delete(e.pointerId);

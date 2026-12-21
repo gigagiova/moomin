@@ -259,9 +259,10 @@ function wetEdges() {
       const x = (i + 0.5) * step - 160,
         z = (j + 0.5) * step - 160;
       // Outside these bands, open water and deep land have no visible edge.
-      if (x > 29 && (z > -47 || abs(x - 40) > 12)) continue;
+      if (x > 29 && (abs(z - beaconSite.z) > 15 || abs(x - beaconSite.x) > 15))
+        continue;
       if (x < 15 && abs(z) > 9 && !(x > 1 && z > 0 && z < 26)) continue;
-      const h = x > 29 ? islandGround(x, z) : ground(x, z);
+      const h = ground(x, z);
       data[i + j * size] = 255 * clamp(h * 0.5 + 0.71, 0, 1);
     }
   scene.traverse((obj) => {
@@ -323,7 +324,7 @@ const waterMat = new T.ShaderMaterial({
     vec2 p=point.xz;
     float swell=dot(p,vec2(.53,.87))*1.12 - 1.12*time;
     float tide=dot(p,vec2(.968,-.251))*.81 + .83*time;
-    float rough=smoothstep(21.,31.,p.x);
+    float rough=smoothstep(52.,78.,p.x);
     // Keep the sheltered water within the height of the swimmers' wakes.
     float h=.005+.107*rough;
     point.y+=h*(.8*sin(swell)+.61*sin(tide));
@@ -418,7 +419,7 @@ const waterMat = new T.ShaderMaterial({
     reflection*=1.-smoothstep(.46,.498,max(abs(echo.x-.5),abs(echo.y-.5)));
     c=mix(c,c*vec3(.29,.64,.485),reflection*.71);
     // A broken amber reflection directly below the lighthouse glass.
-    vec2 toBeacon=vec2(40.,-59.)-p;
+    vec2 toBeacon=vec2(${beaconSite.x.toFixed(2)},${beaconSite.z.toFixed(2)})-p;
     float gap=length(toBeacon);
     float path=dot(dir.xz,toBeacon)/(gap+.001);
     float amber=exp(-33.*abs(1.-path))*exp(-gap*.064);

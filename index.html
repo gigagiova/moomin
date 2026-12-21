@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="activities.css" />
   <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="scrapbook.css" />
   <body>
     <svg aria-hidden="true" width="0" height="0" style="position: absolute">
       <defs>
@@ -545,17 +546,32 @@
     <dialog id="piano" aria-labelledby="piano-title">
       <header>
         <h2 id="piano-title"><img src="art/daisy.svg" alt="" />Daisy piano</h2>
-        <div id="piano-range">
-          <button type="button" id="piano-lower" aria-label="Lower octave">−</button>
-          <output id="piano-octave" aria-label="First note">C4</output>
-          <button type="button" id="piano-higher" aria-label="Higher octave">+</button>
-        </div>
+        <button type="button" id="piano-midi" aria-pressed="false" hidden>MIDI</button>
+        <button type="button" id="piano-sustain" aria-pressed="false"
+          aria-keyshortcuts="Space" title="Sustain notes · hold Space or tap to toggle">
+          Sustain<kbd>Space</kbd>
+        </button>
         <button type="button" id="piano-close" aria-label="Close piano" autofocus>
           <svg viewBox="0 0 24 24" class="icon"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </header>
       <button type="button" id="piano-sound" hidden>Turn on game sound</button>
-      <div id="piano-keys" role="group" aria-label="Piano keys"></div>
+      <p id="piano-status" role="status" hidden></p>
+      <div id="piano-range">
+        <button type="button" id="piano-lower" aria-label="Lower octave">−</button>
+        <div id="piano-map">
+          <div id="piano-mini" aria-hidden="true"></div>
+          <div id="piano-window" aria-hidden="true"></div>
+          <input type="range" min="2" max="7" value="4" id="piano-slide"
+            aria-label="Move the keyboard" />
+        </div>
+        <output id="piano-octave" for="piano-slide" aria-label="Starting C for A">C4</output>
+        <button type="button" id="piano-higher" aria-label="Higher octave">+</button>
+      </div>
+      <div id="piano-register">
+        <div id="piano-bass" role="group" aria-label="Bass keys"></div>
+        <div id="piano-keys" role="group" aria-label="Treble keys"></div>
+      </div>
     </dialog>
     <div id="puzzle-invite" hidden role="status">
       <span></span>

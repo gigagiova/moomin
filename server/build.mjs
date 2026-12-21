@@ -30,6 +30,7 @@ const files = readdirSync(root).filter(
       "style.css",
       "activities.css",
       "studio.css",
+      "scrapbook.css",
       "manifest.webmanifest",
     ].includes(name),
 );

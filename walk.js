@@ -52,8 +52,7 @@ function valid(x, z, afloat = false) {
     return false;
   return (
     !life.modelFor("yard")?.blocked(x, z) &&
-    x * x + z * z < valleyRadius * valleyRadius &&
-    x < shore(z) - 4 &&
+    inValley(x, z) &&
     !tallAt(x, z).some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
     !lowAt(x, z).some(
       ([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.12) ** 2,
@@ -257,7 +256,10 @@ function follow(p, dt) {
       : me.water.swim;
   const overhead = max(afloat, smooth((2.55 - bankDistance(p.x, p.z)) / 2.7));
   const under = afloat > 0 && abs(p.z) < 6;
-  const angle = pitch + overhead * 0.33 * (1 - smooth((pitch - 0.45) / 0.64));
+  // Beyond the river mouth, keep the beacon on the horizon. Leave the
+  // overhead view for steering round lilies and under the bridges.
+  const tilt = 0.33 - 0.3 * smooth((p.x - shore(p.z) + 2.5) / 1.5);
+  const angle = pitch + overhead * tilt * (1 - smooth((pitch - 0.45) / 0.64));
   const room =
     clamp((zoom - 1.8) * 0.5, 0, 0.85) *
     min(1, camera.aspect * 0.8) *
@@ -437,7 +439,7 @@ function frame(now) {
     clearTimeout(hintsTimer);
     hintsTimer = null;
   }
-  if (!life.room) followHeading(me.root.rotation.y, v, dt);
+  if (!life.room && life.mode !== "tower") followHeading(me.root.rotation.y, v, dt);
   sendState(now, p, me.root.rotation.y, v);
   for (const guest of guests.values()) {
     if (!guest.state) continue;
@@ -470,7 +472,7 @@ function frame(now) {
       togetherHere ? partner.soles[i] : contact[1].value,
     );
   }
-  valleySounds.move(dt, life.mode ? 0 : v, night);
+  valleySounds.move(dt, life.mode && life.mode !== "tower" ? 0 : v, night);
   arranger.tick();
   if (arranger.active) arranger.render();
   else if (life.room) {

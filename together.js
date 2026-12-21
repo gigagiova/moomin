@@ -264,7 +264,17 @@ function onPacket(id, d) {
   if (d.kind === "piano") {
     if (!piano.receive(guest, d)) return;
     if (hosting)
-      broadcast({ kind: "piano", from: id, note: d.note, down: d.down }, id);
+      broadcast(
+        {
+          kind: "piano",
+          from: id,
+          note: d.note,
+          down: d.down,
+          velocity: d.velocity ?? 0.84,
+          held: d.held ?? false,
+        },
+        id,
+      );
     return;
   }
   if (d.kind === "household") {
