@@ -15,6 +15,7 @@ const life = (() => {
     fireplace: "Fireplace",
     record: "Record player",
     piano: "Play piano",
+    puzzles: "Table puzzles",
     bed: "Sleep",
     bedside: "Bedside note",
     wardrobe: "Wardrobe",
@@ -282,6 +283,7 @@ const life = (() => {
   function reset() {
     if (!session) return;
     piano.reset();
+    tableGames.reset();
     arranger.reset();
     yard?.dispose();
     yard = null;
@@ -388,6 +390,7 @@ const life = (() => {
   function travel(dest = "", x = porch.x, z = porch.z) {
     if (dest && !Object.hasOwn(rooms, dest)) return;
     if (room === "lounge") piano.reset();
+    if (room === "lounge") tableGames.close();
     arranger.close();
     stop();
     mode = "";
@@ -1051,7 +1054,7 @@ const life = (() => {
     }
     if (room) {
       for (const s of model.spots) consider(s.id, s, s.r);
-      if (option?.id === "piano") return option;
+      if (option?.id === "piano" || option?.id === "puzzles") return option;
       consider("out", { x: centres(room), z: 2.82 }, 0.6);
     } else {
       consider("home", porch, 2.38);
@@ -1118,6 +1121,9 @@ const life = (() => {
         act("piano");
         atPiano();
         return piano.open();
+      case "puzzles":
+        if (room === "lounge" && !arranger.active) tableGames.open();
+        return;
       case "sofa":
       case "bed":
         return chair(id);

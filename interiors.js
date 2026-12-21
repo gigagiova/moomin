@@ -1578,7 +1578,17 @@ function makeInterior(room, decor = {}) {
     piece("piano", upright);
     piece("music", gramophone, 1, 0.89);
     piece("tea", () => {
+      target("puzzles", 0, 0.87, 1.33);
       grounding(0, 0, 1.05, 0.53);
+      // The four little game boxes slide into a shelf below the tea set.
+      box(pine, 0, 0.139, 0, 1.42, 0.07, 0.622, 0.034);
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 0.303,
+          c = [0x51677e, teal, rose, 0xbd7640][i];
+        box(c, x, 0.262, 0, 0.284, 0.174, 0.617, 0.033);
+        box(cream, x, 0.293, 0.311, 0.267, 0.023, 0.014, 0.006);
+        oval(honey, x, 0.235, 0.321, 0.032, 0.031, 0.011);
+      }
       for (const x of [-0.7, 0.7])
         for (const z of [-0.27, 0.27]) {
           rod(pine, [x, 0.063, z], [x, 0.51, z], 0.085, 0.11);

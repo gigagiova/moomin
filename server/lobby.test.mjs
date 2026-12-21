@@ -174,6 +174,7 @@ function phone(
     lilies: { snapshot: () => [], receive: noop, reset: noop },
     arranger: { snapshot: noop, restore: noop, release: noop, receive: noop },
     piano: { release: noop },
+    tableGames: { depart: noop, updateInvites: noop },
     wildlife: { reset: noop },
     toastTimer: null,
   });

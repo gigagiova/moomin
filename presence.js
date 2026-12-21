@@ -26,7 +26,11 @@ const callView = (() => {
   const visible = () => [...guests.values()].filter((g) => !g.locket.hidden);
   function display() {
     const live = visible();
-    if (!live.includes(selected)) selected = live[0];
+    const player =
+      document.body.classList.contains("at-table") &&
+      guests.get(tableGames.partner);
+    if (player && live.includes(player)) selected = player;
+    else if (!live.includes(selected)) selected = live[0];
     const expanded = !!selected && talk;
     portraits.hidden = !selected;
     document.body.classList.toggle("in-call", !!selected);

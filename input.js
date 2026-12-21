@@ -177,7 +177,9 @@ canvas.onpointerup = (e) => {
     hypot(tapStart.clientX - e.clientX, tapStart.clientY - e.clientY) <= 9
   ) {
     if (!life.mode && !life.room) swimming.tap(e);
-    else if (life.room === "lounge" && !arranger.active) piano.tap(e);
+    else if (life.room === "lounge" && !arranger.active) {
+      if (!tableGames.tap(e)) piano.tap(e);
+    }
   }
   tapStart = null;
   pointers.delete(e.pointerId);

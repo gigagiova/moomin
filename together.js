@@ -162,6 +162,7 @@ function broadcast(message, except) {
     if (c.open && c.peer !== except && guests.has(c.peer)) c.send(message);
 }
 function roomLabel() {
+  tableGames.updateInvites();
   const n = guests.size;
   for (const g of guests.values()) g.fitVideo();
   // Make space for the portrait and keep inviting available in the room menu.
@@ -189,6 +190,7 @@ function removeGuest(id) {
   if (!g) return;
   arranger.release(id);
   piano.release(id);
+  tableGames.depart(id);
   guests.delete(id);
   g.destroy();
   g.model.root.visible = false;
@@ -249,6 +251,16 @@ function onPacket(id, d) {
   const guest = guests.get(id);
   if (!guest) return;
   if (d.kind === "arrange") return arranger.receive(id, d);
+  if (d.kind === "puzzle") {
+    if (d.to === peer.id) return tableGames.receive(id, d);
+    // Guest-to-guest duets use the star connection. The host supplies
+    // the sender identity and forwards only to the intended player.
+    if (hosting && d.to !== id && guests.has(d.to)) {
+      const target = connections.get(d.to);
+      if (target?.open) target.send({ ...d, from: id });
+    }
+    return;
+  }
   if (d.kind === "piano") {
     if (!piano.receive(guest, d)) return;
     if (hosting)

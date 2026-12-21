@@ -557,6 +557,21 @@
       <button type="button" id="piano-sound" hidden>Turn on game sound</button>
       <div id="piano-keys" role="group" aria-label="Piano keys"></div>
     </dialog>
+    <div id="puzzle-invite" hidden role="status">
+      <span></span>
+      <button type="button" id="puzzle-join">Join</button>
+      <button type="button" id="puzzle-pass" aria-label="Decline puzzle invitation">×</button>
+    </div>
+    <dialog id="puzzle-table" aria-labelledby="puzzle-title">
+      <div id="puzzle-tray">
+        <header>
+          <button type="button" id="puzzle-back" aria-label="Back to puzzles">‹</button>
+          <h2 id="puzzle-title">Table puzzles</h2>
+          <button type="button" id="puzzle-close" aria-label="Close puzzles">×</button>
+        </header>
+        <div id="puzzle-content"></div>
+      </div>
+    </dialog>
     <script src="home.js"></script>
     <script src="valleys.js"></script>
     <script src="start.js"></script>

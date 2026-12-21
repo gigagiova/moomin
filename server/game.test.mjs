@@ -362,3 +362,40 @@ test("play the piano from the book, accept room notes and release all keys on le
   assert.ok(run("!piano.playing&&!piano.key(8)&&!piano.key(16)"));
   run("end()");
 });
+
+test("living room table opens four puzzles in the foreground and returns to a walk", (t) => {
+  const { run, step, $, click } = game(t);
+  step('life.travel("lounge");activities.main()');
+  click("Table puzzles");
+  assert.ok($("#puzzle-table").open);
+  assert.equal(run("document.querySelectorAll('.game-box').length"), 4);
+  $(".game-levels button:last-child").click();
+  for (let game = 0; game < 4; game++) {
+    $(".game-box.box-" + game).click();
+    $(".game-secondary").click();
+    assert.equal(run("tableGames.board.kind"), game);
+    assert.equal(run("tableGames.board.level"), 2);
+    assert.equal(run("tableGames.role"), 2);
+    $(".game-tools button").click();
+    assert.ok($(".game-help"));
+    $(".game-help button").click();
+    $(".game-tools button:nth-child(2)").click();
+    assert.ok($(".game-tip"));
+    $("#puzzle-back").click();
+  }
+  $(".game-box.box-2").click();
+  assert.ok($(".game-invites .game-copy"));
+  run('addGuest({name:"Moss",id:"moss",mamma:true})');
+  assert.equal($(".game-invites button").textContent, "Invite @Moss");
+  run('removeGuest("moss")');
+  assert.ok($(".game-invites .game-copy"));
+  $(".game-secondary").click();
+  $(".quilt-tile").click();
+  assert.equal(run("tableGames.board.cells[0]"), 1);
+  $(".game-tools button:nth-child(3)").click();
+  assert.equal(run("tableGames.board.cells[0]"), 0);
+  step('life.travel("")');
+  assert.ok(!$("#puzzle-table").open);
+  assert.equal(run("tableGames.board"), null);
+  assert.ok(run("!document.body.classList.contains('at-table')"));
+});

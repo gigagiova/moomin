@@ -129,6 +129,108 @@ with sync_playwright() as pw:
     for p in (c,d):
         p.evaluate('life.travel("",-.85,13.8)')
     print("Only listeners in the living room heard the guest piano")
+    # Two guests play as a pair through the host's data channel. The
+    # host stays outside and keeps the existing call.
+    def open_puzzle(game):
+        c.evaluate("""i=>{
+            life.travel("lounge");
+            life.use({id:"puzzles"});
+            $(".game-levels button").click();
+            document.querySelectorAll(".game-box")[i].click();
+            [...document.querySelectorAll(".game-invites button")].find(b=>b.textContent==="Invite @Walker 2").click();
+        }""",game)
+        d.wait_for_function('!$("#puzzle-invite").hidden',timeout=6000)
+        assert a.evaluate('$("#puzzle-invite").hidden && !$("#puzzle-table").open')
+        d.evaluate('$("#puzzle-join").click()')
+        for seat,p in enumerate((c,d)):
+            p.wait_for_function("i=>tableGames.board && tableGames.role===i",arg=seat,timeout=6000)
+            assert p.evaluate('life.room==="lounge" && $("#puzzle-table").open')
+        assert c.evaluate("tableGames.board.seed")==d.evaluate("tableGames.board.seed")
+
+    def verify_solution():
+        for p in (c,d):
+            p.wait_for_function('tableGames.board.done && $(".solved .game-primary")',timeout=7000)
+        assert c.evaluate("tableGames.board.cells")==d.evaluate("tableGames.board.cells")
+        assert a.evaluate('!tableGames.board && !$("#puzzle-table").open')
+
+    def leave_puzzle():
+        c.evaluate('$("#puzzle-close").click()')
+        d.wait_for_function('tableGames.role===2',timeout=6000)
+        for p in (c,d):
+            p.evaluate('life.travel("",-.85,13.8)')
+
+    open_puzzle(0)
+    for p,name in ((c,"Walker 2"),(d,"Walker 1")):
+        p.wait_for_function('name=>$(".featured bdi")?.textContent===name',arg=name,timeout=8000)
+    steps=c.evaluate("puzzleRules.routes(tableGames.board,tableGames.board.cells,tableGames.board.goal)")
+    for turn,tilt in enumerate(steps,1):
+        (c,d)[tilt%2].evaluate("""d=>document.querySelector('[data-cell="'+d+'"]').click()""",tilt)
+        for p in (c,d):
+            p.wait_for_function("n=>tableGames.board.moves===n",arg=turn,timeout=5000,polling=15)
+    verify_solution()
+    d.evaluate('$(".game-win .game-primary").click()')
+    for p in (c,d):
+        p.wait_for_function('tableGames.board.level===1 && !tableGames.board.done',timeout=5000)
+    assert c.evaluate("tableGames.board.seed")==d.evaluate("tableGames.board.seed")
+    leave_puzzle()
+    print("Paired maze, invitation, video selection and advancing together passed")
+
+    open_puzzle(1)
+    for p in (c,d):
+        p.evaluate("""()=>{
+          const s=tableGames.board;
+          s.cells.forEach((v,i)=>{
+            if(s.owners[i]!==tableGames.role)return;
+            for(;v!==s.solution[i];v=puzzleRules.rotate(v))
+              document.querySelector('[data-cell="'+i+'"]').click();
+          });
+        }""")
+    verify_solution()
+    d.evaluate('$(".game-win .game-secondary").click()')
+    for p in (c,d):
+        p.wait_for_function('tableGames.board.kind===2 && !tableGames.board.done',timeout=5000)
+    assert c.evaluate("tableGames.board.seed")==d.evaluate("tableGames.board.seed")
+    leave_puzzle()
+    print("Paired garden rotations and switching game boxes passed")
+
+    open_puzzle(2)
+    assert c.locator(".coordinate.column").count()==d.locator(".coordinate.row").count()==6
+    assert c.locator(".coordinate.row").count()==d.locator(".coordinate.column").count()==0
+    d.evaluate('$(".quilt-tile").click();$(".quilt-tile").click()')
+    c.wait_for_function('tableGames.board.cells[0]===2',timeout=6000)
+    c.evaluate('$(".game-tools button:nth-child(3)").click()')
+    d.wait_for_function("tableGames.board.cells[0]===1",timeout=6000)
+    d.evaluate('$(".game-tools button:nth-child(4)").click();$(".game-tools button:last-child").click()')
+    c.wait_for_function("tableGames.board.moves===0",timeout=6000)
+    for p in (c,d):
+        p.evaluate("""()=>tableGames.board.solution.forEach((v,i)=>{
+          if(i%2===tableGames.role&&v===1)document.querySelectorAll('.quilt-tile')[i].click();
+        })""")
+    verify_solution()
+    leave_puzzle()
+    print("Split quilt clues, quick taps, shared undo and restart passed")
+
+    open_puzzle(3)
+    def enter_guess(guess):
+        for p in (c,d):
+            p.evaluate("""guess=>guess.forEach((v,i)=>{
+              if(i%2!==tableGames.role)return;
+              document.querySelectorAll('.vault-slot')[i].click();
+              document.querySelectorAll('.vault-fruit button')[v].click();
+            })""",guess)
+        for p in (c,d):
+            p.wait_for_function('g=>tableGames.board.cells.join()===g.join()',arg=guess,timeout=6000)
+        d.evaluate('$(".game-side .game-primary").click()')
+    codeword=c.evaluate('tableGames.board.solution')
+    enter_guess(codeword[1:]+codeword[:1])
+    for p in (c,d):
+        p.wait_for_function('tableGames.board.guesses.length===1',timeout=6000)
+    assert c.locator(".vault-score").all_text_contents()==["0","?"]
+    assert d.locator(".vault-score").all_text_contents()==["?","4"]
+    enter_guess(codeword)
+    verify_solution()
+    leave_puzzle()
+    print("Split vault feedback and shared final combination passed")
     d.evaluate("place(-62,73)")
     for p in [a, c]:
         p.wait_for_function(

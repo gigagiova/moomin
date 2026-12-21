@@ -371,5 +371,24 @@ const valleySounds = (() => {
     play("drop", x, z, 0.075, 0.63 * 2 ** (melody[i] / 12));
     if (i % 4 === 0) play("drop", x, z, 0.048, 0.31, 0.06);
   }
-  return { enable, reset, chime, move, animal, visit, record, pianoNote };
+  function puzzle(won, pitch) {
+    if (!ready("puzzle", 0.045)) return;
+    const { x, z } = me.root.position;
+    if (won)
+      [1, 1.25, 1.5, 2].forEach((ratio, i) =>
+        play("bell", x, z, 0.052, ratio * 0.75, i * 0.135),
+      );
+    else play("drop", x, z, 0.044, 0.68 + 0.06 * pitch);
+  }
+  return {
+    enable,
+    reset,
+    chime,
+    move,
+    animal,
+    visit,
+    record,
+    pianoNote,
+    puzzle,
+  };
 })();
