@@ -59,6 +59,57 @@ with sync_playwright() as pw:
             check(upper,y+3.8,p.z >= -.36 && p.z < -.25);
           }
 
+          // Both rectangular furniture grids fit inside the curved floor.
+          const {hallX, radiusZ} = homeStairs;
+          for (const centre of [0,2*hallX]) {
+            for(const x of [centre-4,centre+4]) {
+              if (Math.abs(x-hallX) > homeStairs.spanAt(3))
+                throw Error("Furniture overhangs the floor");
+            }
+          }
+          // Use the real entrance both ways. The door is opposite the stairs.
+          life.travel();
+          const porch = p.clone();
+          life.use(life.nearest());
+          check("lounge",.033,Math.abs(p.x-hallX)<.3 && p.z>4.5 && life.nearest()?.id==="out");
+          life.use(life.nearest());
+          if (life.room || p.distanceTo(porch)>.01) throw Error("Wrong return porch");
+
+          // Walk across the new apron, stopping at the curved edge on each side.
+          life.travel("lounge");
+          p.set(hallX+.2,.033,4);
+          for(const sign of [1,-1]) {
+            walk(2*sign,0,220);
+            const u=p.x-hallX;
+            check(sign>0?"lounge":"kitchen",.033,sign*u>8 && sign*u<10 && homeStairs.contains(u,p.z));
+          }
+          life.travel("balcony");
+          p.set(0,7.633,-4.72);
+          check("balcony",7.633,life.nearest()?.id==="stars");
+          walk(0,-2,20);
+          check("balcony",7.633,p.z>-5.1 && homeStairs.contains(p.x-hallX,p.z));
+
+          // At full zoom out, even the porch and attic fit in portrait and landscape.
+          const aspect = camera.aspect;
+          zoom = view.farthest;
+          for (camera.aspect of [393/852,16/9,2.16]) {
+            camera.updateProjectionMatrix();
+            life.cameraPosition(2);
+            camera.updateMatrixWorld();
+            function visible(x,y,z) {
+              const v = vec(hallX+x,7.6+y,z).project(camera);
+              if (!(Math.abs(v.x)<=1 && Math.abs(v.y)<=1 && Math.abs(v.z)<=1))
+                throw Error("House clipped at "+camera.aspect+" "+v.toArray());
+            }
+            for(let i=0;i<80;i++) {
+              const {x,z}=homeStairs.rim(i*Math.PI/40);
+              visible(x,z<0?4.65:0,z);
+            }
+            visible(0,-.68,radiusZ+1.6);
+          }
+          camera.aspect = aspect;
+          camera.updateProjectionMatrix();
+
           // A walking partner crossing the middle of the hall stays linked.
           life.travel("lounge");
           p.set(-6.3,.033,.26);
@@ -78,5 +129,5 @@ with sync_playwright() as pw:
         }"""
     )
     assert not errors, errors
-    print("All three halls, staircases, end guards, touch input and holding hands passed")
+    print("All three halls, curved edges, porch, grids, zoom, stairs, balcony and holding hands passed")
     browser.close()

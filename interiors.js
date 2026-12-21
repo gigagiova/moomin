@@ -243,16 +243,37 @@ function miniatureKit(root, roomEdges = [4.2, 3.3]) {
 // all use the same dimensions, in coordinates relative to the stair hall.
 const homeStairs = {
   hallX: -6.8,
-  halfSpan: 11,
-  roomDepth: 3.24,
+  // The cutaway spreads the tower sideways to leave two eight-by-six
+  // furnishing grids square. The same ellipse drives planks, trim and feet.
+  radiusX: 12.6,
+  radiusZ: 6.48,
+  rim(angle, inset = 0) {
+    const sx = sin(angle),
+      cz = cos(angle);
+    const yaw = Math.atan2(-this.radiusZ * sx, this.radiusX * cz);
+    return {
+      x: this.radiusX * sx + inset * sin(yaw),
+      z: -this.radiusZ * cz + inset * cos(yaw),
+      yaw,
+    };
+  },
+  spanAt(z) {
+    return this.radiusX * Math.sqrt(max(0, 1 - (z / this.radiusZ) ** 2));
+  },
+  contains(u, z) {
+    return (
+      (u / (this.radiusX - 0.6)) ** 2 + (z / (this.radiusZ - 0.54)) ** 2 <= 1
+    );
+  },
   centre: 1.6,
   halfWidth: 0.79,
   front: -0.36,
   back: -3.96,
   rise: 3.8,
   stepCount: 18,
-  bay: 2.6,
-  wall: -5.4,
+  get wall() {
+    return 0.46 - this.radiusZ;
+  },
   flight(u, storey) {
     const from = u < 0 ? 0 : 1;
     return storey === from || storey === from + 1 ? from : -1;
@@ -286,7 +307,7 @@ function makeInterior(room, decor = {}) {
   ]);
   const drapes = pick("curtains", [0xda7561, 0x7d9f6b, 0x8992c3]);
   const linen = pick("bedding", [0xe79595, 0x78a9cc, 0xa0ba78]);
-  const cream = 0xffefcf,
+  const cream = houseForm.cream,
     white = 0xfff9ec,
     honey = 0xefad4b,
     brass = 0xcb8138,
@@ -299,10 +320,9 @@ function makeInterior(room, decor = {}) {
     leaf = 0x639450,
     mint = 0x9bc56b;
   const mirror = decor.layout === 1 ? -1 : 1;
-  const wall = room !== "balcony";
   const kit = miniatureKit(
     root,
-    room === "landing" ? [homeStairs.halfSpan, -homeStairs.wall] : undefined,
+    room === "landing" ? [homeStairs.radiusX, homeStairs.radiusZ] : undefined,
   );
   const {
     at,
@@ -319,10 +339,7 @@ function makeInterior(room, decor = {}) {
     xyz,
     callbacks,
   } = kit;
-  const trim =
-    christmas.active && room !== "landing" && room !== "yard"
-      ? christmas.trim(kit)
-      : null;
+  const trim = christmas.active && room !== "yard" ? christmas.trim(kit) : null;
   function grounding(x, z, w, d, y = 0.008) {
     disc(shadow, x, y, z, w, 0.002, d);
     disc(shadow, x, y + 0.002, z, w * 0.82, 0.002, d * 0.84);
@@ -611,14 +628,18 @@ function makeInterior(room, decor = {}) {
   }
   // Window panes change with the sky. A fixed depth keeps them separate
   // from nearby scenery without a second viewport or a render target.
-  function sky(w, h, z) {
+  function sky(w, h, z, shape) {
+    const panorama = shape === "panorama";
     const m = new T.ShaderMaterial({
+      depthWrite: !panorama,
       uniforms: {
         evening: { value: 0 },
         aspect: { value: w / h },
         breeze: { value: 0 },
       },
-      vertexShader: `varying vec2 pane;void main(){pane=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      vertexShader: panorama
+        ? `varying vec2 pane;void main(){pane=vec2(uv.x,uv.y*1.25-.41);gl_Position=vec4(uv*2.-1.,1.,1.);}`
+        : `varying vec2 pane;void main(){pane=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 pane;
     uniform float evening,aspect,breeze;
     void main(){
@@ -650,88 +671,261 @@ function makeInterior(room, decor = {}) {
       #include <colorspace_fragment>
     }`,
     });
-    const pane = new T.Mesh(new T.PlaneGeometry(w, h), m);
+    let geometry;
+    if (shape === "round") geometry = new T.CircleGeometry(w / 2, 36);
+    else if (shape === "arch") {
+      const arch = new T.Shape();
+      arch.moveTo(-w / 2, -h / 2);
+      arch.lineTo(w / 2, -h / 2);
+      arch.lineTo(w / 2, h / 2 - w / 2);
+      arch.absarc(0, h / 2 - w / 2, w / 2, 0, PI, false);
+      arch.closePath();
+      geometry = new T.ShapeGeometry(arch, 14);
+      const { position, uv } = geometry.attributes;
+      for (let i = 0; i < position.count; i++)
+        uv.setXY(i, 0.5 + position.getX(i) / w, 0.5 + position.getY(i) / h);
+    } else geometry = new T.PlaneGeometry(w, h);
+    const pane = new T.Mesh(geometry, m);
+    if (panorama) {
+      pane.frustumCulled = false;
+      pane.renderOrder = -1;
+    }
     pane.position.z = z;
     pane.applyMatrix4(kit.frame);
     kit.parent.add(pane);
     callbacks.push((t, night) => {
+      if (panorama) m.uniforms.aspect.value = camera.aspect;
       m.uniforms.evening.value = night;
       m.uniforms.breeze.value = t * 0.013;
     });
   }
-  // The same wainscoting and cornice turn the corners into the stair bay.
-  function wallRun(width) {
-    box(paper, 0, 1.855, -0.07, width + 0.06, 3.78, 0.169, 0.045);
-    const count = Math.round(width / 0.311);
-    for (let i = 0; i < count; i++) {
-      const x = width * ((i + 0.5) / count - 0.5);
-      box(panel, x, 0.457, 0.06, width / count, 0.926, 0.115, 0.024);
-      if (i % 2 !== 0) box(cream, x, 2.232, 0.024, 0.02, 2.57, 0.013);
-      if (width > 3 && Math.abs(x) < 1.44) continue;
-      for (let y = 1.24 + (i % 2 === 0 ? 0.34 : 0); y < 3.51; y += 0.69) {
-        at(
-          x,
-          y,
-          0.034,
-          () => oval(petal, 0, 0, 0, 0.042, 0.085, 0.014),
-          0,
-          0,
-          0.418,
-        );
-        oval(petal, x, y - 0.189, 0.033, 0.021, 0.027, 0.014);
+  // Extrude a moulding along a continuous arc. Inset is measured along
+  // the normal, keeping the woodwork the same thickness around each bend.
+  function band(c, start, end, profile) {
+    const count = max(3, Math.ceil((end - start) * 22));
+    const pos = [],
+      indices = [];
+    for (let k = 0; k < profile.length; k++) {
+      const pair = [profile[k], profile[(k + 1) % profile.length]];
+      for (let j = 0; j <= count; j++) {
+        const a = start + ((end - start) * j) / count;
+        const i = pos.length / 3;
+        for (const [inset, y] of pair) {
+          const { x, z } = homeStairs.rim(a, inset);
+          pos.push(x, y, z);
+        }
+        if (j) indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
       }
     }
-    for (const [y, c, h] of [
-      [0.101, pine, 0.206],
-      [0.886, cream, 0.137],
-      [0.985, caramel, 0.066],
-      [3.55, pine, 0.23],
-      [3.69, caramel, 0.15],
-      [3.393, honey, 0.06],
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    add(g, c);
+    g.dispose();
+  }
+  function ribbon(c, start, end, inset, y, depth, h) {
+    band(c, start, end, [
+      [inset - depth, y],
+      [inset, y],
+      [inset, y + h],
+      [inset - depth, y + h],
+    ]);
+  }
+  function onRim(a, inset, draw) {
+    const { x, z, yaw } = homeStairs.rim(a, inset);
+    at(x, 0, z, draw, yaw);
+  }
+  function drum(storey) {
+    const { blue, cream, sill, brass } = houseForm;
+    const attic = storey === 2;
+    const first = -PI / 2;
+    const last = attic ? PI - houseForm.galleryEnd : PI / 2;
+    // The front half is cut below the floor. Reveal the same blue boards,
+    // ivory belt course and rolled timber lip that wrap the outdoor model.
+    band(blue, 0, turn, [
+      [-0.08, -0.59],
+      [0.11, -0.59],
+      [0.11, -0.019],
+      [-0.07, -0.019],
+      [-0.11, -0.071],
+      [-0.07, -0.31],
+      [-0.12, -0.36],
+    ]);
+    band(cream, 0, turn, [
+      [-0.08, -0.625],
+      [0.06, -0.625],
+      [0.06, -0.486],
+      [-0.12, -0.486],
+      [-0.17, -0.515],
+      [-0.17, -0.591],
+    ]);
+    band(pine, 0, turn, [
+      [-0.093, -0.126],
+      [0.25, -0.126],
+      [0.25, 0.009],
+      [0.208, 0.037],
+      [-0.095, 0.037],
+      [-0.149, -0.021],
+    ]);
+    ribbon(honey, 0, turn, -0.141, -0.103, 0.021, 0.036);
+    ribbon(cream, 0, turn, 0.334, 0.002, 0.048, 0.009);
+
+    ribbon(paper, first, last, 0.0, -0.038, 0.171, 3.718);
+    ribbon(blue, first, last, -0.15, -0.04, 0.062, 3.721);
+    ribbon(panel, first, last, 0.056, 0, 0.088, 0.948);
+    const n = Math.round((last - first) * 30),
+      bayWidth = houseForm.bay(1);
+    for (let i = 0; i < n; i++) {
+      const a = first + ((i + 0.5) * (last - first)) / n;
+      onRim(a, 0.055, () => {
+        box(panel, 0, 0.464, 0, 0.035, 0.828, 0.046, 0.013);
+        if (i % 2 !== 0) return;
+        box(cream, 0, 2.211, -0.04, 0.023, 2.52, 0.012);
+        // Keep the wallpaper motif out from under each window.
+        if (Math.abs(a / bayWidth - Math.round(a / bayWidth)) < 0.22) return;
+        for (let y = 1.28 + (i % 4) * 0.154; y < 3.41; y += 0.67) {
+          at(
+            0,
+            y,
+            -0.021,
+            () => oval(petal, 0, 0, 0, 0.046, 0.098, 0.014),
+            0,
+            0,
+            0.44,
+          );
+          oval(petal, 0, y - 0.178, -0.021, 0.029, 0.032, 0.015);
+        }
+      });
+    }
+    for (const [y, c, d, h] of [
+      [0, pine, 0.166, 0.183],
+      [0.856, cream, 0.171, 0.132],
+      [0.98, caramel, 0.178, 0.06],
+      [3.427, honey, 0.202, 0.048],
+      [3.467, pine, 0.227, 0.221],
+      [3.665, caramel, 0.242, 0.112],
     ])
-      box(c, 0, y, 0.119, width + 0.018, h, 0.231);
+      ribbon(c, first, last, d, y, d + 0.11, h);
+    band(cream, first, last, [
+      [-0.236, 3.607],
+      [-0.031, 3.607],
+      [0.25, 3.737],
+      [0.202, 3.796],
+      [-0.222, 3.796],
+      [-0.274, 3.71],
+    ]);
+    if (attic) {
+      // The inside of the conical cap leans inward above the dormers.
+      band(sill, first, last, [
+        [-0.19, 3.78],
+        [0.16, 3.78],
+        [0.968, 4.583],
+        [0.747, 4.594],
+      ]);
+      ribbon(caramel, first, last, 1.02, 4.522, 0.28, 0.126);
+      for (let j = -2; j <= 0; j++) {
+        const a = houseForm.bay(j - 0.5);
+        onRim(a, 0.054, () => {
+          box(pine, 0, 1.905, 0, 0.153, 3.719, 0.15);
+          rod(pine, [0, 3.076, 0], [0, 4.563, 0.975], 0.101);
+          rod(caramel, [0, 3.766, 0.022], [0, 4.537, 0.936], 0.102);
+          box(brass, 0, 3.01, 0.027, 0.194, 0.106, 0.157);
+        });
+      }
+    }
+    for (const a of [first, last])
+      onRim(a, 0.016, () => {
+        box(blue, 0, 1.84, 0, 0.284, 3.818, 0.395, 0.065);
+        box(cream, 0, 1.874, 0.158, 0.22, 3.757, 0.165);
+        box(caramel, 0, 3.669, 0, 0.393, 0.222, 0.523);
+        oval(brass, 0, 3.829, 0.022, 0.129, 0.143, 0.128);
+      });
+    // Switch to the low cutaway along the near edge.
+    const gap = storey === 0 ? 0.119 : 0;
+    for (const [a, b] of [
+      [PI / 2, PI - gap],
+      [PI + gap, 1.5 * PI],
+    ]) {
+      ribbon(blue, a, b, 0.032, 0.021, 0.176, 0.173);
+      ribbon(cream, a, b, 0.07, 0.159, 0.246, 0.089);
+    }
+    for (const sign of [-1, 1]) {
+      if (attic && sign > 0) continue;
+      const side = (sign * PI) / 2;
+      onRim(side, 0, () => {
+        curve(
+          pine,
+          [
+            [0, 3.43, 0.2],
+            [sign * 0.32, 2.62, 0.21],
+            [sign * 0.94, 0.865, 0.23],
+            [sign * 1.41, 0.244, 0.33],
+          ],
+          0.101,
+        );
+      });
+    }
   }
 
-  // Lay each row once, with staggered butt joints independent of the room
-  // boundaries. Leave an opening only under an actual staircase.
+  // Clip each plank to the same outline used by walking and trim. End
+  // planks have a few more vertices so their curved ends meet the lip.
+  function plank(c, a, b, z0, z1, y, limit) {
+    const pos = [],
+      idx = [];
+    const width = limit || homeStairs.spanAt(max(Math.abs(z0), Math.abs(z1)));
+    const count = max(Math.abs(a), Math.abs(b)) <= width ? 1 : 8;
+    for (let i = 0; i <= count; i++) {
+      const z = z0 + ((z1 - z0) * i) / count;
+      const x = limit || homeStairs.spanAt(z);
+      pos.push(clamp(a, -x, x), y, z, clamp(b, -x, x), y, z);
+      const n = i * 2;
+      if (i) idx.push(n - 2, n, n - 1, n - 1, n, n + 1);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    add(g, c);
+    g.dispose();
+  }
   function floorboards(storey) {
-    const { front, back, bay, centre, halfWidth, wall, roomDepth, hallX } =
-      homeStairs;
-    const side = room === "landing" ? 0 : roomPlan.side(room);
-    const halfSpan = side ? (homeStairs.halfSpan - bay) / 2 : homeStairs.halfSpan;
-    const origin = -hallX * side;
+    const { front, back, centre, halfWidth, radiusZ, hallX } = homeStairs;
+    const edit = room !== "landing";
+    const limit = edit ? 4.2 : 0;
+    const origin = edit ? -hallX * roomPlan.side(room) : 0;
     const wood = [0xd79c6d, 0xdca579, 0xd89e6d, 0xd39562, 0xdda574];
     const depth = 0.36;
-    const rows = Math.round((roomDepth - wall) / depth);
-    for (let row = 0; row < rows; row++) {
-      const z = wall + (row + 0.5) * depth;
-      if (side && z < -roomDepth) continue;
-      const extent = z < -roomDepth ? bay : halfSpan;
+    const n = Math.round((edit ? 3.24 : radiusZ) / depth);
+    for (let row = -n; row < n; row++) {
+      const z0 = row * depth,
+        z1 = z0 + depth,
+        z = z0 + depth * 0.5;
+      const extent =
+        limit || homeStairs.spanAt(max(0, Math.abs(z) - depth * 0.5));
       function section(a, b) {
         if (b <= a) return;
-        box(cocoa, (a + b) / 2, -0.175, z, b - a, 0.23, depth + 0.001, 0.005);
+        plank(cocoa, a, b, z0, z1, -0.027, limit);
         let x = a;
-        const stagger = ((row * 5) % 11) * 0.38;
+        const stagger = (((row + 18) * 5) % 11) * 0.38;
         while (x < b) {
           const i = Math.floor((origin + x + 0.55 + stagger) / 4.2) + 1;
           const joint = i * 4.2 - stagger - origin;
           const end = joint < b - 0.52 ? joint : b;
-          const c = wood[(row * 3 + i + 5) % wood.length];
-          box(
-            c,
-            (x + end) / 2,
-            -0.057,
-            z,
-            end - x - 0.004,
-            0.112,
-            depth - 0.003,
-            0.013,
+          plank(
+            wood[(row * 3 + i + 100) % wood.length],
+            x + 0.006,
+            end - 0.006,
+            z0 + 0.005,
+            z1 - 0.005,
+            -0.001,
+            limit,
           );
           x = end;
         }
       }
       let start = -extent;
-      if (!side && z > back && z < front) {
+      if (!edit && z > back && z < front) {
         for (const sign of [-1, 1]) {
           if (homeStairs.flight(sign, storey) < 0) continue;
           section(start, sign * centre - halfWidth);
@@ -740,17 +934,11 @@ function makeInterior(room, decor = {}) {
       }
       section(start, extent);
     }
-    box(
-      pine,
-      0,
-      -0.165,
-      roomDepth + 0.017,
-      2 * halfSpan + 0.05,
-      0.24,
-      0.085,
-      0.044,
-    );
-    box(honey, 0, -0.105, roomDepth + 0.066, 2 * halfSpan - 0.03, 0.038, 0.03);
+    if (edit) {
+      box(pine, 0, -0.164, 0, 8.48, 0.277, 6.53, 0.1);
+      box(houseForm.blue, 0, -0.186, 3.252, 8.42, 0.156, 0.054);
+      box(cream, 0, -0.054, 3.252, 8.42, 0.081, 0.099);
+    }
   }
 
   // The furniture grid temporarily borrows just one wing. Bake its slice
@@ -860,6 +1048,31 @@ function makeInterior(room, decor = {}) {
       // blind pocket where the walker would vanish behind the staircase.
       const { wall } = homeStairs,
         z = (wall + back) / 2;
+      // The top tread meets the cut edge of the next landing.
+      box(
+        pine,
+        x,
+        rise - 0.123,
+        z - 0.16,
+        2 * halfWidth + 0.16,
+        0.246,
+        back - wall + 0.387,
+      );
+      box(
+        caramel,
+        x,
+        rise - 0.042,
+        z - 0.16,
+        2 * halfWidth + 0.218,
+        0.089,
+        back - wall + 0.432,
+      );
+      for (const sign of [-1, 1]) {
+        const u = x + sign * (halfWidth - 0.048);
+        rod(pine, [u, rise + 0.756, back], [u, rise + 0.756, wall], 0.066);
+        for (let i = 1; i <= 5; i++)
+          post(u, rise, back + ((wall - back) * i) / 5, 0.742, i === 5);
+      }
       at(
         x,
         0,
@@ -874,49 +1087,268 @@ function makeInterior(room, decor = {}) {
     }
   }
 
-  function drawLanding() {
-    const storey = decor.level;
-    const { centre, wall, bay } = homeStairs;
-    floorboards(storey);
-    at(0, 0, wall + 0.064, () => wallRun(2 * bay));
-    for (const sign of [-1, 1]) {
-      at(
-        sign * bay,
-        0,
-        (wall - 3.18) / 2,
-        () => wallRun(-wall - 3.18),
-        (-sign * PI) / 2,
-      );
-      box(pine, sign * bay, 1.843, -3.085, 0.181, 3.713, 0.218);
-      box(caramel, sign * bay, 3.505, -3.06, 0.267, 0.234, 0.31);
-      const base = homeStairs.flight(sign, storey);
-      if (base >= 0) stairs(sign * centre, storey > base);
-      // A pair of warm sconces frame the shared view from the landing.
-      at(sign * 1.766, 2.117, wall + 0.161, () => {
-        oval(brass, 0, 0, 0, 0.156, 0.237, 0.06);
-        rod(brass, [0, -0.085, 0], [0, -0.085, 0.225], 0.041);
-        lampShade(0, -0.171, 0.222);
+  // The same cream arch, crossbars and tied curtains seen through the
+  // shutters outdoors. The roof level swaps them for round dormer lights.
+  function sashWindow(index, attic) {
+    const main = Math.abs(index) === 1;
+    const r = main ? 1.06 : 0.721;
+    const angle = houseForm.bay(index);
+    onRim(angle, Math.abs(index) === 2 ? 0.18 : 0.127, () => {
+      if (attic) {
+        const size = main ? 1.13 : 0.81;
+        at(0, 2.104, 0.094, () => {
+          oval(houseForm.sill, 0, 0, -0.071, size + 0.216, size + 0.216, 0.11);
+          ring(caramel, 0, 0, 0.001, size + 0.11, 0.111);
+          ring(cream, 0, 0, 0.074, size, 0.099);
+          sky(2 * size, 2 * size, 0.061, "round");
+          for (let i = 0; i < 2; ++i)
+            box(
+              cream,
+              0,
+              0,
+              0.097,
+              i ? 0.073 : size * 2,
+              i ? size * 2 : 0.073,
+              0.076,
+            );
+          oval(brass, 0, 0, 0.152, 0.073, 0.073, 0.034);
+          for (let j = 0; j < 8; ++j)
+            oval(
+              honey,
+              (size + 0.119) * sin((j * PI) / 4),
+              (size + 0.119) * cos((j * PI) / 4),
+              0.117,
+              0.04,
+              0.04,
+              0.027,
+            );
+        });
+        return;
+      }
+      const sill = main ? 0.931 : 1.074;
+      const h = 3.331 - sill;
+      const arch = [];
+      for (let i = 0; i <= 18; i++) {
+        const a = (i * PI) / 18;
+        arch.push([-r * cos(a), sill + h - r + r * sin(a), 0.128]);
+      }
+      for (const [color, w, d] of [
+        [caramel, 0.164, -0.096],
+        [cream, 0.108, 0.038],
+      ]) {
+        at(0, 0, d, () => {
+          curve(color, arch, w, 24);
+          for (const sign of [-1, 1]) {
+            const x = sign * r;
+            box(
+              color,
+              x,
+              sill + (h - r) / 2,
+              0.128,
+              2 * w,
+              h - r + 0.069,
+              2 * w,
+            );
+            oval(color, x, sill + h - r, 0.128, w * 1.11, w * 0.88, w * 1.11);
+          }
+        });
+      }
+      at(0, sill + h * 0.5, 0, () => sky(r * 2, h, 0.111, "arch"));
+      box(cream, 0, sill + h * 0.5, 0.135, 0.086, h, 0.099);
+      box(cream, 0, sill + h * 0.405, 0.141, 2 * r, 0.084, 0.093);
+      box(caramel, 0, sill - 0.067, 0.161, r * 2 + 0.69, 0.143, 0.54, 0.064);
+      box(cream, 0, sill, 0.166, 2 * r + 0.714, 0.081, 0.575);
+      if (!main) {
+        bouquet(-0.354, sill + 0.04, 0.29, 0.61);
+        return;
+      }
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const x = side * (0.57 + i * 0.158),
+            y = side * (1.022 + 0.078 * i);
+          const top = sill + h - r + Math.sqrt(max(0.012, r * r - x * x));
+          curve(
+            drapes,
+            [
+              [x, top + 0.018, 0.239],
+              [x * 0.74 + y * 0.26, 2.379, 0.302],
+              [y, 1.82, 0.262],
+              [x * 0.3 + y * 0.7, sill + 0.208 + 0.053 * cos(i * 2), 0.358],
+            ],
+            0.122,
+          );
+          oval(drapes, x, top + 0.053, 0.238, 0.169, 0.129, 0.124);
+          ring(honey, x, top + 0.114, 0.22, 0.076, 0.018);
+        }
+        oval(honey, side * 1.16, 1.822, 0.254, 0.293, 0.074, 0.21);
+        daisy(side * 1.14, 1.814, 0.457, 0.129);
+      }
+      bouquet(-0.681, sill + 0.041, 0.239, 0.658);
+    });
+  }
+
+  function balconyRail() {
+    const start = PI - houseForm.galleryEnd,
+      end = PI / 2;
+    // Paint the uninterrupted vista beyond the gallery in the same pass
+    // as the windows. The camera can now pull out beyond the eaves.
+    sky(2, 2, 0, "panorama");
+    ribbon(pine, start, end, 0.129, 0.875, 0.215, 0.122);
+    ribbon(caramel, start, end, 0.16, 0.982, 0.27, 0.112);
+    ribbon(honey, start, end, 0.17, 0.995, 0.054, 0.041);
+    for (let i = 0; i <= 35; i++) {
+      onRim(start + ((end - start) * i) / 35, 0.03, () => {
+        if (i % 7) {
+          rod(cream, [0, 0.02, 0], [0, 0.91, 0], 0.066, 0.054);
+          oval(cream, 0, 0.449, 0, 0.092, 0.218, 0.092);
+          oval(honey, 0, 0.685, 0, 0.074, 0.038, 0.074);
+        } else {
+          box(cream, 0, 0.519, 0, 0.174, 1.091, 0.173);
+          oval(honey, 0, 1.16, 0, 0.131, 0.118, 0.128);
+        }
       });
     }
-    // A tall arched window brings daylight down the stairwell.
-    at(0, 1.328, wall + 0.156, () => {
-      box(caramel, 0, 0.65, 0, 1.64, 1.385, 0.172);
-      box(cream, 0, 0.65, 0.072, 1.537, 1.263, 0.113);
-      at(0, 0.636, 0, () => sky(1.38, 1.146, 0.172));
-      box(cream, 0, 0, 0.053, 1.899, 0.129, 0.45);
-      box(cream, 0, 0.509, 0.196, 1.437, 0.05, 0.053);
-      for (const side of [-1, 1])
-        box(cream, 0.228 * side, 0.631, 0.196, 0.049, 1.236, 0.054);
-      at(0, 1.217, -0.01, () => {
-        oval(caramel, 0, 0, 0, 0.825, 0.818, 0.083);
-        oval(cream, 0, 0, 0.035, 0.747, 0.751, 0.074);
-        oval(panel, 0, 0, 0.082, 0.67, 0.668, 0.068);
-        daisy(0, 0.315, 0.143, 0.22, cream);
+    // The stargazing lights grow out of the rail directly below them.
+    let previous;
+    for (let i = 0; i < 5; i++) {
+      const { x, z } = homeStairs.rim(houseForm.bay(1) + (i - 2) * 0.056, 0.04);
+      const y = 1.518 + 0.311 * sin(i * 2.27);
+      const next = [x, y, z];
+      if (previous) rod(honey, previous, next, 0.016);
+      heart(x, y, z, 0.111, lamp);
+      rod(honey, [x, 1.073, z], next, 0.016);
+      previous = next;
+    }
+  }
+
+  function garland(storey) {
+    const a = storey === 2 ? PI - houseForm.galleryEnd : PI / 2;
+    const free = storey === 2;
+    for (const sign of [-1, 1]) {
+      const roomName = roomPlan.floors[storey][sign > 0 ? 1 : 0];
+      const isDeck = free && sign === 1;
+      const line = [];
+      const from = 0.211,
+        end = isDeck ? 1.496 : 1.436;
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24,
+          angle = sign * (from + (end - from) * t);
+        const { x, z } = homeStairs.rim(angle, 0.56);
+        const y = 3.485 - 0.335 * Math.abs(sin(PI * 3 * t));
+        line.push([x, y, z]);
+        oval(lamp, x, y - 0.067, z, 0.048, 0.074, 0.048);
+        if (decor.anniversary && i % 2 === 1) {
+          rod(honey, [x, y - 0.08, z], [x, y - 0.21, z], 0.007);
+          heart(x, y - 0.283, z, 0.176, i % 4 === 1 ? rose : honey);
+        }
+        if (i % 8 === 0) {
+          if (isDeck && angle > a) {
+            rod(pine, [x, 0, z], [x, 3.535, z], 0.102, 0.071);
+            oval(honey, x, 3.58, z, 0.098, 0.105, 0.093);
+            rod(ink, [x, 3.27, z], [x - 0.4, 3.27, z], 0.033);
+            oval(lamp, x - 0.4, 3.018, z, 0.146, 0.227, 0.146);
+            disc(ink, x - 0.4, 3.237, z, 0.185, 0.092);
+          } else {
+            const rim = homeStairs.rim(angle, 0.143);
+            rod(cocoa, [x, y, z], [rim.x, 3.568, rim.z], 0.023);
+          }
+        }
+      }
+      curve(cocoa, line, 0.018, 42);
+      trim?.window(roomName, line);
+    }
+  }
+
+  function frontSteps() {
+    // Match the rounded porch boards and balusters without blocking the
+    // cutaway camera with the front door.
+    const z = homeStairs.radiusZ;
+    for (let i = 0; i < 4; i++) {
+      const y = -0.067 - 0.169 * i;
+      box(cocoa, 0, y - 0.126, z + 0.151 + i * 0.337, 3.21, 0.251, 0.84, 0.042);
+      box(
+        i ? caramel : houseForm.wood,
+        0,
+        y,
+        z + 0.171 + i * 0.337,
+        3.313,
+        0.127,
+        0.834,
+        0.053,
+      );
+    }
+    for (const sign of [-1, 1]) {
+      const x = 1.432 * sign;
+      for (const d of [0, 0.954]) {
+        box(cream, x, 0.404 - d * 0.327, z + d, 0.21, 1.037, 0.213, 0.043);
+        box(honey, x, 0.858 - d * 0.327, z + d, 0.234, 0.079, 0.239);
+        oval(cream, x, 1.017 - d * 0.327, z + d, 0.156, 0.159, 0.156);
+      }
+      for (let i = 1; i <= 3; i++) {
+        const d = i * 0.238;
+        rod(
+          cream,
+          [x, -d * 0.327, z + d],
+          [x, 0.773 - d * 0.327, z + d],
+          0.047,
+        );
+        oval(cream, x, 0.381 - d * 0.327, z + d, 0.081, 0.144, 0.082);
+      }
+      rod(caramel, [x, 0.743, z], [x, 0.431, z + 0.954], 0.082);
+    }
+    box(houseForm.sill, 0, 0.015, z - 0.672, 2.294, 0.047, 0.891);
+    for (const a of [-1, 1]) {
+      box(honey, 0, 0.043, z - 0.672 + a * 0.351, 2.173, 0.013, 0.043);
+      box(cream, 1.04 * a, 0.041, z - 0.672, 0.047, 0.015, 0.71);
+    }
+    at(0, 0.047, z - 0.672, () => daisy(0, 0, 0, 0.288), 0, -PI / 2);
+  }
+
+  function drawLanding() {
+    const storey = decor.level,
+      attic = storey === 2;
+    floorboards(storey);
+    drum(storey);
+    if (!storey) frontSteps();
+    if (attic) balconyRail();
+    for (let i = -2; i <= (attic ? 0 : 2); i++) sashWindow(i, attic);
+    for (const sign of [-1, 1]) {
+      const base = homeStairs.flight(sign, storey);
+      if (base >= 0) stairs(sign * homeStairs.centre, storey > base);
+      onRim(sign * 0.139, 0.137, () => {
+        oval(brass, 0, 2.117, 0, 0.156, 0.237, 0.06);
+        rod(brass, [0, 2.032, 0], [0, 2.032, 0.225], 0.041);
+        lampShade(0, 1.946, 0.222);
       });
-      box(cream, 0, 1.202, 0.188, 1.533, 0.071, 0.068);
-    });
+      if (attic && sign > 0) continue;
+      const name = roomPlan.floors[storey][sign > 0 ? 1 : 0];
+      const near = 0.345,
+        far = 0.969;
+      const inward = sign * mirror > 0;
+      if (name !== "library" && !attic)
+        onRim(sign * (inward ? near : far), 0.122, () =>
+          photo(0, 2.261, 0, 1.06, 0.806, decor.photo),
+        );
+      if (attic)
+        onRim(-0.41, 0.148, () => photo(0, 2.24, 0, 0.942, 0.702, decor.photo));
+      if (name === "library" || name === "lounge") {
+        onRim(sign * (inward ? far : near), 0.167, () => {
+          shelf(0, 2.153, 0, 1.437);
+          books(-0.523, 2.241, 0, 5);
+          bouquet(0.339, 2.222, 0, 0.778);
+        });
+      }
+    }
+    garland(storey);
     // The soft runner leads beyond the hall on both sides. The last row
     // of the furniture grid is reserved for this route in saved layouts.
+    // Rounded inlays follow the front boards through the two wings.
+    for (const sign of [-1, 1]) {
+      const a = sign === 1 ? 1.69 : PI + 0.2;
+      const end = sign === 1 ? PI - 0.2 : turn - 1.69;
+      ribbon(caramel, a, end, 0.565, 0, 0.134, 0.003);
+      ribbon(cream, a, end, 0.541, 0.003, 0.028, 0.002);
+    }
     const y = 0.019,
       z = 2.477;
     box(accent, 0, y, z, 6.42, 0.024, 0.731, 0.011);
@@ -927,186 +1359,46 @@ function makeInterior(room, decor = {}) {
     }
   }
   if (room === "landing") drawLanding();
-  else if (room !== "yard") {
-    if (wall) {
-      piece(
-        "rug",
-        () => {
-          disc(rug, 0, 0.008, 0, 2.067, 0.018, 1.47);
-          for (const [r, c, w] of [
-            [2.05, stripe, 0.031],
-            [1.91, stripe, 0.013],
-            [1.7, cream, 0.024],
-            [1.63, stripe, 0.014],
-            [0.81, stripe, 0.025],
-            [0.731, cream, 0.015],
-          ])
-            ring(c, 0, 0.022, 0, r, w, true, 1, 0.708);
-          for (let j = 0; j < 28; j++) {
-            const a = (j * turn) / 28;
-            at(
-              1.819 * sin(a),
-              0.024,
-              1.294 * cos(a),
-              () => {
-                oval(stripe, 0, 0, 0, 0.094, 0.009, 0.054);
-                if (j % 2 === 0) oval(cream, 0, 0.002, 0, 0.043, 0.012, 0.039);
-              },
-              a,
-            );
-          }
-          for (let j = 0; j < 12; j++)
-            at(
-              0,
-              0.026,
-              0,
-              () => oval(stripe, 0, 0, 0.311, 0.09, 0.013, 0.21),
-              (j * turn) / 12,
-            );
-          disc(honey, 0, 0.031, 0, 0.235, 0.016, 0.185);
-        },
-        0.94,
-        0.94,
-      );
-      at(0, 0, -3.176, () => wallRun(8.42));
-      for (const a of [-1, 1]) {
-        if (a === -roomPlan.side(room)) continue;
-        const x = a * 4.143;
-        box(paper, x, 1.77, -2.49, 0.18, 3.63, 1.48);
-        box(panel, x, 0.426, 0.015, 0.159, 0.89, 6.45);
-        box(cream, x, 0.897, 0, 0.232, 0.119, 6.51);
-        box(caramel, x, 1.01, 0, 0.198, 0.107, 6.53);
-        box(pine, x, 0.094, 0, 0.243, 0.188, 6.521);
-        box(pine, x, 1.82, -1.774, 0.235, 3.64, 0.232);
-        box(caramel, x, 3.59, -2.42, 0.253, 0.22, 1.66);
-        curve(
-          pine,
-          [
-            [x, 3.55, -1.781],
-            [x, 2.76, -1.55],
-            [x, 1.44, -0.7],
-            [x, 1.061, 0.1],
-          ],
-          0.101,
-        );
-        box(pine, x, 0.54, 3.146, 0.23, 1.112, 0.244);
-        oval(brass, x, 1.092, 3.146, 0.163, 0.112, 0.156);
-      }
-      // Deep bay window with gathered folds and a rolled pelmet.
-      at(0, 2.105, -3.065, () => {
-        box(pine, 0, 0, 0, 2.857, 2.291, 0.173, 0.108);
-        box(cream, 0, 0, 0.072, 2.782, 2.208, 0.128, 0.071);
-        sky(2.612, 2.059, 0.14);
-        for (const x of [-0.478, 0.478])
-          box(cream, x, 0, 0.151, 0.078, 2.129, 0.085);
-        box(cream, 0, 0.114, 0.169, 2.671, 0.08, 0.071);
-        box(caramel, 0, -1.131, 0.174, 3.24, 0.148, 0.49, 0.068);
-        box(cream, 0, -1.074, 0.167, 3.29, 0.077, 0.522);
-        rod(brass, [-1.765, 1.188, 0.281], [1.765, 1.188, 0.281], 0.041);
-        for (const a of [-1, 1]) {
-          oval(honey, a * 1.748, 1.188, 0.281, 0.107, 0.103, 0.101);
-          for (let i = 0; i < 5; i++) {
-            const X = a * (0.816 + 0.162 * i),
-              Y = a * (1.231 + 0.064 * i);
-            curve(
-              drapes,
-              [
-                [X, 1.139, 0.246],
-                [X * 0.67 + Y * 0.33, 0.466, 0.301],
-                [Y, -0.364, 0.247],
-                [X * 0.315 + Y * 0.685, -0.901 + 0.049 * cos(i * 2), 0.316],
-              ],
-              0.126,
-            );
-            ring(honey, X, 1.16, 0.285, 0.081, 0.017);
-          }
-          oval(honey, a * 1.34, -0.277, 0.245, 0.303, 0.066, 0.208);
-          daisy(a * 1.319, -0.294, 0.456, 0.136);
-          for (let i = 0; i < 5; i++)
-            oval(
-              drapes,
-              a * (0.162 + i * 0.293),
-              1.03 + 0.132 * sin(i * 0.766),
-              0.315,
-              0.286,
-              0.167,
-              0.112,
-            );
+  else if (room !== "yard" && room !== "balcony") {
+    piece(
+      "rug",
+      () => {
+        disc(rug, 0, 0.008, 0, 2.067, 0.018, 1.47);
+        for (const [r, c, w] of [
+          [2.05, stripe, 0.031],
+          [1.91, stripe, 0.013],
+          [1.7, cream, 0.024],
+          [1.63, stripe, 0.014],
+          [0.81, stripe, 0.025],
+          [0.731, cream, 0.015],
+        ])
+          ring(c, 0, 0.022, 0, r, w, true, 1, 0.708);
+        for (let j = 0; j < 28; j++) {
+          const a = (j * turn) / 28;
+          at(
+            1.819 * sin(a),
+            0.024,
+            1.294 * cos(a),
+            () => {
+              oval(stripe, 0, 0, 0, 0.094, 0.009, 0.054);
+              if (j % 2 === 0) oval(cream, 0, 0.002, 0, 0.043, 0.012, 0.039);
+            },
+            a,
+          );
         }
-        bouquet(-0.738, -1.035, 0.166, 0.602);
-      });
-      if (room !== "library") {
-        const x = room === "attic" ? 2.56 : 2.836;
-        const y = room === "attic" ? 2.118 : room === "kitchen" ? 2.688 : 2.451;
-        photo(-x * mirror, y, -3.093, 1.003, 0.742, decor.photo);
-      }
-      if (room !== "bedroom" && room !== "kitchen" && room !== "attic") {
-        shelf(2.795 * mirror, 2.343, -2.881, 1.478);
-        books(2.795 * mirror - 0.531, 2.425, -2.875, 5);
-        bouquet(2.795 * mirror + 0.362, 2.422, -2.886, 0.872);
-      }
-    } else {
-      // The view must stay behind the deeper stair bay, even from its side.
-      at(2.94, 1.44, homeStairs.wall - 0.3, () => sky(15, 6.7, 0));
-      // Open balustrade with lanterns under the eaves.
-      for (const side of [0, roomPlan.side(room)])
-        at(
-          side * 4.08,
-          0,
-          side ? 0 : -3.075,
-          () => {
-            const span = side ? 6.26 : 8.11;
-            for (let i = 0; i <= Math.floor(span / 0.36); i++) {
-              const x = span * (i / Math.floor(span / 0.36) - 0.5);
-              rod(cream, [x, 0.025, 0], [x, 0.902, 0], 0.064, 0.049);
-              oval(cream, x, 0.448, 0, 0.096, 0.206, 0.096);
-              oval(honey, x, 0.669, 0, 0.074, 0.034, 0.074);
-            }
-            box(pine, 0, 0.926, 0, span + 0.16, 0.17, 0.229);
-            box(caramel, 0, 0.981, 0, span + 0.2, 0.117, 0.235);
-          },
-          (side * PI) / 2,
-        );
-      for (const a of [-1, 1]) {
-        const x = 3.921 * a;
-        box(pine, x, 1.719, -2.997, 0.236, 3.517, 0.241);
-        box(honey, x, 3.303, -2.997, 0.302, 0.145, 0.29);
-        rod(ink, [x, 3.172, -2.96], [a * 3.449, 3.172, -2.96], 0.029);
-        oval(lamp, a * 3.449, 2.811, -2.96, 0.183, 0.291, 0.183);
-        rod(
-          ink,
-          [a * 3.449, 3.031, -2.96],
-          [a * 3.449, 3.191, -2.96],
-          0.214,
-          0.063,
-        );
-        disc(ink, a * 3.449, 2.548, -2.96, 0.129, 0.058);
-      }
-    }
-    const line = [];
-    for (let i = 0; i <= 24; i++) {
-      const x = (i - 12) * 0.323,
-        y = wall
-          ? 3.542 - 0.396 * Math.abs(sin(x * 0.792))
-          : 3.084 + 0.025 * x * x,
-        z = -2.467;
-      line.push([x, y, z]);
-      oval(lamp, x, y - 0.067, z, 0.048, 0.074, 0.048);
-      if (decor.anniversary && i % 2 === 1) {
-        rod(honey, [x, y - 0.08, z], [x, y - 0.21, z], 0.007);
-        heart(x, y - 0.283, z, 0.176, i % 4 === 1 ? rose : honey);
-      }
-    }
-    for (const a of [-1, 1])
-      rod(
-        cocoa,
-        [a * 3.876, line[0][1], -2.467],
-        [a * 3.922, 3.519, -3.067],
-        0.018,
-      );
-    if (wall) rod(cocoa, [0, 3.542, -2.467], [0, 3.611, -3.067], 0.018);
-    curve(cocoa, line, 0.017, 32);
-    trim?.window(room, line);
+        for (let j = 0; j < 12; j++)
+          at(
+            0,
+            0.026,
+            0,
+            () => oval(stripe, 0, 0, 0.311, 0.09, 0.013, 0.21),
+            (j * turn) / 12,
+          );
+        disc(honey, 0, 0.031, 0, 0.235, 0.016, 0.185);
+      },
+      0.94,
+      0.94,
+    );
   }
   function stand(w, h, d, c, drawers = 0) {
     grounding(0, 0, w * 0.63, d * 0.716);
@@ -1977,27 +2269,10 @@ function makeInterior(room, decor = {}) {
     piece("chest", trunk, 1, 0.78);
     piece("scope", telescope, 1, 0.58);
     piece("album", () => desk(true), 1, 0.89);
-    for (const a of [-1, 1]) {
-      rod(pine, [4.162 * a, 2.095, -2.628], [1.849 * a, 3.713, -2.628], 0.111);
-      rod(pine, [4.162 * a, 2.095, -2.771], [1.849 * a, 3.713, -2.771], 0.111);
-    }
   } else if (room === "balcony") {
     piece("basket", seed, 1, 0.75);
     piece("pots", planter);
-    target("stars", 0, -1.944);
-    for (let i = 0; i < 5; i++) {
-      const y = 1.484 + 0.328 * sin(i * 2.27);
-      const x = (i - 2) * 0.581;
-      if (i)
-        rod(
-          honey,
-          [x - 0.581, 1.484 + 0.328 * sin((i - 1) * 2.27), -2.886],
-          [x, y, -2.886],
-          0.015,
-        );
-      heart(x, y, -2.886, 0.112, lamp);
-      rod(honey, [x, 1.013, -2.886], [x, y, -2.886], 0.015);
-    }
+    target("stars", 0, -4.8);
   } else if (room === "yard") {
     piece("bench", () => {
       grounding(0, 0, 1.06, 0.54);
@@ -2072,47 +2347,6 @@ function makeInterior(room, decor = {}) {
     });
     // The ground floor has one front door. The other rooms continue
     // into the same hall instead of each having their own outside steps.
-    for (const a of [-1, 1]) {
-      if (a === -roomPlan.side(room)) continue;
-      const x = 3.849 * a;
-      at(
-        x,
-        1.056,
-        0.839,
-        () => {
-          box(caramel, 0, 0.084, 0, 0.349, 0.221, 1.196, 0.059);
-          box(cream, 0, 0.177, 0, 0.398, 0.086, 1.261);
-          for (let i = -2; i <= 2; i++) {
-            leafPair(0, 0.196, i * 0.237, 0.116);
-            daisy(
-              0,
-              0.35 + 0.068 * cos(i * 3),
-              i * 0.237,
-              0.147,
-              i % 2 ? rose : cream,
-            );
-          }
-        },
-        -0.65 * a,
-      );
-      for (const s of [-1, 1])
-        rod(
-          pine,
-          [4.069 * a, 0.593, 0.839 + s * 0.301],
-          [(3.849 - s * 0.192) * a, 1.066, 0.839 + s * 0.251],
-          0.044,
-        );
-      box(pine, a * 2.588, 0.078, 3.19, 3.061, 0.172, 0.181, 0.076);
-    }
-    if (room === "lounge") {
-      box(caramel, 0, 0.012, 3.095, 2.149, 0.058, 0.332, 0.028);
-      box(pine, 0, -0.164, 3.438, 2.213, 0.152, 0.362, 0.069);
-      box(caramel, 0, -0.268, 3.648, 2.439, 0.15, 0.365, 0.071);
-      box(accent, 0, 0.033, 2.778, 1.603, 0.033, 0.411);
-      for (const a of [-1, 1])
-        box(cream, 0.669 * a, 0.049, 2.778, 0.029, 0.012, 0.399);
-      at(0, 0.054, 2.778, () => daisy(0, 0, 0, 0.159), 0, -PI / 2);
-    }
   }
   if (room !== "landing") arrange(roomPlan.layout(room, decor));
   kit.finish();

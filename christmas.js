@@ -385,8 +385,9 @@ const christmas = (() => {
         bauble(x, y - len - 0.081, z, 0.083, i % 4 ? velvet : gold);
       }
       if (room === "lounge" || room === "kitchen") {
-        rod(velvet, [0, 3.187, -2.576], [0, 2.699, -2.576], 0.022);
-        wreath(0, 2.357, -2.576, 1.077);
+        const [x, y, z] = line[8];
+        rod(velvet, [x, y, z], [x, 2.699, z], 0.022);
+        wreath(x, 2.357, z, 1.077);
       }
     }
     return { fir, mantel, window: windowTrim, bow, wreath, bulb, bauble, star };

@@ -19,14 +19,31 @@ const beaconShell = {
   rail: group(towerShell),
   lantern: group(towerShell),
 };
+// The outdoor model and the cutaway share the same bearings. The porch
+// faces +Z, the stair window is opposite it, and the gallery wraps right.
+const houseForm = {
+  bays: 10,
+  galleryStart: -PI / 10,
+  galleryEnd: (9 * PI) / 10,
+  eaves: 7.469,
+  blue: 0x428cb7,
+  cream: 0xffefcf,
+  wood: 0xae6741,
+  sill: 0x9f342c,
+  brass: 0xe29b38,
+  bay(index) {
+    return (index * tau) / this.bays;
+  },
+};
+
 const sweepLight = buildVillage();
 function buildVillage() {
-  const ivory = 0xffefcf,
+  const ivory = houseForm.cream,
     custard = 0xffcf76,
-    gold = 0xe29b38,
-    wine = 0x9f342c,
+    gold = houseForm.brass,
+    wine = houseForm.sill,
     ink = 0x274159,
-    oak = 0xae6741,
+    oak = houseForm.wood,
     espresso = 0x703931;
   const paint = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -806,6 +823,32 @@ function buildVillage() {
     oval(m, custard, 0, 4.86, 0, 0.163, 0.157, 0.163);
     for (let j = 0; j < 5; j++) {
       const window = at(at(m, 0, 0, 0, ((j + 0.5) * tau) / 5), 0, 1.17, 3.27);
+      if (j === 0) {
+        // A glazed arch opens onto the wraparound deck. Its jambs sink
+        // into the sloping roof so there is no gap from a side view.
+        const door = at(window, 0, -0.988, 0.626);
+        board(door, wine, 0, 0.613, -0.619, 1.307, 1.304, 1.281, 0.058);
+        turned(
+          at(door, 0, 1.21, 0, 0, PI / 2),
+          wine,
+          [
+            [0.648, -1.471],
+            [0.676, -0.062],
+            [0.641, 0.052],
+            [0, 0.057],
+          ],
+          28,
+        );
+        arch(door, ivory, 0.583, 1.17, 0.063);
+        arch(door, windows, 0.499, 1.17, 0.142);
+        frame(door, ivory, 0.568, 1.17, 0.166, 0.067);
+        board(door, ivory, 0, 0.836, 0.176, 0.066, 1.672, 0.073, 0.028);
+        board(door, ivory, 0, 1.142, 0.177, 1.045, 0.062, 0.074, 0.029);
+        board(door, ivory, 0, 0.614, 0.177, 1.045, 0.062, 0.074, 0.029);
+        board(door, oak, 0, 0.163, 0.161, 1.024, 0.312, 0.083, 0.037);
+        oval(door, gold, 0.152, 0.758, 0.198, 0.066, 0.062, 0.06);
+        continue;
+      }
       turned(
         at(window, 0, 0, 0, 0, PI / 2),
         wine,
@@ -845,6 +888,109 @@ function buildVillage() {
       ]);
     }
   }
+  // A projecting gallery sits just above the eaves. Its turned spindles
+  // repeat the porch rail, and its open middle leaves the view from the
+  // attic dormers clear. All of it joins the existing house material batches.
+  function gallery(m) {
+    const { galleryStart: start, galleryEnd: end } = houseForm;
+    const span = end - start;
+    const strip = (c, profile) => {
+      const g = new T.LatheGeometry(
+        profile.map(([r, y]) => new T.Vector2(r, y)),
+        40,
+        start,
+        span,
+      );
+      put(m, simplify(g, profile.length - 1, 40, 1, 2), c);
+      g.dispose();
+    };
+    strip(espresso, [
+      [3.79, -0.08],
+      [4.58, -0.08],
+      [4.68, 0.016],
+      [4.68, 0.138],
+      [3.78, 0.138],
+    ]);
+    strip(ivory, [
+      [4.64, 0.008],
+      [4.71, 0.031],
+      [4.71, 0.112],
+      [4.66, 0.139],
+    ]);
+    strip(oak, [
+      [4.62, 0.118],
+      [4.69, 0.152],
+      [4.68, 0.195],
+      [3.68, 0.195],
+    ]);
+    strip(oak, [
+      [4.473, 0.838],
+      [4.671, 0.838],
+      [4.69, 0.893],
+      [4.665, 0.947],
+      [4.492, 0.947],
+      [4.473, 0.838],
+    ]);
+    strip(custard, [
+      [4.668, 0.885],
+      [4.694, 0.899],
+      [4.68, 0.924],
+    ]);
+    const count = 40;
+    for (let i = 0; i <= count; i++) {
+      const a = start + (span * i) / count;
+      const frame = at(m, 0, 0, 0, a);
+      const post = at(frame, 0, 0, 4.58);
+      if (i % 5 === 0) {
+        board(post, ivory, 0, 0.563, 0, 0.193, 0.939, 0.193, 0.04);
+        board(post, gold, 0, 1.008, 0, 0.227, 0.072, 0.227, 0.026);
+        oval(post, ivory, 0, 1.128, 0, 0.119, 0.122, 0.119);
+        piping(
+          frame,
+          ivory,
+          [
+            [0, -0.071, 4.57],
+            [0, -0.17, 4.316],
+            [0, -0.46, 3.825],
+            [0, -0.571, 3.28],
+          ],
+          0.073,
+          7,
+        );
+      } else {
+        turned(
+          post,
+          ivory,
+          [
+            [0.068, 0.17],
+            [0.051, 0.31],
+            [0.089, 0.48],
+            [0.08, 0.54],
+            [0.043, 0.717],
+            [0.061, 0.87],
+          ],
+          8,
+        );
+      }
+    }
+    for (const i of [1, 4, 7]) {
+      const flowerBox = at(
+        at(m, 0, 0, 0, start + (span * (i + 0.5)) / 8),
+        0,
+        0.722,
+        4.708,
+      );
+      board(flowerBox, wine, 0, -0.158, 0, 1.095, 0.252, 0.324, 0.044);
+      board(flowerBox, ivory, 0, -0.026, 0, 1.159, 0.093, 0.357, 0.034);
+      garland(flowerBox, 0, -0.041, 0.051, 1);
+    }
+    for (const a of [start, end]) {
+      const cap = at(m, 0, 0, 0, a);
+      board(cap, oak, 0, 0.071, 4.228, 0.12, 0.238, 0.929, 0.031);
+      board(cap, oak, 0, 0.89, 4.104, 0.17, 0.13, 1.06, 0.049);
+      board(cap, ivory, 0, 0.53, 4.17, 0.085, 0.671, 0.096, 0.03);
+    }
+  }
   function cottage() {
     const m = at(plain, 0, -0.39, 0);
     // Extended footings run below ground so a site on a slope never
@@ -873,7 +1019,7 @@ function buildVillage() {
         [r((i + 1) / 29), y + 0.251],
       );
     }
-    turned(m, 0x428cb7, skin, 72);
+    turned(m, houseForm.blue, skin, 72);
     for (const t of [0.089, 0.515, 0.963]) {
       const y = t * 7.49,
         rad = r(t);
@@ -891,13 +1037,15 @@ function buildVillage() {
         72,
       );
     }
-    for (let j = 0; j < 9; j++) {
-      const f = at(m, 0, 0, 0, (tau * j) / 9);
+    for (let j = 0; j < houseForm.bays; j++) {
+      const f = at(m, 0, 0, 0, houseForm.bay(j));
       if (j !== 0) sash(at(f, 0, 1.692, 3.492));
       sash(at(f, 0, 4.698, 3.431));
     }
     porch(m);
-    bonnet(at(m, 0, 7.469, 0));
+    const roof = at(m, 0, houseForm.eaves, 0);
+    bonnet(roof);
+    gallery(roof);
     finish(cottageShell);
   }
   function lighthouse() {

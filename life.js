@@ -166,13 +166,10 @@ const life = (() => {
     return 0.033 + (base < 0 ? height() : (base + climb(z)) * homeStairs.rise);
   }
   function interiorOK(x, z) {
-    const { front, back, bay, wall, centre, halfWidth, roomDepth, halfSpan } =
-      homeStairs;
+    const { front, back, centre, halfWidth } = homeStairs;
     const u = x - hallX,
       a = abs(u);
-    if (a > halfSpan - 0.54 || z > roomDepth - 0.42 || z < wall + 0.44)
-      return false;
-    if (z < -roomDepth + 0.46 && a > bay - 0.27) return false;
+    if (!homeStairs.contains(u, z)) return false;
     // The boundary between rooms has no collision edge. Only block
     // the actual rails, guard and cupboard along an existing flight.
     const base = homeStairs.flight(u, level());
@@ -719,7 +716,11 @@ const life = (() => {
     landing = false;
     if (balcony) {
       const door = landmarks.local(porch, 0, -0.35);
-      here().set(door.x, cottageShell.position.y + 7, door.z);
+      here().set(
+        door.x,
+        cottageShell.position.y + houseForm.eaves * cottageShell.scale.y,
+        door.z,
+      );
       yaw = me.root.rotation.y = (porch.turn * PI) / 2 + PI;
     }
     document.body.classList.add("in-flight");
@@ -906,25 +907,37 @@ const life = (() => {
     const p = here();
     if (room) {
       const q = 1 - Math.exp(-dt * 6);
-      const scale = clamp(zoom / view.distance, 0.77, 1.21);
+      const scale = clamp(zoom / view.distance, 0.77, 1.21) * 1.18;
       // A shared tracking target avoids a camera kick when the room label
       // changes at the centre of the hall. Follow deeper into the stair bay.
-      const limit = max(
-        3.2,
-        homeStairs.halfSpan - 2.57 * scale * camera.aspect,
-      );
+      const limit = max(3.2, homeStairs.radiusX - 2.57 * scale * camera.aspect);
       camX += (clamp(p.x, hallX - limit, hallX + limit) - camX) * q;
       camY += ((seat >= 0 ? height() : p.y - 0.033) - camY) * q;
-      camZ += (p.z * 0.34 + min(0, p.z + 1) * 0.54 - camZ) * q;
+      const depth =
+        p.z * 0.38 + min(0, p.z + 1) * 0.52 + max(0, p.z - 2.25) * 0.57;
+      camZ += (depth - camZ) * q;
       warm.position.set(camX - 3, camY + 6, camZ + 3);
       warm.target.position.set(camX, camY, camZ);
       if (pose === "piano") return piano.frame();
+      // A long pinch or scroll reveals the whole storey. Keep ordinary
+      // walking close and frame the rim even with a narrow call viewport.
+      const close = view.distance * 1.21;
+      const reveal = smooth((zoom - close) / (view.farthest - close));
+      const fit =
+        5 +
+        max(9.25, (homeStairs.radiusX + 1) / camera.aspect) /
+          Math.tan((camera.fov * PI) / 360);
+      const x = camX + (hallX - camX) * reveal;
+      const y = camY + (height() - camY) * reveal;
+      const z = camZ * (1 - reveal);
+      const dy = 5.25 * scale + 0.32,
+        dz = 8.45 * scale;
       camera.position.set(
-        camX,
-        camY + 5.25 * scale + 0.32,
-        camZ + 8.45 * scale,
+        x,
+        y + dy + (fit * 0.86 - dy) * reveal,
+        z + dz + (fit * 0.51 - dz) * reveal,
       );
-      target.set(camX, camY + 0.88, camZ);
+      target.set(x, y + 0.88, z);
       camera.lookAt(target);
       return camera.position.distanceTo(p);
     }
@@ -1296,7 +1309,8 @@ const life = (() => {
     }
     if (room) {
       for (const s of model.spots) consider(s.id, s, s.r);
-      if (room === "lounge") consider("out", { x: 0, z: 2.82 }, 0.54);
+      if (level() === 0)
+        consider("out", { x: hallX, z: homeStairs.radiusZ - 0.7 }, 1.06);
       if (option?.id === "piano" || option?.id === "puzzles") return option;
     } else {
       consider("home", porch, 2.38);
@@ -1428,7 +1442,7 @@ const life = (() => {
       case "patch":
         return activities.garden();
       case "home":
-        return travel("lounge");
+        return goto("house");
       case "out":
         return travel();
       case "launch":
@@ -1466,7 +1480,15 @@ const life = (() => {
     }
   }
   function goto(name) {
-    if (name === "house") return travel("lounge");
+    if (name === "house") {
+      travel("lounge");
+      // Face the stairs from just inside the porch. The room picker
+      // still takes you straight to the furniture in the selected wing.
+      camX = here().x = hallX + 0.16;
+      here().z = homeStairs.radiusZ - 1.48;
+      camZ = 3.36;
+      return;
+    }
     if (name === "lighthouse") {
       const island = landmarks.isOriginal("lighthouse");
       const coast = island ? beaconSite.beach : beaconSite.point(3.55);
