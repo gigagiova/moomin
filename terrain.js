@@ -126,6 +126,19 @@ function trailWidth(x, z) {
 // The pond and river share one surface at sea level. The leaf positions
 // also drive the little pools of shade and skirts of foam on that surface.
 const lilyPond = { x: 10.85, z: 15.6, width: 7.24, depth: 7.6 };
+// The open-air stage meets the path around the south bank. Its shallow
+// timber lip, planting clearance and editor footprint use one outline.
+const balletSite = {
+  x: 12,
+  z: 28.5,
+  radius: 3.32,
+  y: 0.24,
+  covers(x, z, padding = 0) {
+    return (
+      (x - this.x) ** 2 + (z - this.z) ** 2 <= (this.radius + padding) ** 2
+    );
+  },
+};
 const lilyPads = [
   // x, z, radius, rotation
   [5.52, 13.7, 0.83, 1.3],
@@ -270,6 +283,11 @@ function grades(width, height, x0, z0, step) {
   }
   for (let row = 0; row <= height; row++) {
     const z = z0 + row * step;
+    if (abs(z - balletSite.z) < 4) {
+      for (let col = 0; col <= width; col++)
+        if (balletSite.covers(x0 + col * step, z, 0.58))
+          values[row * stride + col] = balletSite.y - 0.046;
+    }
     if (abs(z) > 13) continue;
     for (let col = 0; col <= width; col++) {
       const i = row * stride + col,
@@ -303,7 +321,11 @@ function grades(width, height, x0, z0, step) {
 // Feet use the upper deck. A swimmer already in the river continues
 // beneath the arch, including when both players share the same x and z.
 const floor = (x, z, swimming = false) =>
-  !swimming && onBridge(x, z) ? span(along(x, z)) : max(0, ground(x, z));
+  !swimming && onBridge(x, z)
+    ? span(along(x, z))
+    : balletSite.covers(x, z)
+      ? balletSite.y
+      : max(0, ground(x, z));
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {
@@ -697,7 +719,8 @@ function soil() {
       lawnEdge(x, z) > 0.05
     );
   }
-  const editable = (x, z) => inValley(x, z) && open(x, z, base(x, z));
+  const editable = (x, z) =>
+    inValley(x, z) && !balletSite.covers(x, z, 0.71) && open(x, z, base(x, z));
   const key = (x, z) => x + 128 + (z + 128) * 256;
   const X = (k) => (k & 255) - 128,
     Z = (k) => (k >> 8) - 128;
@@ -731,7 +754,11 @@ function soil() {
     lowered = elevations.slice();
     previewHeight = sample(lifted);
     fixed = new Uint8Array(p.count);
-    for (const entry of [...obstacles, ...lowObstacles]) {
+    for (const entry of [
+      ...obstacles,
+      ...lowObstacles,
+      [balletSite.x, balletSite.z, balletSite.radius],
+    ]) {
       if (entry.landmark || entry.gardenPiece || entry.treeId || entry.rooted)
         continue;
       const [x, z, r] = entry;

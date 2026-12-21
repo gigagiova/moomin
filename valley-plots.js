@@ -139,6 +139,8 @@ const valleyPlots = (() => {
     let lo = Infinity,
       hi = -Infinity;
     for (const f of clear) {
+      if (balletSite.covers(f.x, f.z, f.r))
+        return "Keep the ballet stage clear.";
       if (lawnEdge(f.x, f.z) < f.r - 0.08)
         return "The front lawn has its own garden grid.";
       if (!dry(f.x, f.z) || threshold(f.x, f.z, f.r))
@@ -174,7 +176,7 @@ const valleyPlots = (() => {
   }
   function protectedCell(x, z) {
     if (!softGround.editable(x, z))
-      return "Keep water, bridges and the front lawn clear.";
+      return "Keep water, bridges, the front lawn and stage clear.";
     if (hit(x, z, null, 0.7, true))
       return "Leave the ground under this spot undisturbed.";
     if (

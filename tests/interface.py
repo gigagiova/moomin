@@ -127,6 +127,11 @@ with sync_playwright() as pw:
     check("#panel", "room controls")
     js('$("#close").click()')
     check("nav", "camera and room controls")
+    js('life.goto("ballet")')
+    check("#ballet", "ballet steps")
+    js('document.body.classList.add("talking")')
+    check("#ballet", "ballet during a video call")
+    js('document.body.classList.remove("talking");life.travel("",-.85,13.8)')
     js("activities.main()")
     check("#daybook", "valley book")
     for title in ["Adventures", "Mailbox", "Together", "Garden", "Wardrobe", "Scrapbook"]:

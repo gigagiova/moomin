@@ -1852,3 +1852,142 @@ footer.touch-only {
     animation: none;
   }
 }
+
+/* A compact set of stage cues, entirely inside the game side of a call. */
+.dancing :is(#stick, #daypack, #floor-label, #hop, footer) {
+  display: none;
+}
+#ballet {
+  --inset-left: calc(var(--call-w) + var(--safe-left));
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--safe-bottom) + clamp(8px, 2.1dvh, 22px));
+  left: calc(var(--inset-left) + 10px);
+  right: calc(var(--safe-right) + 10px);
+  margin: auto;
+  max-width: 646px;
+  container-type: inline-size;
+}
+#ballet-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#ballet-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+  padding: 8px;
+  border: 2px solid #fff9dc;
+  border-radius: 27px;
+  background: linear-gradient(#fff6e3, #f9dfac);
+  box-shadow:
+    0 4px #a16345,
+    0 8px 18px #30172b55;
+}
+#ballet button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  border-radius: 18px;
+  padding: 4px 1px 5px;
+  color: #733849;
+  background: linear-gradient(#fff6ef, #ffd9d6);
+  border: 1px solid #e7aa9c;
+  box-shadow: 0 2px #c87f78;
+  font:
+    900 14px/1.26 Nunito,
+    sans-serif;
+  min-height: 48px;
+}
+#ballet button:focus-visible {
+  outline: 3px solid #245661;
+  outline-offset: 1px;
+}
+#ballet button:last-child {
+  background: linear-gradient(#559579, #306553);
+  color: #fffae8;
+  border-color: #41765e;
+  box-shadow: 0 2px #214a42;
+}
+#ballet button[aria-pressed="true"] {
+  background: linear-gradient(#c95978, #923855);
+  color: #fff9de;
+  border-color: #ad4059;
+  box-shadow: 0 2px #833849;
+}
+#ballet button.next::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid #fff9de;
+  background: #e9a43c;
+  box-shadow: 0 1px 2px #7f412a;
+}
+#ballet svg {
+  height: 35px;
+  width: 40px;
+  fill: currentColor;
+}
+#ballet path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#ballet .tutu {
+  fill: currentColor;
+  stroke-width: 1;
+}
+@container (max-width:560px) {
+  #ballet-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px;
+    border-radius: 23px;
+  }
+  #ballet button {
+    font-size: clamp(12px, 3.8cqw, 14px);
+    border-radius: 16px;
+    padding: 3px 1px 4px;
+  }
+  #ballet svg {
+    height: 29px;
+  }
+}
+@media (max-height: 520px) {
+  #ballet {
+    bottom: calc(6px + var(--safe-bottom));
+  }
+  #ballet-steps {
+    padding: 4px;
+    gap: 4px;
+    border-radius: 20px;
+  }
+  #ballet button {
+    font-size: 13px;
+    min-height: 44px;
+    padding: 1px;
+  }
+  #ballet svg {
+    height: 25px;
+  }
+  @container (max-width:560px) {
+    #ballet button {
+      flex-direction: row;
+      font-size: clamp(11px, 3.5cqw, 14px);
+    }
+    #ballet svg {
+      width: clamp(16px, 6.1cqw, 28px);
+    }
+  }
+}

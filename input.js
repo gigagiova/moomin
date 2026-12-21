@@ -12,6 +12,17 @@ function showHints() {
 }
 onkeydown = (e) => {
   if (entrance.hidden && !valleyEditor.active && !$("dialog[open]")) {
+    if (life.pose === "dance") {
+      if (e.code === "Escape" || e.code === "KeyE") {
+        e.preventDefault();
+        if (!e.repeat) life.stop();
+        return;
+      }
+      if (/^Digit[1-5]$/.test(e.code)) {
+        if (!e.repeat) life.danceStep(Number(e.code.slice(-1)) - 1);
+        return;
+      }
+    }
     if (!e.repeat && e.code === "KeyB") {
       activities.main();
       return;

@@ -429,6 +429,7 @@ function nearCaps(x, z) {
   );
 }
 const keepClear = (x, z) =>
+  balletSite.covers(x, z, 0.09) ||
   beaconPath(x, z) < 1.17 ||
   (abs(x - 11) < 2.1 && z > -19 && z < -15.4) ||
   lawnEdge(x, z) < 0;

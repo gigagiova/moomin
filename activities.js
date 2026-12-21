@@ -641,7 +641,7 @@ const activities = (() => {
         ["hold", "Hold hands", "🤝"],
         ["hug", "Hug", "🤗"],
         ["kiss", "Kiss", "💗"],
-        ["dance", "Dance", "🎵"],
+        ["dance", "Dance together", "🩰"],
       ])
         button(
           menu,
@@ -662,7 +662,7 @@ const activities = (() => {
     );
     action(
       "Dance",
-      go(() => life.act("dance", 9)),
+      go(() => life.act("dance")),
       "paper-link",
     );
   }
@@ -775,6 +775,7 @@ const activities = (() => {
       life.travel("balcony");
       sky();
     });
+    jump("Ballet pavilion", "🩰", () => life.goto("ballet"));
     action(
       "Back to the trail",
       go(() => life.travel("", -0.85, 13.8)),

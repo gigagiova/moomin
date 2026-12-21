@@ -327,6 +327,7 @@ function onPacket(id, d) {
   }
   if (guest.state?.h?.room === "lounge" && d.h?.room !== "lounge")
     piano.release(id);
+  guest.dance = ballet.receive(guest.dance, d.h?.ballet);
   guest.state = d;
   focusGuest();
   if (!hosting && id === link.peer && arrivalSlot) {

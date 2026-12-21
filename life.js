@@ -45,6 +45,7 @@ const life = (() => {
     cast: "Go fishing",
     untie: "Let go",
     greet: "Together",
+    ballet: "Dance ballet",
     fish: "Wait for a bite",
     cancel: "Put away",
     water: "Row a boat",
@@ -285,6 +286,7 @@ const life = (() => {
   }
   function reset() {
     if (!session) return;
+    ballet.close();
     piano.reset();
     if (mode === "tower") lighthouse.view(null);
     if (mode === "fly") flightLantern(true);
@@ -372,6 +374,7 @@ const life = (() => {
     if (peer && to) broadcast({ kind: "gesture", to, action, gesture: kind });
   }
   function stop(tell = true) {
+    if (pose === "dance") ballet.close();
     if (pose === "piano") piano.close();
     if (relation && tell) sendGesture("stop", relation.id, relation.kind);
     relation = null;
@@ -388,6 +391,13 @@ const life = (() => {
     nearTimer = 0;
   }
   function act(name, seconds = 0) {
+    if (
+      name === "dance" &&
+      !room &&
+      !mode &&
+      (me.water.hop || me.water.pad || here().y === 0)
+    )
+      return notify("Step onto dry land to dance.");
     if (mode && name !== "fly" && name !== "row")
       return notify(
         mode === "fly"
@@ -400,6 +410,10 @@ const life = (() => {
     pose = name;
     since = performance.now() / 1000;
     until = seconds ? since + seconds : 0;
+    if (pose === "dance") {
+      until = 0;
+      ballet.open();
+    }
   }
   function travel(dest = "", x = porch.x, z = porch.z) {
     if (dest && !Object.hasOwn(rooms, dest)) return;
@@ -558,13 +572,10 @@ const life = (() => {
   function pair(id, kind, following) {
     const g = guests.get(id);
     if (!eligible(g) || distance(g.state) > 4 || relation) return;
-    act(
-      kind,
-      kind === "hold" ? 0 : kind === "kiss" ? 3 : kind === "hug" ? 4 : 10,
-    );
+    act(kind, kind === "kiss" ? 3 : kind === "hug" ? 4 : 0);
     request = null;
     relation = { id, kind, following };
-    if (!following && kind !== "hold") face(g.state);
+    if (!following && kind !== "hold" && kind !== "dance") face(g.state);
     if (following) sendGesture("accept", id, kind);
   }
   function face(p) {
@@ -797,8 +808,12 @@ const life = (() => {
     if (relation) {
       const g = guests.get(relation.id);
       if (!eligible(g) || distance(g.state) > 4) stop();
-      else if (relation.following && move.lengthSq()) stop();
-      else if (relation.following) {
+      else if (
+        (relation.following || relation.kind === "dance") &&
+        move.lengthSq()
+      )
+        stop();
+      else if (relation.following && relation.kind !== "dance") {
         const q = g.model.root.position,
           r = g.model.root.rotation.y,
           k = relation.kind;
@@ -905,6 +920,8 @@ const life = (() => {
   function cameraPosition(dt) {
     if (mode === "tower") return lighthouse.view(stair);
     const p = here();
+    if (!room && pose === "dance" && balletSite.covers(p.x, p.z))
+      return ballet.frame(p);
     if (room) {
       const q = 1 - Math.exp(-dt * 6);
       const scale = clamp(zoom / view.distance, 0.77, 1.21) * 1.18;
@@ -985,9 +1002,14 @@ const life = (() => {
       return h.y;
     return floor(state.x, state.z, state.swim > 0 || state.air > 0);
   }
-  function animation(player, h, t, speed) {
+  function animation(player, h, t, speed, step) {
     const kind = h?.pose;
-    player.style(h?.costume || {}, kind === "picnic" ? "sit" : kind || "", t);
+    player.style(
+      h?.costume || {},
+      kind === "picnic" ? "sit" : kind || "",
+      t,
+      step,
+    );
     const item =
       kind === "fly"
         ? "seed"
@@ -1029,10 +1051,12 @@ const life = (() => {
         asset.dispose();
         accessories.delete(player);
       }
-    animation(me, { pose, costume, seat }, t, v);
+    if (pose === "dance" && ballet.tick(t)) version++;
+    animation(me, { pose, costume, seat }, t, v, ballet.current);
     for (const g of guests.values())
       if (g.state && g.model.root.visible)
-        animation(g.model, g.state.h, t, g.state.s);
+        animation(g.model, g.state.h, t, g.state.s, g.dance);
+    ballet.lights(t, night);
     if (room) {
       stage.background.set(0x6da391).lerp(rgb(0x263555), night);
       hallModel.move(t, night);
@@ -1051,6 +1075,8 @@ const life = (() => {
     if (!d) return true;
     return (
       typeof d === "object" &&
+      (d.ballet === undefined ||
+        (d.pose === "dance" && ballet.valid(d.ballet))) &&
       typeof d.room === "string" &&
       (d.room === "" || Object.hasOwn(rooms, d.room)) &&
       ["", "fly", "row", "tower"].includes(d.mode) &&
@@ -1100,6 +1126,7 @@ const life = (() => {
       seat,
       costume,
       ...(mode === "tower" && { stair }),
+      ...(pose === "dance" && ballet.packet()),
     };
   }
   function capture(fn) {
@@ -1288,6 +1315,7 @@ const life = (() => {
           ],
       );
     if (relation) return action("untie");
+    if (pose === "dance") return null;
     if (mode === "fly")
       return action("land", null, landing ? "Gliding down…" : "Land");
     if (mode === "row") return action("beach");
@@ -1313,6 +1341,7 @@ const life = (() => {
         consider("out", { x: hallX, z: homeStairs.radiusZ - 0.7 }, 1.06);
       if (option?.id === "piano" || option?.id === "puzzles") return option;
     } else {
+      if (!me.water.hop && balletSite.covers(p.x, p.z)) return action("ballet");
       consider("home", porch, 2.38);
       consider("post", post, 1.82);
       consider("patch", garden, 2.05);
@@ -1355,6 +1384,10 @@ const life = (() => {
     if (!choice) return;
     const { id, subject } = choice;
     switch (id) {
+      case "ballet":
+        if (!room && !mode && balletSite.covers(here().x, here().z))
+          act("dance");
+        return;
       case "outdoor": {
         if (
           room ||
@@ -1480,6 +1513,11 @@ const life = (() => {
     }
   }
   function goto(name) {
+    if (name === "ballet") {
+      const mark = ballet.mark();
+      travel("", mark.x, mark.z);
+      return act("dance");
+    }
     if (name === "house") {
       travel("lounge");
       // Face the stairs from just inside the porch. The room picker
@@ -1529,6 +1567,9 @@ const life = (() => {
     meet,
     chair,
     act,
+    danceStep(index) {
+      if (pose === "dance" && ballet.choose(index)) version++;
+    },
     fly,
     row,
     ask,

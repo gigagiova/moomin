@@ -135,6 +135,38 @@ with sync_playwright() as pw:
         assert p.evaluate("me.root.position.y-ground(-75.5,-58)>.48")
         p.evaluate('life.stop();place(-.85,13.8)')
     print("Two players sat together on the new garden bench")
+    # Two independent choices travel through the third player's relay.
+    # The pose stays in the normal movement stream during a video call.
+    for p in (c, d):
+        p.evaluate('life.goto("ballet")')
+        a.wait_for_function(
+            "n=>[...guests.values()].filter(g=>g.state?.h?.pose==='dance').length===n",
+            arg=1 if p is c else 2,
+        )
+    a.wait_for_function("""() => {
+        const dancers=[...guests.values()].filter(g=>g.state?.h?.pose==='dance')
+        return Math.abs(dancers[0].state.x-dancers[1].state.x)>1;
+    }""", timeout=6000)
+    c.evaluate('$("#ballet-steps").children[2].click()')
+    d.evaluate('$("#ballet-steps").children[4].click()')
+    for p, move in [(c, 4), (d, 2), (a, 2)]:
+        p.wait_for_function("id=>[...guests.values()].some(g=>g.dance?.id===id)",arg=move,timeout=5000)
+    c.evaluate('$("#ballet-steps").children[3].click()')
+    d.wait_for_function("[...guests.values()].some(g=>g.dance?.id===3)",timeout=6000)
+    for p in (c,d):
+        p.evaluate("life.stop()")
+    c.evaluate("""life.ask([...guests.values()].find(g=>g.state &&
+        balletSite.covers(g.state.x,g.state.z)), "dance")""")
+    d.wait_for_function("life.nearest()?.label==='Accept dance'", timeout=6000)
+    d.evaluate("life.use(life.nearest())")
+    for p in (c,d):
+        p.wait_for_function("life.pose==='dance'&&!$('#ballet').hidden",timeout=6000)
+    d.evaluate("life.stop()")
+    c.wait_for_function("!life.pose&&$('#ballet').hidden",timeout=6000)
+    for p in (c,d):
+        p.evaluate('life.travel("",-.85,13.8)')
+    a.wait_for_function("[...guests.values()].every(g=>!g.dance&&g.state?.h?.pose!=='dance')")
+    print("Ballet marks, independent steps, queued jump and cleanup reached all players")
     c.evaluate('life.travel("lounge");arranger.open();$("#turn-piece").click()')
     for p in pages:
         p.wait_for_function(
