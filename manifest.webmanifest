@@ -9,10 +9,10 @@
   "background_color": "#fff7e0",
   "theme_color": "#264d42",
   "icons": [
-    { "src": "art/home-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "art/home-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "art/home-192.png?v=2", "sizes": "192x192", "type": "image/png" },
+    { "src": "art/home-512.png?v=2", "sizes": "512x512", "type": "image/png" },
     {
-      "src": "art/home-512.png",
+      "src": "art/home-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

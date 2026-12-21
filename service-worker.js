@@ -62,7 +62,7 @@ self.addEventListener("push", (event) => {
       body:
         "@" + arrival.username + " is in " + arrival.title + ". Tap to join!",
       tag: "walk-" + arrival.id,
-      icon: "./art/home-192.png",
+      icon: "./art/home-192.png?v=2",
       data: { id: arrival.id, visit: arrival.visit },
     }),
   );
