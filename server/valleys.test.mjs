@@ -1,3 +1,4 @@
+import roomPlan from "./plan.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
@@ -277,4 +278,85 @@ test("friends can take turns painting and growing a garden", async () => {
   assert.deepEqual((await request(b, "home", { id })).strokes, [stroke]);
   await request(b, "clear", { id });
   assert.deepEqual((await request(a, "home", { id })).strokes, []);
+});
+
+test("every preset fits the same square grid and an odd turn swaps the footprint", () => {
+  for (const name in roomPlan.definitions) {
+    for (const layout of [0, 1, 2])
+      assert.ok(roomPlan.valid(name, roomPlan.layout(name, { layout })), name);
+  }
+  const sofa = roomPlan.definitions.lounge.sofa;
+  for (let turn = 0; turn < 4; turn++) {
+    const { w, h } = roomPlan.rect(sofa, [2, 1, turn]);
+    assert.deepEqual([w, h], turn % 2 ? [1, 3] : [3, 1]);
+  }
+});
+test("private grid edits merge, preserve old keepsakes and reject stale moves and blocked landings", async () => {
+  const { request, id, a, b } = await pair();
+  const move = {
+    id,
+    area: "lounge",
+    item: "sofa",
+    before: [2, 1, 0],
+    at: [3, 0, 1],
+  };
+  await request(key(), "arrange", move, 403);
+  await request(a, "decorate", { id, name: "plan.lounge", value: {} }, 400);
+  await request(a, "decorate", { id, name: "wallpaper", value: 2 });
+  const note = await request(a, "write", {
+    id,
+    author: "Birch",
+    text: "A note for tomorrow",
+    kind: "note",
+    anchor: "Sofa",
+    room: "lounge",
+    x: 0,
+    z: 0,
+  });
+  for (const at of [[0.5, 0, 0], [1, 1, 4], [1, 1, -1], [0, 2, 0, 0], null])
+    await request(a, "arrange", { ...move, at }, 400);
+  for (const at of [
+    [0, 0, 0],
+    [3, 5, 0],
+    [7, 2, 0],
+    [3, 3, 0],
+  ])
+    await request(a, "arrange", { ...move, at }, 409);
+  await request(a, "arrange", { ...move, item: "toString" }, 400);
+  await Promise.all([
+    request(a, "arrange", move),
+    request(b, "arrange", {
+      ...move,
+      item: "lamp",
+      before: [7, 4, 0],
+      at: [6, 3, 0],
+    }),
+  ]);
+  await request(b, "arrange", { ...move, at: [1, 2, 0] }, 409);
+  await request(
+    a,
+    "arrange",
+    { ...move, item: "pot", before: [0, 0, 0], at: [2, 0, 0] },
+    409,
+  );
+  await request(a, "arrange", {
+    ...move,
+    item: "pot",
+    before: [0, 0, 0],
+    at: [0, 1, 0],
+  });
+  await request(a, "arrange", {
+    ...move,
+    area: "yard",
+    item: "bench",
+    before: [1, 2, 0],
+    at: [0, 2, 1],
+  });
+  const { decor, items } = await request(b, "home", { id });
+  assert.deepEqual(decor["plan.lounge"].sofa, [3, 0, 1]);
+  assert.deepEqual(decor["plan.lounge"].lamp, [6, 3, 0]);
+  assert.deepEqual(decor["plan.lounge"].pot, [0, 1, 0]);
+  assert.deepEqual(decor["plan.yard"].bench, [0, 2, 1]);
+  assert.equal(decor.wallpaper, 2);
+  assert.equal(items[0].id, note.id);
 });

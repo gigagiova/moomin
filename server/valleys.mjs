@@ -281,6 +281,7 @@ export async function api(request, env, ctx) {
     [
       "home",
       "decorate",
+      "arrange",
       "plant",
       "write",
       "photo",

@@ -7,7 +7,12 @@ import vm from "node:vm";
 import { JSDOM } from "jsdom";
 import { EventEmitter } from "node:events";
 const file = (name) =>
-  readFileSync((existsSync("dist/index.html") ? "dist/" : "") + name, "utf8");
+  readFileSync(
+    (!name.startsWith("server/") && existsSync("dist/index.html")
+      ? "dist/"
+      : "") + name,
+    "utf8",
+  );
 const noop = () => {};
 function game(t) {
   const dom = new JSDOM(file("index.html"), {
@@ -76,7 +81,9 @@ function game(t) {
     }
   };
   run('const gameCanvas=document.createElement("canvas");');
-  for (const [, name] of file("start.js").matchAll(/^\s+"([a-z-]+)",$/gm))
+  for (const [, name] of file("start.js").matchAll(
+    /^\s+"(server\/plan|[a-z-]+)",$/gm,
+  ))
     run(file(name + ".js"), name + ".js");
   const errors = [];
   w.addEventListener("error", (event) => errors.push(event.error));
@@ -199,5 +206,79 @@ test("the other walker can steer a lily while the host is inside, visit together
   step();
   assert.ok($("#daybook img.developed"));
   $("#book-close").click();
+  step("end()");
+});
+
+test("arrange, undo, sit, preview another walker’s move and walk both flights", async (t) => {
+  const { run, $, step, click } = game(t);
+  step('life.travel("lounge");activities.main()');
+  click("Arrange furniture");
+  step();
+  assert.ok(run("arranger.active"));
+  const value = (expr) => JSON.parse(run("JSON.stringify(" + expr + ")"));
+  const pose = () => value("roomPlan.layout(life.room,diary.decor).sofa");
+  const pin = () =>
+    value('life.model.spots.find(s=>s.id==="sofa").pin.toArray()');
+  const old = pin();
+  $("#turn-piece").click();
+  step();
+  assert.deepEqual(pose(), [3, 0, 1]);
+  assert.notDeepEqual(pin(), old);
+  $("#undo-piece").click();
+  step();
+  assert.deepEqual(pose(), [2, 1, 0]);
+  assert.deepEqual(pin(), old);
+  $("#turn-piece").click();
+  $("#finish-arrange").click();
+  step('life.use({id:"sofa"})');
+  assert.equal(run("me.root.rotation.y"), Math.PI / 2);
+  assert.deepEqual(
+    value("me.root.position.toArray()"),
+    value("life.model.seats[0]"),
+  );
+  step(
+    'life.stop();addGuest({name:"Lily",id:"lily",mamma:true});const draft={kind:"arrange",action:"hold",area:"lounge",item:"lamp",at:[6,3,0]};onPacket("lily",draft)',
+  );
+  assert.equal(run("life.model.pieces.lamp.position.x"), 2.5);
+  step('onPacket("lily",{...draft,action:"release"})');
+  assert.equal(run("life.model.pieces.lamp.position.x"), 3.5);
+  step('onPacket("lily",{...draft,action:"drop",before:[7,4,0]})');
+  assert.deepEqual(value("arranger.snapshot().lounge.lamp"), [6, 3, 0]);
+  step('life.travel("lounge");me.root.position.set(0,.033,2.4)');
+  const walk = (x, z, n) =>
+    run(
+      "for(let i=0;i<" +
+        n +
+        ";i++)life.step(vec(" +
+        x +
+        ",0," +
+        z +
+        "),.05,i*.05);",
+    );
+  walk(-2, 0, 82);
+  assert.equal(run("life.room"), "kitchen");
+  walk(0, -2, 46);
+  assert.equal(run("life.room"), "library");
+  assert.ok(run("Math.abs(me.root.position.y-3.833)<.01"));
+  walk(2, 0, 14);
+  walk(0, 2, 44);
+  walk(2, 0, 16);
+  walk(0, -2, 44);
+  assert.equal(run("life.room"), "balcony");
+  assert.ok(run("Math.abs(me.root.position.y-7.633)<.01"));
+  walk(0, 2, 44);
+  walk(-2, 0, 16);
+  walk(0, -2, 44);
+  walk(-2, 0, 14);
+  walk(0, 2, 44);
+  assert.equal(run("life.room"), "kitchen");
+  assert.ok(run("Math.abs(me.root.position.y-.033)<.01"));
+  step("life.travel();activities.main()");
+  click("Arrange garden");
+  step();
+  assert.ok(run("arranger.active"));
+  $("#turn-piece").click();
+  step();
+  assert.equal(run("arranger.snapshot().yard.bench[2]"), 1);
   step("end()");
 });

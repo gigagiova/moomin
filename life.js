@@ -1,6 +1,4 @@
-// Both the garden and the cutaway rooms use the same walkers, controls and
-// camera. Only the occupied interior is constructed. Positions are local to
-// each room and shared in the existing movement packets.
+// A cutaway shows one complete floor and its connecting stair flights.
 const life = (() => {
   const rooms = {
     lounge: "Living room",
@@ -116,12 +114,94 @@ const life = (() => {
   function distance(a, b = here()) {
     return hypot(a.x - b.x, a.z - b.z);
   }
-  function interiorOK(x, z) {
+  // Positions shared with peers use one space for the whole house. Keep
+  // keepsake coordinates local to the individual room for older valleys.
+  const hallX = -6.8,
+    centres = (a) => (roomPlan.side(a) === 1 ? 0 : hallX * 2);
+  let yard,
+    hallModel,
+    suites = {},
+    camY = 0;
+  const level = () => roomPlan.level(room);
+  const height = () => 3.8 * level();
+  function clearFloor() {
+    for (const obj of Object.values(suites)) obj.dispose();
+    suites = {};
+    hallModel?.dispose();
+    hallModel = model = null;
+  }
+  function modelFor(a) {
+    return a === "yard" ? yard : suites[a];
+  }
+  function positionFurniture() {
+    if (yard) {
+      yard.arrange(roomPlan.layout("yard", diary.decor));
+      if (!room && !mode && yard.blocked(here().x, here().z))
+        warp(here().x, here().z);
+    }
+    if (!model) return;
+    for (const [a, obj] of Object.entries(suites))
+      obj.arrange(roomPlan.layout(a, diary.decor));
+    if (seat >= 0 && model.seats[seat]) {
+      here().fromArray(model.seats[seat]);
+      me.root.rotation.y = model.seatAngles[seat] + (pose === "sleep" ? 0 : PI);
+    } else if (!interiorOK(here().x, here().z)) warp(here().x, here().z);
+  }
+  function flight(x) {
+    const u = x - hallX;
+    if (abs(u) < 0.65 || abs(u) > 2.6) return -1;
+    const base = u < 0 ? 0 : 1;
+    return level() === base || level() === base + 1 ? base : -1;
+  }
+  function groundY(x, z) {
+    const base = flight(x);
     return (
-      abs(x) < 3.66 &&
-      abs(z) < 2.78 &&
-      !model.blocks.some(([a, b, r]) => hypot(a - x, b - z) < r + 0.12)
+      0.033 +
+      (base !== -1 && abs(z) < 1.6 ? (base + (1.6 - z) / 3.2) * 3.8 : height())
     );
+  }
+  function interiorOK(x, z) {
+    const u = x - hallX,
+      a = abs(u);
+    if (a > 10.46 || abs(z) > 2.78) return false;
+    if (a < 2.8) {
+      if (abs(z) < 1.6) {
+        const base = flight(x);
+        if (base >= 0) {
+          if (a < 0.97 || a > 2.31) return false;
+          // Enter each flight only from the landing it meets.
+          if (
+            abs(here().z) >= 1.6 &&
+            level() !== (here().z > 0 ? base : base + 1)
+          )
+            return false;
+        } else if (
+          (a > 0.39 && a < 0.65 && flight(hallX + Math.sign(u) * 1.6) >= 0) ||
+          hypot(a - 1.63, z) < 0.62
+        )
+          return false;
+      }
+    }
+    if (a > 2.34 && a < 3.12 && abs(z) < 1.6) return false;
+    return !suites[roomPlan.floors[level()][u > 0 ? 1 : 0]]?.blocked(x, z);
+  }
+  function crossRoom(p) {
+    const base = flight(p.x);
+    let next = level();
+    // Reveal the lower rooms before the landing can hide a descending walker.
+    if (base >= 0 && abs(p.z) < 1.6) next = p.z > -0.75 ? base : base + 1;
+    const dest = roomPlan.floors[next][p.x > hallX ? 1 : 0];
+    if (room !== dest) {
+      const changedFloor = level() !== next;
+      room = dest;
+      if (changedFloor) furnish();
+      else model = suites[dest];
+      activities.location();
+      clearProps();
+      nearTimer = 0;
+      version++;
+    }
+    p.y = groundY(p.x, p.z);
   }
   function clearPoint(x, z, indoor = !!room, dry = false) {
     for (let i = 0; i < 220; i++) {
@@ -133,19 +213,19 @@ const life = (() => {
       )
         return { x: a, z: b };
     }
-    return indoor ? { x: 0, z: 1.9 } : porch;
+    return indoor ? { x: centres(room), z: 2.45 } : porch;
   }
   function warp(x, z) {
     const p = clearPoint(x, z);
     if (room) {
-      here().set(p.x, 0.033, p.z);
+      here().set(p.x, groundY(p.x, p.z), p.z);
       me.water = swimming.make();
     } else place(p.x, p.z);
   }
   function appearance() {
     const d = diary.decor;
     return JSON.stringify([
-      room,
+      level(),
       d.rug,
       d.wallpaper,
       d.bedding,
@@ -157,16 +237,16 @@ const life = (() => {
       d.meal,
       d.playing,
       d.frame,
-      room === "library" ? diary.strokes.at(-1)?.id : null,
+      level() === 1 ? diary.strokes.at(-1)?.id : null,
     ]);
   }
   function furnish(force = false) {
     const stamp = appearance();
-    if (!room || (!force && stamp === homeKey)) return;
+    if (!room || (!force && stamp === homeKey)) return positionFurniture();
     homeKey = stamp;
     const job = ++assetVersion;
     const d = { ...diary.decor };
-    if (room === "library" && diary.strokes.length)
+    if (level() === 1 && diary.strokes.length)
       d.painting = studio.image(diary.strokes);
     if (d.frame === photo?.id) d.photo = photo?.src;
     else if (d.frame)
@@ -178,12 +258,17 @@ const life = (() => {
           furnish(true);
         })
         .catch(() => {});
-    const old = model;
-    model = makeInterior(room, d);
-    old?.dispose();
-    stage.add(model.root);
-    if (seat >= 0 && model.seats[seat]) here().fromArray(model.seats[seat]);
-    else if (!interiorOK(here().x, here().z)) warp(here().x, here().z);
+    clearFloor();
+    hallModel = makeInterior("landing", { ...d, level: level() });
+    hallModel.root.position.set(hallX, height(), 0);
+    stage.add(hallModel.root);
+    for (const a of roomPlan.floors[level()]) {
+      const suite = (suites[a] = makeInterior(a, d));
+      suite.root.position.set(centres(a), height(), 0);
+      stage.add(suite.root);
+    }
+    model = suites[room];
+    positionFurniture();
   }
   function disposeAsset(obj) {
     obj?.dispose();
@@ -194,6 +279,9 @@ const life = (() => {
   }
   function reset() {
     if (!session) return;
+    arranger.reset();
+    yard?.dispose();
+    yard = null;
     session = false;
     studio.dispose();
     activities.reset();
@@ -207,8 +295,7 @@ const life = (() => {
       if (player.root.parent !== scene) scene.add(player.root);
       player.root.visible = false;
     }
-    model?.dispose();
-    model = null;
+    clearFloor();
     ++assetVersion;
     homeKey = "";
     room = "";
@@ -231,6 +318,9 @@ const life = (() => {
     session = true;
     version++;
     activities.reset();
+    yard = makeInterior("yard");
+    yard.root.position.set(frontLawn.x, frontLawn.y + 0.01, frontLawn.z);
+    scene.add(yard.root);
     diary.reset(walk, changed);
     changed();
   }
@@ -246,7 +336,8 @@ const life = (() => {
         .filter((item) => item.kind === "souvenir")
         .map((item) => item.text),
     );
-    if (room && !activities.painting) furnish();
+    if (!activities.painting) furnish();
+    arranger.refresh();
     studio.sync(diary.strokes);
     activities.mail();
     nearTimer = 0;
@@ -268,7 +359,8 @@ const life = (() => {
     if (relation && tell) sendGesture("stop", relation.id, relation.kind);
     relation = null;
     if (seat >= 0 && standing) {
-      here().copy(standing);
+      if (room) warp(standing.x, standing.z);
+      else here().copy(standing);
       standing = null;
     }
     seat = -1;
@@ -291,14 +383,14 @@ const life = (() => {
   }
   function travel(dest = "", x = porch.x, z = porch.z) {
     if (dest && !Object.hasOwn(rooms, dest)) return;
+    arranger.close();
     stop();
     mode = "";
     request = null;
     landing = false;
     resetInput();
     homeKey = "";
-    model?.dispose();
-    model = null;
+    clearFloor();
     assetVersion++;
     room = dest;
     clearProps();
@@ -315,9 +407,10 @@ const life = (() => {
     frameView();
     if (room) {
       me.water = swimming.make();
-      here().set(0, 0.033, 1.9);
+      here().set(centres(room), height() + 0.033, 2.25);
       me.root.rotation.y = 0;
-      camX = 0;
+      camX = centres(room);
+      camY = height();
       camZ = 0.5;
       furnish();
     } else {
@@ -353,7 +446,7 @@ const life = (() => {
     seat = free;
     standing = here().clone();
     here().fromArray(model.seats[seat]);
-    me.root.rotation.y = id === "bed" ? 0 : PI;
+    me.root.rotation.y = model.seatAngles[seat] + (id === "bed" ? 0 : PI);
   }
   function eligible(g) {
     return (
@@ -538,7 +631,7 @@ const life = (() => {
         if (room ? !interiorOK(x, z) : !valid(x, z) || floor(x, z) === 0)
           stop();
         else {
-          p.set(x, room ? 0.033 : floor(x, z), z);
+          p.set(x, room ? groundY(x, z) : floor(x, z), z);
           root.rotation.y = r + (k === "hold" ? 0 : PI);
           if (!room) lilies.move(move, dt);
           return g.state.s;
@@ -596,6 +689,7 @@ const life = (() => {
         dz = move.z * dt;
       if (interiorOK(p.x + dx, p.z)) p.x += dx;
       if (interiorOK(p.x, p.z + dz)) p.z += dz;
+      crossRoom(p);
       steering(move, dt);
       return move.length();
     }
@@ -604,13 +698,19 @@ const life = (() => {
   function cameraPosition(dt) {
     const p = here();
     if (room) {
-      const portrait = clamp(1.38 - camera.aspect, 0, 1);
       const q = 1 - Math.exp(-dt * 6);
-      camX += (p.x * portrait * 0.91 - camX) * q;
+      camX += (p.x * 0.94 + 0.06 * centres(room) - camX) * q;
+      camY += ((seat >= 0 ? height() : p.y - 0.033) - camY) * q;
+      warm.position.set(camX - 3, camY + 6, 3);
+      warm.target.position.set(camX, camY, 0);
       camZ += (p.z * 0.34 - camZ) * q;
       const scale = clamp(zoom / view.distance, 0.77, 1.21);
-      camera.position.set(camX, 5.25 * scale + 0.32, camZ + 8.45 * scale);
-      target.set(camX, 0.88, camZ);
+      camera.position.set(
+        camX,
+        camY + 5.25 * scale + 0.32,
+        camZ + 8.45 * scale,
+      );
+      target.set(camX, camY + 0.88, camZ);
       camera.lookAt(target);
       return camera.position.distanceTo(p);
     }
@@ -634,7 +734,7 @@ const life = (() => {
     if (me.root.parent !== parent) parent.add(me.root);
     for (const g of guests.values()) {
       if (!g.state) continue;
-      g.model.root.visible = (g.state.h?.room || "") === room;
+      g.model.root.visible = roomPlan.level(g.state.h?.room) === level();
       if (g.model.root.parent !== parent) parent.add(g.model.root);
       if (!g.model.root.visible) g.badge.hidden = true;
     }
@@ -690,7 +790,7 @@ const life = (() => {
         animation(g.model, g.state.h, t, g.state.s);
     if (room) {
       stage.background.set(0x6da391).lerp(rgb(0x263555), night);
-      model.move(t, night);
+      for (const obj of Object.values(suites)) obj.move(t, night);
       if (room === "lounge" && diary.decor.playing) valleySounds.record();
     }
     objects(t);
@@ -859,7 +959,8 @@ const life = (() => {
       if (item.room !== room && !hover) continue;
       if (count >= 14) break;
       let { x, z, kind } = item,
-        y = room ? 0.06 : floor(x, z);
+        y = room ? height() + 0.06 : floor(x, z);
+      if (room) x += centres(room);
       const on = kind === "note" ? pin(item) : null;
       if (on) {
         x = on.x;
@@ -927,7 +1028,7 @@ const life = (() => {
     }
     if (room) {
       for (const s of model.spots) consider(s.id, s, s.r);
-      consider("out", { x: 0, z: 2.82 }, 0.6);
+      consider("out", { x: centres(room), z: 2.82 }, 0.6);
     } else {
       consider("home", porch, 2.38);
       consider("post", post, 1.82);
@@ -1066,6 +1167,10 @@ const life = (() => {
     },
     get costume() {
       return costume;
+    },
+    modelFor,
+    get originX() {
+      return room ? centres(room) : 0;
     },
     get model() {
       return model;

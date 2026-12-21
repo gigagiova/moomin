@@ -172,6 +172,7 @@ function phone(
     place: noop,
     walker: model,
     lilies: { snapshot: () => [], receive: noop, reset: noop },
+    arranger: { snapshot: noop, restore: noop, release: noop, receive: noop },
     wildlife: { reset: noop },
     toastTimer: null,
   });

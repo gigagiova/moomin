@@ -121,6 +121,10 @@ function bankDistance(x, z) {
     min(edge, channel) - 0.26 * max(0, 1 - abs(edge - channel) / 1.04) ** 2
   );
 }
+// Shared by landscaping, collision detection and the editable garden.
+const frontLawn = { x: 13, z: -9, y: 2 };
+const lawnEdge = (x, z) =>
+  max(abs(x - frontLawn.x) - 4.17, abs(z - frontLawn.z) - 3.17);
 function ground(x, z) {
   const bank = smooth((abs(z - river(x)) - 1.4) / 3.7);
   const d = shore(z) - x;
@@ -199,6 +203,10 @@ function ground(x, z) {
       (1 - smooth((road(x, z) - 0.58) / 1.77)) * smooth((x - 14) / 2);
     y += (min(y, edge * 0.47) - y) * grade * (1 - smooth((edge - 2.7) / 2.5));
   }
+  // A level patch of lawn in front of the house. Ease back into the hill
+  // beyond the garden so that even a long row of posts touches the grass.
+  const border = lawnEdge(x, z);
+  if (border < 1.6) y += (frontLawn.y - y) * (1 - smooth(border / 1.6));
   return y;
 }
 const span = (z) => 1.235 + 1.12 * cos(z * 0.294);

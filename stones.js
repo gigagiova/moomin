@@ -251,6 +251,7 @@ function gravel(x, z, r) {
   const y = ground(x, z);
   if (
     y < 0.53 ||
+    lawnEdge(x,z)<0 ||
     trailWidth(x, z) > 1.71 ||
     abs(z) < 5.53 ||
     hypot(x - 11, z + 22) < 3.54

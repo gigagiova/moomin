@@ -147,6 +147,7 @@ const activities = (() => {
   }
   function main() {
     open(diary.decor.houseName || "Valley book", null);
+    if (life.room) action("Arrange furniture", go(arranger.open));
     if (life.room) {
       const g = grid();
       for (const s of life.model.spots)
@@ -171,6 +172,7 @@ const activities = (() => {
       "💌",
       () => mailbox(),
     ).lastElementChild.className = "mailbox-label";
+    if (!life.room) button(g, "Arrange garden", "🪴", go(arranger.open));
     button(g, "Together", "💞", () => together());
     button(g, "Adventures", "🌼", adventures);
     button(g, "Take a photo", "📷", cameraShot);
@@ -205,6 +207,7 @@ const activities = (() => {
       );
       if (id === life.room) b.classList.add("book-selected");
     }
+    action("Arrange furniture", go(arranger.open));
     action("Decorate the house", decorate);
     action(
       "Step outside",
@@ -258,7 +261,7 @@ const activities = (() => {
       select(title, values, d[key], (i) => diary.set(key, i));
     choose("wallpaper", "Wallpaper", ["Honey", "Mint", "Blush"]);
     choose("furniture", "Furniture", ["Sage", "Rose", "Sky"]);
-    choose("layout", "Furniture spots", ["Classic", "Mirror", "Cozy"]);
+    action("Arrange furniture", go(arranger.open));
     choose("rug", "Rug", ["Cider", "Lagoon", "Lilac"]);
     choose("curtains", "Curtains", ["Peach", "Fern", "Iris"]);
     choose("bedding", "Bedding", ["Petal", "Sky", "Apple"]);

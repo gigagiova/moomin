@@ -29,8 +29,10 @@ The list belongs to that browser or app installation. A random key is saved on t
 
 Tap the little heart book on the left, or press **B**. A nearby action appears beside it as you walk. Tap the action or press **E** to use it.
 
-- **Visit home** takes you to the blue house. You can also walk to the porch and choose **Go inside**. Tap the room name to move between the living room, kitchen, bedroom, library, attic and balcony. Choose **Step outside** to return to the porch. Use **… → Find my friends** to meet up again.
-- **Decorate** inside the house to name it, swap furnishings and fabrics, or hang anniversary hearts. Light the fire, play a record, share the sofa, serve breakfast, bake cake or curl up in bed. Your **Wardrobe** choices stay on this device.
+- **Visit home** takes you to the blue house. You can also walk to the porch and choose **Go inside**. Walk along the runner to the kitchen. Climb the stairs to the library and bedroom, then take the next flight to the attic and balcony. Tap the room name to jump straight to a room. Choose **Step outside** to return to the porch. Use **… → Find my friends** to meet up again.
+- **Arrange furniture** lets you drag pieces on a square grid. Tap the curved arrow or press **R** to turn a piece 90°. The small arrow undoes your last move. Rugs fit under tables. Tap the teapot, cup or flowers to rearrange them, then select **Tea table** to zoom out. Choose **Done** to return to walking.
+- **Arrange garden** in the book outdoors moves the bench, fences, path and flowers on the lawn in front of the house. Shared valleys remember placements. Quick rooms share placements only for that visit.
+- **Decorate** inside the house to name it, change colors and fabrics, or hang anniversary hearts. Light the fire, play a record, share the sofa, serve breakfast, bake cake or curl up in bed. Your **Wardrobe** choices stay on this device.
 - **Mailbox** lets you send letters, leave bouquets, float a bottle or send a firefly. Try a sticky note by the front door, a tree or a piece of furniture. A red badge and the mailbox flag tell you there’s post. Messages appear in the game. Phone alerts are for starting a walk.
 - **Scrapbook** holds letters, photos, souvenirs and journal pages. **Take a photo** captures the 3D game only. Neither player’s camera, microphone nor video overlay is included. Select **Hang photo** to put one up in the house. Find the shared easel and journal in the library.
 - **Together** lets you invite a nearby friend to dance, hug, kiss or hold hands. The other player accepts beside their book. While holding hands the person who asked steers. Move away or choose **Let go** to stop.
@@ -38,7 +40,7 @@ Tap the little heart book on the left, or press **B**. A nearby action appears b
 
 The hosted service stores membership records, one-time invites, active walk details and notification subscriptions. It also keeps the house, garden, painting and scrapbook in your shared valley between visits. **All members of that valley can see the contents**, including people invited later. Text and photos are stored on the service without end-to-end encryption. Only the installation that created a scrapbook page can delete it. Leaving a valley keeps your pages there. Deleting the valley removes its shared data. Each valley can hold up to 300 pages, including up to 36 photos. The painting holds 300 strokes. Save a picture of it before clearing the canvas.
 
-In quick rooms, friends still see one another’s walkers, outfits, gestures and rooms. Each player’s decorations, garden, canvas and scrapbook stay local to their visit.
+In quick rooms, friends still see one another’s walkers, outfits, gestures and rooms. Furniture and garden layouts travel with the room. Each player’s fabric colors, crops, canvas and scrapbook stay local to their visit.
 
 ## Quick rooms
 
@@ -150,7 +152,8 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 - `puppets.js` sculpts and animates the walkers. Moominmamma’s skirt has two rings of spring-driven folds. The scallops respond first, then the heavier satin and lace follow.
 - `lens.js` softens distant scenery, shades small creases and adds a glow around bright lights. It samples the sun’s shadow map to draw shafts of light through the trees and matching patches of light on the path.
 - `input.js` handles keyboard, mouse and multi-touch gestures. `walk.js` moves the walkers, frames the pair and advances the shared sky.
-- `life.js` connects the walkers, room camera, gestures and props. `interiors.js` builds one occupied room at a time. `adventure-props.js` shares models between walkers.
+- `life.js` connects the walkers, room camera, gestures and props. `interiors.js` builds the occupied floor with a pair of rooms and a shared landing. `adventure-props.js` shares models between walkers.
+- `arrange.js` handles dragging, rotation and multiplayer previews. `server/plan.js` defines the pieces and placement rules shared by the client and the valley service.
 - `activities.js` and `studio.js` handle the book, album and drawing tools. `diary.js` loads the shared state and fetches each photo on demand. `server/home.mjs` checks and stores each change after valley membership is verified.
 - `together.js` manages the room roster, joins and departures, and movement through the host.
 - `presence.js` manages live portraits, tracks each character’s name and positions their voice using Web Audio.
@@ -169,7 +172,7 @@ The additional graphics and quick room tests use Python Playwright and Chromium.
 - `python tests/viewport.py` checks the final row of screen pixels, taps the bottom of the joystick and verifies the lobby, Hop and name tags when an iPhone app reports a height that excludes the status bar. Set `WEBKIT` to the Playwright WebKit executable to run it in WebKit.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/pond.py` checks the marked path, lily crossing, steering and dismounts, both tails, both channels and camera clearance while riding and swimming under all three bridges. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
-- `python tests/group.py` checks simultaneous arrivals, shared characters, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
+- `python tests/group.py` checks simultaneous arrivals, shared characters, furniture sync and undo, individual departures, voice and video. Set `PLAYERS` to choose a group size of three or more.
 - `python tests/valley.py` measures connected walkable terrain from the starting point and traverses all three bridges. It checks for a walkable approach to each of the seven discoveries.
 - `python tests/scale.py` checks the walkers’ height and framing, sightlines over the rails, foot placement, collar height and skirt motion.
 - `python tests/views.py` renders the entrance and twenty-three scenes in `views/`. Set `VIEWS="entry day pond channels underpass"` to render only those views. It checks for WebGL errors and verifies the change from drifting pollen to fireflies at dusk.

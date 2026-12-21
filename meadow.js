@@ -428,7 +428,8 @@ function nearCaps(x, z) {
     ([u, v]) => (x - u) ** 2 + (z - v - 0.09) ** 2 < 0.285,
   );
 }
-const onPorch = (x, z) => abs(x - 11) < 2.1 && z > -19 && z < -15.4;
+const keepClear = (x, z) =>
+  (abs(x - 11) < 2.1 && z > -19 && z < -15.4) || lawnEdge(x, z) < 0;
 // Keep flower placement fixed when the individual grass blades change.
 seed = 1837355476;
 for (let i = 0; i < 47500; i++) {
@@ -443,7 +444,7 @@ for (let i = 0; i < 47500; i++) {
     0.48 * n + 0.34 * rand() + 0.17 * noise(x * 2, z * 2),
   );
   const byCaps = nearCaps(x, z),
-    porch = onPorch(x, z),
+    porch = keepClear(x, z),
     angle = rand() * tau;
   if (!porch)
     stamp(
@@ -502,7 +503,7 @@ function flowerPatch(x, z, n, species, radius) {
     const rx = rand() * 0.46 - 0.23,
       yaw = rand() * tau,
       rz = rand() * 0.34 - 0.17;
-    if (onPorch(X, Z) || nearCaps(X, Z)) continue;
+    if (keepClear(X, Z) || nearCaps(X, Z)) continue;
     const center = vec(0.128 * w, 1.063 * h, 0.009 * w)
       .applyEuler(new T.Euler(rx, yaw, rz, "YXZ"))
       .add(vec(X, y, Z));

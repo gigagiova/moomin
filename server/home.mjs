@@ -1,3 +1,4 @@
+import roomPlan from "./plan.js";
 // Membership is checked before calling this handler. No device id, subscription,
 // camera frame or caller-supplied HTML is ever included in a scrapbook response.
 const rooms = [
@@ -97,6 +98,47 @@ export async function homeAPI(
       b.item,
     ).first();
     return row ? reply({ image: row.photo }) : fail("This photo is gone.", 404);
+  }
+  if (action === "arrange") {
+    const { area, item, at, before } = b;
+    if (!roomPlan.shape(area, item, at) || !roomPlan.shape(area, item, before))
+      return bad();
+    const key = "plan." + area;
+    // Compare the exact version we read. Two concurrent drops on different
+    // pieces can merge, but never silently overwrite another player's move.
+    for (let n = 0; n < 3; n++) {
+      const row = await sql(
+        "SELECT value FROM home_decor WHERE valley=? AND name=?",
+        v,
+        key,
+      ).first();
+      const plan = row
+        ? JSON.parse(row.value)
+        : roomPlan.layout(area, {
+            layout: Number(
+              (
+                await sql(
+                  "SELECT value FROM home_decor WHERE valley=? AND name='layout'",
+                  v,
+                ).first()
+              )?.value,
+            ),
+          });
+      if (!roomPlan.same(before, plan[item]))
+        return fail("Someone already moved that piece.", 409);
+      const reason = roomPlan.check(area, plan, item, at);
+      if (reason) return fail(reason, 409);
+      plan[item] = at;
+      const saved = await sql(
+        "INSERT INTO home_decor(valley,name,value) VALUES(?,?,?) ON CONFLICT(valley,name) DO UPDATE SET value=excluded.value WHERE home_decor.value=? RETURNING value",
+        v,
+        key,
+        JSON.stringify(plan),
+        row?.value || "",
+      ).first();
+      if (saved) return reply({ plan });
+    }
+    return fail("The room changed. Try moving it again.", 409);
   }
   if (action === "decorate") {
     const { name, value } = b;

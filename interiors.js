@@ -37,8 +37,7 @@ function makeInterior(room, decor = {}) {
     teal = 0x518882,
     leaf = 0x639450,
     mint = 0x9bc56b;
-  const mirror = decor.layout === 1 ? -1 : 1,
-    moved = decor.layout === 2;
+  const mirror = decor.layout === 1 ? -1 : 1;
   const wall = room !== "balcony";
   const paint = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -239,7 +238,7 @@ function makeInterior(room, decor = {}) {
   }
   function target(id, x, z, r = 1.16) {
     const p = xyz(x, 0, z).applyMatrix4(frame);
-    // Pin locations are local to the furniture. Moving a bay moves its notes.
+    // Pin locations are local to the furniture. Notes move with the pieces.
     const pin = {
       bedside: [0.23, 0.87, 0.394],
       table: [0.18, 0.904, 0.69],
@@ -260,10 +259,6 @@ function makeInterior(room, decor = {}) {
       pin: point,
       angle: Math.atan2(frame.elements[8], frame.elements[10]),
     });
-  }
-  function block(x, z, r) {
-    const p = xyz(x, 0, z).applyMatrix4(frame);
-    blocks.push([p.x, p.z, r]);
   }
   function seat(x, y, z) {
     seats.push(xyz(x, y, z).applyMatrix4(frame).toArray());
@@ -416,77 +411,224 @@ function makeInterior(room, decor = {}) {
     oval(brass, x, y + 0.63, z, 0.043, 0.052, 0.043);
   }
 
-  // Floor, braid, embroidered scallops and edge binding.
-  box(cocoa, 0, -0.17, 0, 8.48, 0.29, 6.6, 0.12);
-  for (let i = 0; i < 18; i++) {
-    const z = ((i - 8.5) * 6.5) / 18;
-    const edge = -1.7 + ((i * 7) % 11) * 0.335;
-    for (const [a, b] of [
-      [-4.2, edge],
-      [edge, 4.2],
-    ])
-      box(
-        [0xca895a, 0xd89d69, 0xdca373, 0xd49364][
-          (i + (a === edge ? 1 : 0)) % 4
-        ],
-        (a + b) / 2,
-        -0.057,
-        z,
-        b - a - 0.003,
-        0.112,
-        6.5 / 18 - 0.002,
-        0.014,
-      );
-  }
-  box(pine, 0, -0.165, 3.257, 8.46, 0.24, 0.085, 0.044);
-  box(honey, 0, -0.105, 3.306, 8.314, 0.038, 0.03);
-  if (wall) {
-    at(0, 0, 1.045, () => {
-      disc(rug, 0, 0.008, 0, 2.067, 0.018, 1.47);
-      for (const [r, c, w] of [
-        [2.05, stripe, 0.031],
-        [1.91, stripe, 0.013],
-        [1.7, cream, 0.024],
-        [1.63, stripe, 0.014],
-        [0.81, stripe, 0.025],
-        [0.731, cream, 0.015],
-      ])
-        ring(c, 0, 0.022, 0, r, w, true, 1, 0.708);
-      for (let j = 0; j < 28; j++) {
-        const a = (j * turn) / 28;
-        at(
-          1.819 * sin(a),
-          0.024,
-          1.294 * cos(a),
-          () => {
-            oval(stripe, 0, 0, 0, 0.094, 0.009, 0.054);
-            if (j % 2 === 0) oval(cream, 0, 0.002, 0, 0.043, 0.012, 0.039);
-          },
-          a,
-        );
-      }
-      for (let j = 0; j < 12; j++)
-        at(
-          0,
-          0.026,
-          0,
-          () => oval(stripe, 0, 0, 0.311, 0.09, 0.013, 0.21),
-          (j * turn) / 12,
-        );
-      disc(honey, 0, 0.031, 0, 0.235, 0.016, 0.185);
+  // Keep the material batches local to each piece. Dragging only changes a
+  // group transform, including all its fabric, moving parts and lights.
+  const pieces = {},
+    local = new Map(),
+    seatAngles = [];
+  const inventory = roomPlan.definitions[room];
+  function piece(id, draw, sx = 1, sz = 1, sy = 1) {
+    const obj = (pieces[id] = new T.Group());
+    obj.userData.piece = id;
+    obj.scale.set(sx, sy, sz);
+    (inventory[id].layer === "table" ? pieces.tea : root).add(obj);
+    const start = spots.length,
+      chair = seats.length;
+    parent = obj;
+    draw();
+    parent = root;
+    local.set(id, {
+      targets: spots
+        .slice(start)
+        .map((spot) => ({
+          spot,
+          point: xyz(spot.x, 0, spot.z),
+          pin: spot.pin?.clone(),
+          angle: spot.angle,
+        })),
+      chairs: seats
+        .slice(chair)
+        .map((p, i) => ({ point: xyz(...p), index: i + chair })),
     });
   }
-  // Window panes change with the sky. A fixed depth keeps them separate
-  // from nearby scenery without a second viewport or a render target.
-  function sky(w, h, z) {
-    const m = new T.ShaderMaterial({
-      uniforms: {
-        evening: { value: 0 },
-        aspect: { value: w / h },
-        breeze: { value: 0 },
-      },
-      vertexShader: `varying vec2 pane;void main(){pane=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 pane;
+  function position(id, at, preview = false) {
+    const obj = pieces[id],
+      item = inventory[id];
+    const { cx, cz, w, h } = roomPlan.rect(item, at);
+    obj.rotation.y = (-at[2] * PI) / 2;
+    if (item.layer === "table")
+      obj.position.set((at[0] - 1) * 0.56, 0.589, (at[1] - 0.5) * 0.394);
+    else obj.position.set(cx, 0, cz);
+    if (preview) return;
+    if (item.layer === "solid")
+      blocks.push({ x: cx, z: cz, w: w * 0.5, h: h * 0.5 });
+    // Interactions are expressed in the same scene coordinates as walkers.
+    obj.updateWorldMatrix(true, false);
+    const matrix = obj.matrixWorld;
+    for (const { spot, point, pin, angle } of local.get(id).targets) {
+      const p = point.clone().applyMatrix4(matrix);
+      spot.x = p.x;
+      spot.z = p.z;
+      spot.angle = angle + obj.rotation.y;
+      if (pin) spot.pin.copy(pin).applyMatrix4(matrix);
+    }
+    for (const { point, index } of local.get(id).chairs) {
+      seats[index] = point.clone().applyMatrix4(matrix).toArray();
+      seatAngles[index] = obj.rotation.y;
+    }
+  }
+  function arrange(plan) {
+    blocks.length = 0;
+    for (const id in pieces) position(id, plan[id]);
+    if (room === "balcony")
+      spots.find((s) => s.id === "stars").x = root.position.x;
+  }
+  function blocked(x, z) {
+    x -= root.position.x;
+    z -= root.position.z;
+    return blocks.some(
+      (b) => Math.abs(x - b.x) < b.w + 0.12 && Math.abs(z - b.z) < b.h + 0.12,
+    );
+  }
+  // One shared landing between the two rooms on each storey. The cutaway
+  // shows only the flights that meet this floor.
+  function drawLanding() {
+    const storey = decor.level;
+    const floorboards = (x, z, w, d) => {
+      box(pine, x, -0.135, z, w, 0.217, d, 0.047);
+      const n = Math.ceil(d / 0.37);
+      for (let j = 0; j < n; j++)
+        box(
+          [0xca895a, 0xd89d69, 0xdca373][j % 3],
+          x,
+          -0.049,
+          z + d * ((j + 0.5) / n - 0.5),
+          w,
+          0.097,
+          d / n - 0.004,
+          0.013,
+        );
+    };
+    floorboards(0, -2.433, 5.23, 1.66);
+    floorboards(0, 2.433, 5.23, 1.66);
+    floorboards(0, 0, 1.306, 3.211);
+    box(panel, 0, 0.554, -3.149, 5.24, 1.14, 0.18);
+    box(cream, 0, 1.109, -3.148, 5.22, 0.147, 0.219);
+    box(paper, 0, 2.389, -3.242, 5.24, 2.61, 0.163);
+    box(caramel, 0, 3.62, -3.122, 5.236, 0.151, 0.22);
+    for (const a of [-1, 1]) {
+      const x = a * 1.63,
+        base = a < 0 ? 0 : 1;
+      if (storey === base || storey === base + 1) {
+        const y0 = (base - storey) * 3.8;
+        for (let i = 0; i < 16; i++) {
+          const y = y0 + ((i + 1) * 3.8) / 16,
+            z = 1.5 - i * 0.2;
+          // Solid risers close the side of each flight in the cutaway.
+          const thick = 0.26 + ((i + 1) * 3.8) / 16;
+          box(caramel, x, y - thick / 2, z, 1.971, thick, 0.24, 0.028);
+          box(rose, x, y - 0.11, z + 0.016, 1.233, 0.253, 0.251, 0.02);
+          for (const s of [-1, 1])
+            box(honey, x + 0.541 * s, y + 0.013, z, 0.05, 0.024, 0.236, 0.009);
+        }
+        for (const s of [-1, 1]) {
+          // Line the opening in the upper floor all the way down.
+          if (storey > base)
+            box(pine, x + s * 0.985, -1.96, 0, 0.058, 3.9, 3.26);
+          const u = x + s * 0.884;
+          for (let j = 0; j <= 4; j++) {
+            const z = 1.59 - 0.795 * j,
+              y = y0 + 0.95 * j;
+            rod(pine, [u, y, z], [u, y + 0.865, z], 0.085, 0.06);
+            oval(honey, u, y + 0.881, z, 0.106, 0.106, 0.106);
+          }
+          rod(caramel, [u, y0 + 0.833, 1.62], [u, y0 + 4.679, -1.62], 0.077);
+        }
+      } else {
+        floorboards(x, 0, 1.954, 3.21);
+        bouquet(x, 0.004, 0, 1.8);
+      }
+      at(x, 2.191, -3.006, discPanel);
+    }
+    function discPanel() {
+      box(caramel, 0, 0, 0, 0.963, 0.993, 0.144, 0.069);
+      box(cream, 0, 0, 0.08, 0.829, 0.865, 0.044, 0.02);
+      daisy(0, 0, 0.11, 0.325, rose);
+    }
+    box(accent, 0, 0.017, 2.396, 4.995, 0.029, 1.07, 0.014);
+    for (const z of [1.971, 2.824])
+      box(honey, 0, 0.033, z, 4.917, 0.013, 0.039);
+    for (let i = -5; i <= 5; i++)
+      at(i * 0.389, 0.042, 2.394, () => daisy(0, 0, 0, 0.093), 0, -PI / 2);
+  }
+  if (room === "landing") drawLanding();
+  else if (room !== "yard") {
+    // Floor, braid, embroidered scallops and edge binding.
+    box(cocoa, 0, -0.17, 0, 8.48, 0.29, 6.6, 0.12);
+    for (let i = 0; i < 18; i++) {
+      const z = ((i - 8.5) * 6.5) / 18;
+      const edge = -1.7 + ((i * 7) % 11) * 0.335;
+      for (const [a, b] of [
+        [-4.2, edge],
+        [edge, 4.2],
+      ])
+        box(
+          [0xca895a, 0xd89d69, 0xdca373, 0xd49364][
+            (i + (a === edge ? 1 : 0)) % 4
+          ],
+          (a + b) / 2,
+          -0.057,
+          z,
+          b - a - 0.003,
+          0.112,
+          6.5 / 18 - 0.002,
+          0.014,
+        );
+    }
+    box(pine, 0, -0.165, 3.257, 8.46, 0.24, 0.085, 0.044);
+    box(honey, 0, -0.105, 3.306, 8.314, 0.038, 0.03);
+    if (wall) {
+      piece(
+        "rug",
+        () => {
+          disc(rug, 0, 0.008, 0, 2.067, 0.018, 1.47);
+          for (const [r, c, w] of [
+            [2.05, stripe, 0.031],
+            [1.91, stripe, 0.013],
+            [1.7, cream, 0.024],
+            [1.63, stripe, 0.014],
+            [0.81, stripe, 0.025],
+            [0.731, cream, 0.015],
+          ])
+            ring(c, 0, 0.022, 0, r, w, true, 1, 0.708);
+          for (let j = 0; j < 28; j++) {
+            const a = (j * turn) / 28;
+            at(
+              1.819 * sin(a),
+              0.024,
+              1.294 * cos(a),
+              () => {
+                oval(stripe, 0, 0, 0, 0.094, 0.009, 0.054);
+                if (j % 2 === 0) oval(cream, 0, 0.002, 0, 0.043, 0.012, 0.039);
+              },
+              a,
+            );
+          }
+          for (let j = 0; j < 12; j++)
+            at(
+              0,
+              0.026,
+              0,
+              () => oval(stripe, 0, 0, 0.311, 0.09, 0.013, 0.21),
+              (j * turn) / 12,
+            );
+          disc(honey, 0, 0.031, 0, 0.235, 0.016, 0.185);
+        },
+        0.94,
+        0.94,
+      );
+    }
+    // Window panes change with the sky. A fixed depth keeps them separate
+    // from nearby scenery without a second viewport or a render target.
+    function sky(w, h, z) {
+      const m = new T.ShaderMaterial({
+        uniforms: {
+          evening: { value: 0 },
+          aspect: { value: w / h },
+          breeze: { value: 0 },
+        },
+        vertexShader: `varying vec2 pane;void main(){pane=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec2 pane;
       uniform float evening,aspect,breeze;
       void main(){
         float x=pane.x,y=pane.y;
@@ -516,192 +658,181 @@ function makeInterior(room, decor = {}) {
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
-    });
-    const pane = new T.Mesh(new T.PlaneGeometry(w, h), m);
-    pane.position.z = z;
-    pane.applyMatrix4(frame);
-    parent.add(pane);
-    callbacks.push((t, night) => {
-      m.uniforms.evening.value = night;
-      m.uniforms.breeze.value = t * 0.013;
-    });
-  }
-  if (wall) {
-    box(paper, 0, 1.855, -3.246, 8.48, 3.78, 0.169, 0.069);
-    for (let i = -13; i <= 13; i++) {
-      const x = i * 0.309;
-      box(panel, x, 0.457, -3.12, 0.308, 0.926, 0.115, 0.024);
-      if (i % 2 !== 0) box(cream, x, 2.232, -3.158, 0.02, 2.57, 0.013);
-      for (let y = 1.24 + (i % 2 === 0 ? 0.34 : 0); y < 3.51; y += 0.69) {
-        if (Math.abs(x) < 1.44) continue;
-        at(
-          x,
-          y,
-          -3.148,
-          () => oval(petal, 0, 0, 0, 0.042, 0.085, 0.014),
-          0,
-          0,
-          0.418,
-        );
-        oval(petal, x, y - 0.189, -3.149, 0.021, 0.027, 0.014);
-      }
+      });
+      const pane = new T.Mesh(new T.PlaneGeometry(w, h), m);
+      pane.position.z = z;
+      pane.applyMatrix4(frame);
+      parent.add(pane);
+      callbacks.push((t, night) => {
+        m.uniforms.evening.value = night;
+        m.uniforms.breeze.value = t * 0.013;
+      });
     }
-    for (const [y, c, h] of [
-      [0.101, pine, 0.206],
-      [0.886, cream, 0.137],
-      [0.985, caramel, 0.066],
-      [3.55, pine, 0.23],
-      [3.69, caramel, 0.15],
-      [3.393, honey, 0.06],
-    ])
-      box(c, 0, y, -3.057, 8.42, h, 0.231);
-    for (const a of [-1, 1]) {
-      const x = a * 4.143;
-      box(paper, x, 1.77, -2.49, 0.18, 3.63, 1.48);
-      box(panel, x, 0.426, 0.015, 0.159, 0.89, 6.45);
-      box(cream, x, 0.897, 0, 0.232, 0.119, 6.51);
-      box(caramel, x, 1.01, 0, 0.198, 0.107, 6.53);
-      box(pine, x, 0.094, 0, 0.243, 0.188, 6.521);
-      box(pine, x, 1.82, -1.774, 0.235, 3.64, 0.232);
-      box(caramel, x, 3.59, -2.42, 0.253, 0.22, 1.66);
-      curve(
-        pine,
-        [
-          [x, 3.55, -1.781],
-          [x, 2.76, -1.55],
-          [x, 1.44, -0.7],
-          [x, 1.061, 0.1],
-        ],
-        0.101,
-      );
-      box(pine, x, 0.54, 3.146, 0.23, 1.112, 0.244);
-      oval(brass, x, 1.092, 3.146, 0.163, 0.112, 0.156);
-    }
-    // Deep bay window with gathered folds and a rolled pelmet.
-    at(0, 2.105, -3.065, () => {
-      box(pine, 0, 0, 0, 2.857, 2.291, 0.173, 0.108);
-      box(cream, 0, 0, 0.072, 2.782, 2.208, 0.128, 0.071);
-      sky(2.612, 2.059, 0.14);
-      for (const x of [-0.478, 0.478])
-        box(cream, x, 0, 0.151, 0.078, 2.129, 0.085);
-      box(cream, 0, 0.114, 0.169, 2.671, 0.08, 0.071);
-      box(caramel, 0, -1.131, 0.174, 3.24, 0.148, 0.49, 0.068);
-      box(cream, 0, -1.074, 0.167, 3.29, 0.077, 0.522);
-      rod(brass, [-1.765, 1.188, 0.281], [1.765, 1.188, 0.281], 0.041);
-      for (const a of [-1, 1]) {
-        oval(honey, a * 1.748, 1.188, 0.281, 0.107, 0.103, 0.101);
-        for (let i = 0; i < 5; i++) {
-          const X = a * (0.816 + 0.162 * i),
-            Y = a * (1.231 + 0.064 * i);
-          curve(
-            drapes,
-            [
-              [X, 1.139, 0.246],
-              [X * 0.67 + Y * 0.33, 0.466, 0.301],
-              [Y, -0.364, 0.247],
-              [X * 0.315 + Y * 0.685, -0.901 + 0.049 * cos(i * 2), 0.316],
-            ],
-            0.126,
+    if (wall) {
+      box(paper, 0, 1.855, -3.246, 8.48, 3.78, 0.169, 0.069);
+      for (let i = -13; i <= 13; i++) {
+        const x = i * 0.309;
+        box(panel, x, 0.457, -3.12, 0.308, 0.926, 0.115, 0.024);
+        if (i % 2 !== 0) box(cream, x, 2.232, -3.158, 0.02, 2.57, 0.013);
+        for (let y = 1.24 + (i % 2 === 0 ? 0.34 : 0); y < 3.51; y += 0.69) {
+          if (Math.abs(x) < 1.44) continue;
+          at(
+            x,
+            y,
+            -3.148,
+            () => oval(petal, 0, 0, 0, 0.042, 0.085, 0.014),
+            0,
+            0,
+            0.418,
           );
-          ring(honey, X, 1.16, 0.285, 0.081, 0.017);
+          oval(petal, x, y - 0.189, -3.149, 0.021, 0.027, 0.014);
         }
-        oval(honey, a * 1.34, -0.277, 0.245, 0.303, 0.066, 0.208);
-        daisy(a * 1.319, -0.294, 0.456, 0.136);
-        for (let i = 0; i < 5; i++)
-          oval(
-            drapes,
-            a * (0.162 + i * 0.293),
-            1.03 + 0.132 * sin(i * 0.766),
-            0.315,
-            0.286,
-            0.167,
-            0.112,
-          );
       }
-      bouquet(-0.738, -1.035, 0.166, 0.602);
-    });
-    if (room !== "library") {
-      const x = room === "attic" ? 2.56 : 2.836;
-      const y = room === "attic" ? 2.118 : room === "kitchen" ? 2.688 : 2.451;
-      photo(-x * mirror, y, -3.093, 1.003, 0.742, decor.photo);
-    }
-    if (room !== "bedroom" && room !== "kitchen" && room !== "attic") {
-      shelf(2.795 * mirror, 2.343, -2.881, 1.478);
-      books(2.795 * mirror - 0.531, 2.425, -2.875, 5);
-      bouquet(2.795 * mirror + 0.362, 2.422, -2.886, 0.872);
-    }
-  } else {
-    at(0, 2.144, -4.13, () => sky(15, 5.28, 0));
-    // Open balustrade with lanterns under the eaves.
-    for (const side of [0, -1, 1])
-      at(
-        side * 4.08,
-        0,
-        side ? 0 : -3.075,
-        () => {
-          const span = side ? 6.26 : 8.11;
-          for (let i = 0; i <= Math.floor(span / 0.36); i++) {
-            const x = span * (i / Math.floor(span / 0.36) - 0.5);
-            rod(cream, [x, 0.025, 0], [x, 0.902, 0], 0.064, 0.049);
-            oval(cream, x, 0.448, 0, 0.096, 0.206, 0.096);
-            oval(honey, x, 0.669, 0, 0.074, 0.034, 0.074);
+      for (const [y, c, h] of [
+        [0.101, pine, 0.206],
+        [0.886, cream, 0.137],
+        [0.985, caramel, 0.066],
+        [3.55, pine, 0.23],
+        [3.69, caramel, 0.15],
+        [3.393, honey, 0.06],
+      ])
+        box(c, 0, y, -3.057, 8.42, h, 0.231);
+      for (const a of [-1, 1]) {
+        if (a === -roomPlan.side(room)) continue;
+        const x = a * 4.143;
+        box(paper, x, 1.77, -2.49, 0.18, 3.63, 1.48);
+        box(panel, x, 0.426, 0.015, 0.159, 0.89, 6.45);
+        box(cream, x, 0.897, 0, 0.232, 0.119, 6.51);
+        box(caramel, x, 1.01, 0, 0.198, 0.107, 6.53);
+        box(pine, x, 0.094, 0, 0.243, 0.188, 6.521);
+        box(pine, x, 1.82, -1.774, 0.235, 3.64, 0.232);
+        box(caramel, x, 3.59, -2.42, 0.253, 0.22, 1.66);
+        curve(
+          pine,
+          [
+            [x, 3.55, -1.781],
+            [x, 2.76, -1.55],
+            [x, 1.44, -0.7],
+            [x, 1.061, 0.1],
+          ],
+          0.101,
+        );
+        box(pine, x, 0.54, 3.146, 0.23, 1.112, 0.244);
+        oval(brass, x, 1.092, 3.146, 0.163, 0.112, 0.156);
+      }
+      // Deep bay window with gathered folds and a rolled pelmet.
+      at(0, 2.105, -3.065, () => {
+        box(pine, 0, 0, 0, 2.857, 2.291, 0.173, 0.108);
+        box(cream, 0, 0, 0.072, 2.782, 2.208, 0.128, 0.071);
+        sky(2.612, 2.059, 0.14);
+        for (const x of [-0.478, 0.478])
+          box(cream, x, 0, 0.151, 0.078, 2.129, 0.085);
+        box(cream, 0, 0.114, 0.169, 2.671, 0.08, 0.071);
+        box(caramel, 0, -1.131, 0.174, 3.24, 0.148, 0.49, 0.068);
+        box(cream, 0, -1.074, 0.167, 3.29, 0.077, 0.522);
+        rod(brass, [-1.765, 1.188, 0.281], [1.765, 1.188, 0.281], 0.041);
+        for (const a of [-1, 1]) {
+          oval(honey, a * 1.748, 1.188, 0.281, 0.107, 0.103, 0.101);
+          for (let i = 0; i < 5; i++) {
+            const X = a * (0.816 + 0.162 * i),
+              Y = a * (1.231 + 0.064 * i);
+            curve(
+              drapes,
+              [
+                [X, 1.139, 0.246],
+                [X * 0.67 + Y * 0.33, 0.466, 0.301],
+                [Y, -0.364, 0.247],
+                [X * 0.315 + Y * 0.685, -0.901 + 0.049 * cos(i * 2), 0.316],
+              ],
+              0.126,
+            );
+            ring(honey, X, 1.16, 0.285, 0.081, 0.017);
           }
-          box(pine, 0, 0.926, 0, span + 0.16, 0.17, 0.229);
-          box(caramel, 0, 0.981, 0, span + 0.2, 0.117, 0.235);
-        },
-        (side * PI) / 2,
-      );
-    for (const a of [-1, 1]) {
-      const x = 3.921 * a;
-      box(pine, x, 1.719, -2.997, 0.236, 3.517, 0.241);
-      box(honey, x, 3.303, -2.997, 0.302, 0.145, 0.29);
-      rod(ink, [x, 3.172, -2.96], [a * 3.449, 3.172, -2.96], 0.029);
-      oval(lamp, a * 3.449, 2.811, -2.96, 0.183, 0.291, 0.183);
+          oval(honey, a * 1.34, -0.277, 0.245, 0.303, 0.066, 0.208);
+          daisy(a * 1.319, -0.294, 0.456, 0.136);
+          for (let i = 0; i < 5; i++)
+            oval(
+              drapes,
+              a * (0.162 + i * 0.293),
+              1.03 + 0.132 * sin(i * 0.766),
+              0.315,
+              0.286,
+              0.167,
+              0.112,
+            );
+        }
+        bouquet(-0.738, -1.035, 0.166, 0.602);
+      });
+      if (room !== "library") {
+        const x = room === "attic" ? 2.56 : 2.836;
+        const y = room === "attic" ? 2.118 : room === "kitchen" ? 2.688 : 2.451;
+        photo(-x * mirror, y, -3.093, 1.003, 0.742, decor.photo);
+      }
+      if (room !== "bedroom" && room !== "kitchen" && room !== "attic") {
+        shelf(2.795 * mirror, 2.343, -2.881, 1.478);
+        books(2.795 * mirror - 0.531, 2.425, -2.875, 5);
+        bouquet(2.795 * mirror + 0.362, 2.422, -2.886, 0.872);
+      }
+    } else {
+      at(0, 2.144, -4.13, () => sky(15, 5.28, 0));
+      // Open balustrade with lanterns under the eaves.
+      for (const side of [0, roomPlan.side(room)])
+        at(
+          side * 4.08,
+          0,
+          side ? 0 : -3.075,
+          () => {
+            const span = side ? 6.26 : 8.11;
+            for (let i = 0; i <= Math.floor(span / 0.36); i++) {
+              const x = span * (i / Math.floor(span / 0.36) - 0.5);
+              rod(cream, [x, 0.025, 0], [x, 0.902, 0], 0.064, 0.049);
+              oval(cream, x, 0.448, 0, 0.096, 0.206, 0.096);
+              oval(honey, x, 0.669, 0, 0.074, 0.034, 0.074);
+            }
+            box(pine, 0, 0.926, 0, span + 0.16, 0.17, 0.229);
+            box(caramel, 0, 0.981, 0, span + 0.2, 0.117, 0.235);
+          },
+          (side * PI) / 2,
+        );
+      for (const a of [-1, 1]) {
+        const x = 3.921 * a;
+        box(pine, x, 1.719, -2.997, 0.236, 3.517, 0.241);
+        box(honey, x, 3.303, -2.997, 0.302, 0.145, 0.29);
+        rod(ink, [x, 3.172, -2.96], [a * 3.449, 3.172, -2.96], 0.029);
+        oval(lamp, a * 3.449, 2.811, -2.96, 0.183, 0.291, 0.183);
+        rod(
+          ink,
+          [a * 3.449, 3.031, -2.96],
+          [a * 3.449, 3.191, -2.96],
+          0.214,
+          0.063,
+        );
+        disc(ink, a * 3.449, 2.548, -2.96, 0.129, 0.058);
+      }
+    }
+    const line = [];
+    for (let i = 0; i <= 24; i++) {
+      const x = (i - 12) * 0.323,
+        y = wall
+          ? 3.542 - 0.396 * Math.abs(sin(x * 0.792))
+          : 3.084 + 0.025 * x * x,
+        z = -2.467;
+      line.push([x, y, z]);
+      oval(lamp, x, y - 0.067, z, 0.048, 0.074, 0.048);
+      if (decor.anniversary && i % 2 === 1) {
+        rod(honey, [x, y - 0.08, z], [x, y - 0.21, z], 0.007);
+        heart(x, y - 0.283, z, 0.176, i % 4 === 1 ? rose : honey);
+      }
+    }
+    for (const a of [-1, 1])
       rod(
-        ink,
-        [a * 3.449, 3.031, -2.96],
-        [a * 3.449, 3.191, -2.96],
-        0.214,
-        0.063,
+        cocoa,
+        [a * 3.876, line[0][1], -2.467],
+        [a * 3.922, 3.519, -3.067],
+        0.018,
       );
-      disc(ink, a * 3.449, 2.548, -2.96, 0.129, 0.058);
-    }
-  }
-  const line = [];
-  for (let i = 0; i <= 24; i++) {
-    const x = (i - 12) * 0.323,
-      y = wall
-        ? 3.542 - 0.396 * Math.abs(sin(x * 0.792))
-        : 3.084 + 0.025 * x * x,
-      z = -2.467;
-    line.push([x, y, z]);
-    oval(lamp, x, y - 0.067, z, 0.048, 0.074, 0.048);
-    if (decor.anniversary && i % 2 === 1) {
-      rod(honey, [x, y - 0.08, z], [x, y - 0.21, z], 0.007);
-      heart(x, y - 0.283, z, 0.176, i % 4 === 1 ? rose : honey);
-    }
-  }
-  for (const a of [-1, 1])
-    rod(
-      cocoa,
-      [a * 3.876, line[0][1], -2.467],
-      [a * 3.922, 3.519, -3.067],
-      0.018,
-    );
-  if (wall) rod(cocoa, [0, 3.542, -2.467], [0, 3.611, -3.067], 0.018);
-  curve(cocoa, line, 0.017, 32);
-
-  // Furniture is anchored within three bays. All interactions and seats
-  // follow their furniture when the owner swaps or moves the layout.
-  function bay(side, draw) {
-    const s = side * mirror;
-    at(
-      s * (moved ? 2.959 : 2.732),
-      0,
-      s ? (moved ? -0.68 : -1.806) : moved ? -1.971 : -1.619,
-      draw,
-      s * (moved ? -0.565 : -0.179),
-    );
+    if (wall) rod(cocoa, [0, 3.542, -2.467], [0, 3.611, -3.067], 0.018);
+    curve(cocoa, line, 0.017, 32);
   }
   function stand(w, h, d, c, drawers = 0) {
     grounding(0, 0, w * 0.63, d * 0.716);
@@ -786,7 +917,6 @@ function makeInterior(room, decor = {}) {
   }
   function range() {
     target("stove", 0, 1.08);
-    block(0, 0, 0.739);
     grounding(0, 0, 1.086, 0.648);
     for (const a of [-1, 1])
       oval(cocoa, a * 0.571, 0.128, 0.321, 0.114, 0.149, 0.124);
@@ -831,7 +961,6 @@ function makeInterior(room, decor = {}) {
   }
   function pantry() {
     stand(1.528, 0.823, 0.962, 2 === decor.furniture ? accent : upholstery, 2);
-    block(0, 0, 0.779);
     box(accent, 0, 1.626, -0.119, 1.462, 1.622, 0.535, 0.1);
     for (const a of [-1, 1]) {
       box(upholstery, a * 0.338, 1.926, 0.157, 0.638, 0.871, 0.082, 0.059);
@@ -862,7 +991,6 @@ function makeInterior(room, decor = {}) {
   }
   function hearth() {
     target("fireplace", 0, 1.043);
-    block(0, 0, 0.755);
     grounding(0, 0, 1.118, 0.69);
     box(0xc87859, 0, 0.879, 0, 1.76, 1.52, 0.853, 0.093);
     box(cocoa, 0, 0.695, 0.412, 1.343, 1.205, 0.161, 0.131);
@@ -929,7 +1057,6 @@ function makeInterior(room, decor = {}) {
     box(upholstery, 0, 0.823, -0.357, 2.49, 1.052, 0.389, 0.193);
     for (const a of [-1, 1]) {
       seat(a * 0.484, 0.585, 0.19);
-      block(a * 0.563, 0, 0.675);
       for (const b of [-1, 1])
         oval(pine, a * 0.922, 0.106, b * 0.34, 0.105, 0.118, 0.103);
       box(upholstery, 0.501 * a, 0.478, 0.144, 0.993, 0.215, 0.858, 0.104);
@@ -962,7 +1089,6 @@ function makeInterior(room, decor = {}) {
   }
   function gramophone() {
     target("record", 0, 0.942);
-    block(0, 0, 0.668);
     stand(1.241, 0.793, 0.879, upholstery, 2);
     box(cocoa, 0, 0.901, 0, 1.022, 0.222, 0.781, 0.069);
     mobile(
@@ -1025,7 +1151,6 @@ function makeInterior(room, decor = {}) {
     for (const a of [-1, 1]) {
       seat(a * 0.448, 0.647, 0.019);
       for (const b of [-1, 1]) {
-        block(a * 0.563, b * 0.561, 0.639);
         rod(
           pine,
           [a * 0.957, 0.031, b * 1.062],
@@ -1059,7 +1184,6 @@ function makeInterior(room, decor = {}) {
   }
   function cabinet() {
     target("wardrobe", 0, 1.212);
-    block(0, 0, 0.762);
     stand(1.534, 2.397, 1.001, accent);
     for (const a of [-1, 1]) {
       box(upholstery, a * 0.354, 1.364, 0.493, 0.668, 1.789, 0.096);
@@ -1074,7 +1198,6 @@ function makeInterior(room, decor = {}) {
   }
   function bookcase() {
     target("books", 0, 0.966);
-    block(0, 0, 0.758);
     stand(1.771, 0.49, 0.856, upholstery, 1);
     box(accent, 0, 1.652, -0.244, 1.683, 2.381, 0.152, 0.093);
     for (const a of [-1, 1])
@@ -1088,7 +1211,6 @@ function makeInterior(room, decor = {}) {
   }
   function desk(album = false) {
     target(album ? "album" : "desk", 0, 0.932);
-    block(0, 0, 0.739);
     grounding(0, 0, 1.087, 0.615);
     for (const a of [-1, 1])
       for (const b of [-1, 1]) {
@@ -1134,7 +1256,6 @@ function makeInterior(room, decor = {}) {
   }
   function easel() {
     target("easel", 0, 1.083);
-    block(0, 0, 0.678);
     grounding(0, 0, 0.796, 0.626);
     for (const a of [-1, 1])
       rod(pine, [a * 0.518, 0.022, 0.28], [a * 0.223, 2.099, -0.187], 0.053);
@@ -1153,7 +1274,6 @@ function makeInterior(room, decor = {}) {
   }
   function telescope() {
     target("telescope", 0, 1.116);
-    block(0, 0, 0.742);
     grounding(0, 0, 0.871, 0.616);
     for (let j = 0; j < 3; j++) {
       const a = (turn * j) / 3 + PI;
@@ -1188,7 +1308,6 @@ function makeInterior(room, decor = {}) {
   }
   function trunk() {
     target("trunk", 0, 1.063);
-    block(0, 0, 0.761);
     grounding(0, 0, 0.961, 0.526);
     box(caramel, 0, 0.353, 0, 1.514, 0.653, 0.91, 0.08);
     box(pine, 0, 0.657, 0, 1.565, 0.138, 0.96, 0.069);
@@ -1205,7 +1324,6 @@ function makeInterior(room, decor = {}) {
   }
   function seed() {
     target("launch", 0, 1.1);
-    block(0, 0, 0.683);
     grounding(0, 0, 0.853, 0.693);
     disc(caramel, 0, 0.142, 0, 0.529, 0.271);
     ring(honey, 0, 0.262, 0, 0.502, 0.04, true);
@@ -1259,7 +1377,6 @@ function makeInterior(room, decor = {}) {
     box(pine, 0, 0.537, 0, 1.754, 0.119, 0.786);
     box(cocoa, 0, 0.599, 0, 1.549, 0.068, 0.62);
     grounding(0, 0, 0.989, 0.536);
-    block(0, 0, 0.716);
     for (let i = -3; i <= 3; i++) {
       const x = 0.211 * i,
         h = 0.94 + 0.161 * sin(i * 1.7);
@@ -1269,60 +1386,84 @@ function makeInterior(room, decor = {}) {
     }
   }
   if (room === "kitchen") {
-    bay(-1, range);
-    bay(1, pantry);
-    at(0, 0, moved ? -0.679 : -0.259, () => {
-      target("table", 0, 1.281);
-      block(0, 0, 0.93);
-      grounding(0, 0, 1.217, 0.839, 0.037);
-      rod(caramel, [0, 0.104, 0], [0, 0.721, 0], 0.137, 0.119);
-      oval(pine, 0, 0.106, 0, 0.445, 0.11, 0.342);
-      oval(caramel, 0, 0.258, 0, 0.211, 0.167, 0.195);
-      disc(caramel, 0, 0.78, 0, 1.082, 0.141, 0.724);
-      ring(pine, 0, 0.751, 0, 1.069, 0.037, true, 1, 0.665);
-      disc(cream, 0, 0.853, 0, 1.069, 0.028, 0.716);
-      ring(rose, 0, 0.866, 0, 0.984, 0.019, true, 1, 0.663);
-      at(0, 0.868, 0, breakfast);
-    });
+    piece("range", range, 1, 0.78);
+    piece("pantry", pantry, 1, 0.85);
+    piece(
+      "dining",
+      () => {
+        target("table", 0, 1.281);
+        grounding(0, 0, 1.217, 0.839, 0.037);
+        rod(caramel, [0, 0.104, 0], [0, 0.721, 0], 0.137, 0.119);
+        oval(pine, 0, 0.106, 0, 0.445, 0.11, 0.342);
+        oval(caramel, 0, 0.258, 0, 0.211, 0.167, 0.195);
+        disc(caramel, 0, 0.78, 0, 1.082, 0.141, 0.724);
+        ring(pine, 0, 0.751, 0, 1.069, 0.037, true, 1, 0.665);
+        disc(cream, 0, 0.853, 0, 1.069, 0.028, 0.716);
+        ring(rose, 0, 0.866, 0, 0.984, 0.019, true, 1, 0.663);
+        at(0, 0.868, 0, breakfast);
+      },
+      0.89,
+      1,
+    );
   } else if (room === "lounge") {
-    bay(-1, hearth);
-    bay(0, settee);
-    bay(1, gramophone);
-  } else if (room === "bedroom") {
-    at(-2.358 * mirror, 0, moved ? -0.695 : -1.347, bed);
-    at(-0.589 * mirror, 0, moved ? -1.136 : -1.989, () => {
-      target("bedside", 0, 0.879);
-      block(0, 0, 0.516);
-      stand(1.061, 0.759, 0.758, upholstery, 2);
-      lampShade(-0.238, 0.759, -0.046);
-      at(
-        0.199,
-        0.78,
-        0.073,
-        () => {
-          box(cream, 0, 0, 0, 0.327, 0.207, 0.04);
-          heart(0, 0, 0.024, 0.044);
-        },
-        0.061,
-        -PI / 2,
-      );
+    piece("fire", hearth, 0.96, 0.8);
+    piece("sofa", settee, 1, 0.8);
+    piece("music", gramophone, 1, 0.89);
+    piece("tea", () => {
+      grounding(0, 0, 1.05, 0.53);
+      for (const x of [-0.7, 0.7])
+        for (const z of [-0.27, 0.27]) {
+          rod(pine, [x, 0.063, z], [x, 0.51, z], 0.085, 0.11);
+          oval(caramel, x, 0.093, z, 0.105, 0.088, 0.105);
+        }
+      box(pine, 0, 0.444, 0, 1.76, 0.154, 0.789, 0.068);
+      box(caramel, 0, 0.512, 0, 1.906, 0.132, 0.934, 0.063);
+      box(cream, 0, 0.576, 0, 1.8, 0.025, 0.851, 0.012);
+      for (let i = -5; i <= 5; i++)
+        oval(rose, i * 0.158, 0.592, 0.39, 0.031, 0.004, 0.014);
     });
-    bay(1, cabinet);
+    piece("pot", () => teapot(0, 0, 0), 0.67, 0.67, 0.67);
+    piece("flowers", () => bouquet(0, 0, 0, 0.63));
+    piece("cup", () => drink(0, 0, 0, rose));
+  } else if (room === "bedroom") {
+    piece("bed", bed, 1.13, 0.79);
+    piece(
+      "night",
+      () => {
+        target("bedside", 0, 0.879);
+        stand(1.061, 0.759, 0.758, upholstery, 2);
+        lampShade(-0.238, 0.759, -0.046);
+        at(
+          0.199,
+          0.78,
+          0.073,
+          () => {
+            box(cream, 0, 0, 0, 0.327, 0.207, 0.04);
+            heart(0, 0, 0.024, 0.044);
+          },
+          0.061,
+          -PI / 2,
+        );
+      },
+      0.82,
+      0.9,
+    );
+    piece("cabinet", cabinet, 1, 0.76);
   } else if (room === "library") {
-    bay(-1, bookcase);
-    bay(0, () => desk());
-    bay(1, easel);
+    piece("case", bookcase, 1, 0.89);
+    piece("writing", () => desk(), 1, 0.89);
+    piece("art", easel, 1, 0.8);
   } else if (room === "attic") {
-    bay(-1, trunk);
-    bay(0, telescope);
-    bay(1, () => desk(true));
+    piece("chest", trunk, 1, 0.78);
+    piece("scope", telescope, 1, 0.58);
+    piece("album", () => desk(true), 1, 0.89);
     for (const a of [-1, 1]) {
       rod(pine, [4.162 * a, 2.095, -2.628], [1.849 * a, 3.713, -2.628], 0.111);
       rod(pine, [4.162 * a, 2.095, -2.771], [1.849 * a, 3.713, -2.771], 0.111);
     }
-  } else {
-    bay(-1, seed);
-    bay(1, planter);
+  } else if (room === "balcony") {
+    piece("basket", seed, 1, 0.75);
+    piece("pots", planter);
     target("stars", 0, -1.944);
     for (let i = 0; i < 5; i++) {
       const y = 1.484 + 0.328 * sin(i * 2.27);
@@ -1337,48 +1478,118 @@ function makeInterior(room, decor = {}) {
       heart(x, y, -2.886, 0.112, lamp);
       rod(honey, [x, 1.013, -2.886], [x, y, -2.886], 0.015);
     }
-  }
-  // Flower boxes on the cutaway wall frame the threshold. The low front
-  // rail and the two steps leave the carpet and players unobstructed.
-  for (const a of [-1, 1]) {
-    const x = 3.849 * a;
-    at(
-      x,
-      1.056,
-      0.839,
-      () => {
-        box(caramel, 0, 0.084, 0, 0.349, 0.221, 1.196, 0.059);
-        box(cream, 0, 0.177, 0, 0.398, 0.086, 1.261);
-        for (let i = -2; i <= 2; i++) {
-          leafPair(0, 0.196, i * 0.237, 0.116);
-          daisy(
-            0,
-            0.35 + 0.068 * cos(i * 3),
-            i * 0.237,
-            0.147,
-            i % 2 ? rose : cream,
-          );
+  } else if (room === "yard") {
+    piece("bench", () => {
+      grounding(0, 0, 1.06, 0.54);
+      for (const s of [-1, 1]) {
+        for (const z of [-0.29, 0.29])
+          box(pine, s * 0.734, 0.234, z, 0.138, 0.482, 0.138, 0.049);
+        box(teal, s * 0.734, 0.71, -0.336, 0.143, 0.681, 0.138, 0.042);
+        oval(honey, s * 0.734, 1.067, -0.336, 0.098, 0.098, 0.098);
+      }
+      box(teal, 0, 0.833, -0.329, 1.681, 0.277, 0.131, 0.055);
+      box(caramel, 0, 0.493, 0, 1.901, 0.111, 0.817, 0.055);
+      box(upholstery, 0, 0.589, 0.041, 1.749, 0.173, 0.628, 0.084);
+      daisy(0, 0.851, -0.237, 0.125);
+    });
+    piece("pots", planter);
+    for (let i = 0; i < 3; i++) {
+      piece("fence" + i, () => {
+        for (const y of [0.23, 0.59])
+          box(pine, 0, y, 0, 2, 0.119, 0.099, 0.037);
+        for (let j = 0; j < 5; j++) {
+          const x = (j - 2) * 0.4,
+            h = 0.782 + 0.077 * cos((j * PI) / 2);
+          box(cream, x, h / 2, 0.081, 0.272, h, 0.14, 0.069);
+          oval(cream, x, h - 0.049, 0.081, 0.136, 0.112, 0.069);
+          oval(brass, x, 0.575, 0.15, 0.029, 0.029, 0.012);
         }
-      },
-      -0.65 * a,
-    );
-    for (const s of [-1, 1])
-      rod(
-        pine,
-        [4.069 * a, 0.593, 0.839 + s * 0.301],
-        [(3.849 - s * 0.192) * a, 1.066, 0.839 + s * 0.251],
-        0.044,
-      );
-    box(pine, a * 2.588, 0.078, 3.19, 3.061, 0.172, 0.181, 0.076);
+        daisy(0, 0.401, 0.168, 0.104, rose);
+      });
+      piece("path" + i, () => {
+        box(0xc59367, 0, 0.015, 0, 0.987, 0.066, 0.991, 0.031);
+        for (let j = 0; j < 4; j++)
+          box(
+            [0xe5bc8a, 0xdaa776, 0xf0cd9d][(i + j) % 3],
+            ((j % 2) - 0.5) * 0.489,
+            0.049,
+            (Math.floor(j / 2) - 0.5) * 0.489,
+            0.473,
+            0.111,
+            0.459,
+            0.054,
+          );
+      });
+      piece("bloom" + i, () => {
+        grounding(0, 0, 0.48, 0.374);
+        for (let j = 0; j < 5; j++) {
+          const a = i + j * 2.39,
+            x = 0.27 * sin(a),
+            z = 0.256 * cos(a),
+            h = 0.39 + 0.115 * cos(i + j);
+          rod(leaf, [x, 0, z], [x, h, z], 0.024);
+          leafPair(x, h * 0.48, z, 0.114);
+          daisy(x, h, z, 0.129, [cream, rose, honey][(i + j) % 3]);
+        }
+      });
+    }
   }
-  box(caramel, 0, 0.012, 3.095, 2.149, 0.058, 0.332, 0.028);
-  box(pine, 0, -0.164, 3.438, 2.213, 0.152, 0.362, 0.069);
-  box(caramel, 0, -0.268, 3.648, 2.439, 0.15, 0.365, 0.071);
-  box(accent, 0, 0.033, 2.778, 1.603, 0.033, 0.411);
-  for (const a of [-1, 1])
-    box(cream, 0.669 * a, 0.049, 2.778, 0.029, 0.012, 0.399);
-  at(0, 0.054, 2.778, () => daisy(0, 0, 0, 0.159), 0, -PI / 2);
-
+  if (room !== "landing")
+    piece("lamp", () => {
+      grounding(0, 0, 0.394, 0.326);
+      oval(pine, 0, 0.088, 0, 0.29, 0.097, 0.29);
+      rod(caramel, [0, 0.1, 0], [0, 1.032, 0], 0.083, 0.057);
+      for (const y of [0.228, 0.914]) oval(honey, 0, y, 0, 0.11, 0.08, 0.11);
+      lampShade(0, 1.03, 0);
+    });
+  if (room !== "yard" && room !== "landing") {
+    piece("plant", () => {
+      grounding(0, 0, 0.434, 0.397);
+      bouquet(0, 0.017, 0, 1.32);
+    });
+    // Flower boxes on the cutaway wall frame the threshold. The low front
+    // rail and the two steps leave the carpet and players unobstructed.
+    for (const a of [-1, 1]) {
+      if (a === -roomPlan.side(room)) continue;
+      const x = 3.849 * a;
+      at(
+        x,
+        1.056,
+        0.839,
+        () => {
+          box(caramel, 0, 0.084, 0, 0.349, 0.221, 1.196, 0.059);
+          box(cream, 0, 0.177, 0, 0.398, 0.086, 1.261);
+          for (let i = -2; i <= 2; i++) {
+            leafPair(0, 0.196, i * 0.237, 0.116);
+            daisy(
+              0,
+              0.35 + 0.068 * cos(i * 3),
+              i * 0.237,
+              0.147,
+              i % 2 ? rose : cream,
+            );
+          }
+        },
+        -0.65 * a,
+      );
+      for (const s of [-1, 1])
+        rod(
+          pine,
+          [4.069 * a, 0.593, 0.839 + s * 0.301],
+          [(3.849 - s * 0.192) * a, 1.066, 0.839 + s * 0.251],
+          0.044,
+        );
+      box(pine, a * 2.588, 0.078, 3.19, 3.061, 0.172, 0.181, 0.076);
+    }
+    box(caramel, 0, 0.012, 3.095, 2.149, 0.058, 0.332, 0.028);
+    box(pine, 0, -0.164, 3.438, 2.213, 0.152, 0.362, 0.069);
+    box(caramel, 0, -0.268, 3.648, 2.439, 0.15, 0.365, 0.071);
+    box(accent, 0, 0.033, 2.778, 1.603, 0.033, 0.411);
+    for (const a of [-1, 1])
+      box(cream, 0.669 * a, 0.049, 2.778, 0.029, 0.012, 0.399);
+    at(0, 0.054, 2.778, () => daisy(0, 0, 0, 0.159), 0, -PI / 2);
+  }
+  if (room !== "landing") arrange(roomPlan.layout(room, decor));
   for (const { parent, material, p, n, c, i } of bins.values()) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
@@ -1410,5 +1621,16 @@ function makeInterior(room, decor = {}) {
     callbacks.length = 0;
     root.clear();
   }
-  return { root, spots, blocks, seats, move, dispose };
+  return {
+    root,
+    spots,
+    blocked,
+    seats,
+    seatAngles,
+    pieces,
+    arrange,
+    preview: (id, at) => position(id, at, true),
+    move,
+    dispose,
+  };
 }

@@ -187,6 +187,7 @@ function focusGuest() {
 function removeGuest(id) {
   const g = guests.get(id);
   if (!g) return;
+  arranger.release(id);
   guests.delete(id);
   g.destroy();
   g.model.root.visible = false;
@@ -246,6 +247,7 @@ function describe(id = peer.id, name = nickname, mamma = me === mammaModel) {
 function onPacket(id, d) {
   const guest = guests.get(id);
   if (!guest) return;
+  if (d.kind === "arrange") return arranger.receive(id, d);
   if (d.kind === "household") {
     diary.incoming();
     return;
@@ -349,6 +351,7 @@ function connect(c) {
           kind: "welcome",
           roster,
           pads: lilies.snapshot(),
+          plans: arranger.snapshot(),
           ...(activeValley && { proof: activeValley.proof.slice(32) }),
         });
         broadcast(describe(id, g.name, g.mamma), id);
@@ -377,6 +380,7 @@ function connect(c) {
         clearTimeout(deadline);
         arrivalSlot = d.roster.length;
         lilies.receive(d.pads, true);
+        arranger.restore(d.plans);
         // Data and media use separate transports. Start calls only after
         // both ends have installed the other player's locket and audio node.
         d.roster.forEach(addGuest);

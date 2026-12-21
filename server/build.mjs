@@ -35,7 +35,13 @@ const files = readdirSync(root).filter(
 );
 for (const dir of ["art", "vendor"])
   for (const name of readdirSync(join(root, dir))) files.push(dir + "/" + name);
-const assets = {};
+const assets = {
+  "/server/plan.js": [
+    "text/javascript",
+    readFileSync("server/plan.js", "utf8"),
+    false,
+  ],
+};
 for (const name of files) {
   const suffix = extname(name);
   if (!types[suffix] && !name.endsWith("-LICENSE")) continue;

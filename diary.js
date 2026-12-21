@@ -122,6 +122,7 @@ const diary = (() => {
   }
   function write(kind, text, anchor = "", image) {
     let { x, z } = me.root.position;
+    if (life.room) x = clamp(x - life.originX, -4, 4);
     if (kind === "bottle") {
       if (life.room || abs(x) > 90) x = 3;
       z = river(x);
@@ -140,6 +141,14 @@ const diary = (() => {
   return {
     reset,
     incoming,
+    importPlans(plans) {
+      if (current) return;
+      for (const area of Object.keys(roomPlan.definitions)) {
+        if (roomPlan.valid(area, plans[area]))
+          decor["plan." + area] = plans[area];
+      }
+      changed();
+    },
     save,
     photo,
     write,

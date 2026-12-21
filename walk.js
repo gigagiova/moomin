@@ -50,6 +50,7 @@ function valid(x, z, afloat = false) {
   )
     return false;
   return (
+    !life.modelFor("yard")?.blocked(x, z) &&
     x * x + z * z < valleyRadius * valleyRadius &&
     x < shore(z) - 4 &&
     !tallAt(x, z).some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
@@ -425,7 +426,7 @@ function frame(now) {
   const turn = down("ArrowLeft") - down("ArrowRight");
   if (turn) turnView(turn * dt * 2);
   const p = me.root.position;
-  const v = life.step(walkingVelocity(), dt, t);
+  const v = life.step(arranger.active ? vec() : walkingVelocity(), dt, t);
   if (v && hintsTimer) {
     document.body.classList.add("walking");
     clearTimeout(hintsTimer);
@@ -465,7 +466,9 @@ function frame(now) {
     );
   }
   valleySounds.move(dt, life.mode ? 0 : v, night);
-  if (life.room) {
+  arranger.tick();
+  if (arranger.active) arranger.render();
+  else if (life.room) {
     shoot(life.stage, distance, 1);
   } else {
     sky.position.copy(camera.position);

@@ -103,6 +103,18 @@ with sync_playwright() as pw:
     for p in pages:
         assert abs(p.evaluate("pond.pads[0].z") - parked) < 0.01
     print("Unoccupied leaf position shared with all arrivals")
+    c.evaluate('life.travel("lounge");arranger.open();$("#turn-piece").click()')
+    for p in pages:
+        p.wait_for_function(
+            'arranger.snapshot().lounge.sofa.join() === "3,0,1"'
+        )
+    c.evaluate('$("#undo-piece").click()')
+    for p in pages:
+        p.wait_for_function(
+            'arranger.snapshot().lounge.sofa.join() === "2,1,0"'
+        )
+    c.evaluate('arranger.close();life.travel("",-.85,13.8)')
+    print("Guest furniture move and undo reached all players")
     d.evaluate("place(-62,73)")
     for p in [a, c]:
         p.wait_for_function(

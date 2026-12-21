@@ -388,3 +388,119 @@ footer.touch-only {
     display: none;
   }
 }
+
+/* The room itself is the editor. Keep tools within the canvas half of a call. */
+.arranging :is(#stick, #daypack, #floor-label, #nameplates, #hop, footer) {
+  display: none !important;
+}
+#arrange {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--safe-bottom) + 15px);
+  left: calc(var(--call-w) + var(--safe-left));
+  right: var(--safe-right);
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.arrange-tools,
+#move-hint {
+  box-shadow:
+    0 3px #ab774a,
+    0 7px 16px #163c4540;
+  background: linear-gradient(155deg, #fffeef, #fff1d2);
+  border: 2px solid #fff9db;
+}
+#move-hint {
+  font-size: clamp(12px, 3.55vw, 15px);
+  text-align: center;
+  padding: 6px 16px;
+  max-width: 94%;
+  border-radius: 20px;
+}
+#move-hint.bad {
+  color: #953d38;
+}
+.arrange-tools {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  padding: 7px;
+  gap: 6px;
+  border-radius: 26px;
+  width: min(530px, 96%);
+}
+.arrange-tools button,
+#piece {
+  min-height: 46px;
+  font:
+    900 15px Nunito,
+    system-ui,
+    sans-serif;
+  color: var(--evergreen);
+  background: #efdfb9;
+  border-radius: 18px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  touch-action: manipulation;
+}
+#piece {
+  border: 2px solid #e6d5aa;
+  background: #fffdf1;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+.arrange-tools svg {
+  width: 23px;
+  height: 23px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#undo-piece:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#finish-arrange {
+  background: linear-gradient(#509577, #33705c);
+  color: #fffbe5;
+  box-shadow: 0 2px #1c5447;
+  padding: 8px 17px;
+}
+@media (max-width: 535px), (max-height: 510px) {
+  .arrange-tools {
+    gap: 4px;
+    padding: 6px;
+  }
+  .arrange-tools button span {
+    display: none;
+  }
+  #finish-arrange {
+    padding: 8px 12px;
+  }
+  #piece {
+    font-size: 14px;
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 510px) {
+  #arrange {
+    gap: 4px;
+    bottom: calc(var(--safe-bottom) + 6px);
+  }
+  #move-hint {
+    font-size: 12px;
+    padding: 2px 12px;
+  }
+  .arrange-tools button,
+  #piece {
+    min-height: 37px;
+  }
+}
