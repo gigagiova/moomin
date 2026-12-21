@@ -1625,6 +1625,113 @@ function tailor(name) {
       [0.178, 0.002, 0],
       [0.095, -0.046, 0],
     ]);
+  } else if (name === "berry-basket" || name === "berry-bite") {
+    // Indigo fruit with a dark blossom end and a little dewy glint.
+    function blueberry(x, y, z, r, color) {
+      pearl(color, x, y, z, r, 0.96 * r, r);
+      pearl(
+        0x302963,
+        x,
+        y + 0.86 * r,
+        z - 0.32 * r,
+        0.31 * r,
+        0.12 * r,
+        0.31 * r,
+        -0.37,
+      );
+      pearl(
+        0xc9d9ff,
+        x - 0.45 * r,
+        y + 0.57 * r,
+        z - 0.66 * r,
+        0.13 * r,
+        0.16 * r,
+        0.09 * r,
+      );
+    }
+    if (name === "berry-bite") blueberry(0, 0, 0, 0.115, 0x5355bc);
+    else {
+      // Honey-coloured wicker, a folded cloth and two leaves. The entire
+      // basket shares a single mesh, even as it passes between walkers.
+      const bowl = new T.LatheGeometry(
+        [
+          [0.001, -0.123],
+          [0.174, -0.123],
+          [0.218, -0.094],
+          [0.27, 0.051],
+          [0.27, 0.072],
+          [0.23, 0.08],
+          [0.001, 0.073],
+        ].map(([r, y]) => new T.Vector2(r, y)),
+        32,
+      );
+      add(bowl, 0xc17a42);
+      for (let j = 0; j < 4; j++) {
+        const r = 0.212 + 0.016 * j;
+        piping(
+          j === 3 ? cream : 0xf0b250,
+          j === 3 ? 0.026 : 0.014,
+          around(24, (a) => [
+            r * sin(a),
+            -0.09 + j * 0.052 + 0.007 * cos(6 * a + j * PI),
+            r * cos(a),
+          ]),
+          true,
+        );
+      }
+      around(7, (a, i) =>
+        blueberry(
+          0.183 * sin(a),
+          0.108 + 0.01 * sin(4 * a),
+          0.183 * cos(a),
+          0.091,
+          [0x51489c, 0x6469c8, 0x3f57ac][i % 3],
+        ),
+      );
+      blueberry(0, 0.182, -0.03, 0.113, 0x5769ce);
+      for (const s of [-1, 1]) {
+        pearl(
+          0x639854,
+          s * 0.119,
+          0.217,
+          0.085,
+          0.058,
+          0.128,
+          0.032,
+          0,
+          -0.16,
+          -s * 0.95,
+        );
+        pearl(
+          0xf06070,
+          s * 0.062,
+          0.015,
+          -0.265,
+          0.075,
+          0.055,
+          0.041,
+          0,
+          -s * 0.21,
+          s * 0.46,
+        );
+      }
+      pearl(0xff9f9e, 0, 0.013, -0.294, 0.041, 0.041, 0.035);
+    }
+  } else if (name === "berry-heart") {
+    for (const side of [-1, 1])
+      pearl(
+        0xf45176,
+        side * 0.065,
+        0,
+        0,
+        0.113,
+        0.184,
+        0.092,
+        0,
+        0,
+        -side * 0.62,
+      );
+    pearl(0xffdfc4, -0.103, 0.107, 0.066, 0.03, 0.018, 0.019, 0, 0, 0.51);
   } else if (name === "feed") {
     for (let i = -1; i <= 1; i++)
       pearl(
@@ -1844,6 +1951,7 @@ function walker(mamma) {
   let cue = "",
     onset = 0,
     release = -1,
+    heart,
     prop;
   const rest = grips.map((g) => g.position.clone().normalize());
   const aim = vec(),
@@ -2084,7 +2192,54 @@ function walker(mamma) {
       for (let i = 0; i < 2; i++)
         legs[i].localToWorld(soles[i].set(0, -0.339, -0.062));
   }
-  function style(costume, pose, t, step) {
+  function berryHeart(progress) {
+    if (progress <= 0 || progress >= 1) return;
+    heart = fit("berry-heart", root, props);
+    heart.quaternion.copy(root.quaternion).invert().multiply(camera.quaternion);
+    heart.position.set(0, 2.19 + progress * 0.93, 0);
+    heart.translateX(0.67 + 0.09 * sin(PI * progress));
+    heart.scale.setScalar(
+      blend * smooth(progress * 5) * smooth((1 - progress) * 4),
+    );
+  }
+  function shareBerries(giver, elapsed) {
+    const receiving = cue === "takeBerries";
+    const flight = clamp((elapsed - 0.81) / 0.89, 0, 1);
+    const toss = sin(PI * flight);
+    const catchDip = receiving
+      ? sin(PI * clamp((elapsed - 1.6) / 0.42, 0, 1))
+      : 0;
+    const lift = receiving ? -0.096 * catchDip : 0.14 * toss;
+    const spread = 0.32 + (receiving ? 0.15 * (1 - flight) : 0.23 * flight);
+    for (const side of [-1, 1])
+      reach(side > 0 ? 1 : 0, side * spread, 0.98 + lift, -0.704);
+    head.rotation.x += blend * (0.17 * toss - 0.119 * catchDip);
+    head.rotation.y *= 1 - blend;
+    if (!receiving) return;
+    // The catcher owns the one visible basket. Transform the starting
+    // point into their frame so the arc also works across a slope.
+    prop = fit("berry-basket", root, props);
+    prop.position.set(0, 0.96 + lift, -0.784);
+    if (
+      flight < 1 &&
+      giver?.visible &&
+      giver.parent === root.parent &&
+      root.position.distanceToSquared(giver.position) < 17
+    ) {
+      giver.localToWorld(aim.set(0, 0.96, -0.784));
+      root.worldToLocal(aim);
+      const arc = 0.38 + 0.2 * aim.distanceTo(prop.position);
+      prop.position.lerp(aim, 1 - flight);
+      prop.position.y += 4 * flight * (1 - flight) * arc;
+    }
+    prop.rotation.y = PI * smooth(flight);
+    prop.rotation.z = 0.13 * sin(2 * PI * flight);
+    prop.scale.setScalar(
+      blend * smooth((elapsed - 0.16) / 0.32) * smooth((3.22 - elapsed) / 0.43),
+    );
+    berryHeart((elapsed - 1.69) / 1.52);
+  }
+  function style(costume, pose, t, step, giver) {
     dress(costume);
     signature.visible = !headpiece;
     if (headpiece) headpiece.visible = true;
@@ -2109,6 +2264,7 @@ function walker(mamma) {
             : 1 - smooth((t - release) * (cue === "dance" ? 4.2 : 7.5)));
     const a = blend;
     if (prop) prop.visible = false;
+    if (heart) heart.visible = false;
     prop = null;
     if (!pose && !blend) {
       cue = "";
@@ -2196,6 +2352,32 @@ function walker(mamma) {
         const side = companionSide > 0 ? 1 : -1;
         reach(side > 0 ? 1 : 0, side * 0.916, 0.982, -0.087);
         head.rotation.y -= side * 0.078 * a;
+        break;
+      }
+      case "giveBerries":
+      case "takeBerries":
+        shareBerries(giver, t - onset);
+        break;
+      case "eatBerries": {
+        const elapsed = t - onset;
+        const bite = smooth(elapsed / 0.85) * smooth((1.85 - elapsed) / 0.66);
+        reach(
+          1,
+          0.443 - 0.19 * bite,
+          0.88 + (mamma ? 0.47 : 0.31) * bite,
+          -0.56 - 0.082 * bite,
+        );
+        prop = fit("berry-bite", hand, props);
+        hand.position.copy(grips[1].position);
+        hand.quaternion.copy(arms[1].quaternion).invert();
+        hand.position.add(
+          aim.set(0, 0.123, -0.028).applyQuaternion(hand.quaternion),
+        );
+        prop.scale.setScalar(a * smooth((1.06 - elapsed) / 0.24));
+        head.rotation.x -=
+          a * (0.16 * bite + 0.042 * sin(14 * elapsed) * (1 - bite));
+        if (elapsed > 0.85 && elapsed < 1.6) blink(t, glance, true);
+        berryHeart((elapsed - 1) / 1.4);
         break;
       }
       case "dance":

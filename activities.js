@@ -622,9 +622,7 @@ const activities = (() => {
     );
     if (!g) g = nearby[0];
     if (g) {
-      hint(
-        "Ask @" + g.name + " to join you. They can accept beside their book.",
-      );
+      hint("With @" + g.name + " · They can accept beside their book.");
       if (nearby.length > 1) {
         const friends = grid();
         for (const friend of nearby)
@@ -642,6 +640,7 @@ const activities = (() => {
         ["hug", "Hug", "🤗"],
         ["kiss", "Kiss", "💗"],
         ["dance", "Dance together", "🩰"],
+        ["blueberries", "Give blueberries", "🫐"],
       ])
         button(
           menu,
@@ -649,7 +648,16 @@ const activities = (() => {
           icon,
           go(() => life.ask(g, id)),
         );
-    } else hint("Stand close to a friend to hug, kiss, dance or hold hands.");
+    } else
+      hint(
+        "Stand near a friend to give blueberries, hug, kiss, dance or hold hands.",
+      );
+    if (life.blueberries)
+      action(
+        "Eat blueberries" +
+          (life.blueberries > 1 ? " (" + life.blueberries + ")" : ""),
+        go(life.eatBlueberries),
+      );
     if (guests.size && !nearby.length)
       action(
         "Find my friends",

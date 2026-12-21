@@ -149,6 +149,34 @@ with sync_playwright() as pw:
         assert p.evaluate("me.root.position.y-ground(-75.5,-58)>.48")
         p.evaluate('life.stop();place(-.85,13.8)')
     print("Two players sat together on the new garden bench")
+    # Offer berries from one guest to a specific other guest, via the host.
+    c.evaluate("place(-1.38,13.8)")
+    d.evaluate("place(-.18,13.8)")
+    c.wait_for_function("""[...guests.values()].every(g=>g.state &&
+        !g.state.h.pose && g.model.root.position.distanceTo(me.root.position)<3.6)""",
+        timeout=6000)
+    c.locator("#open-book").click()
+    c.locator("#book-body").get_by_role("button", name="Together", exact=True).click()
+    c.get_by_role("button", name="@Walker 2", exact=True).click()
+    c.get_by_role("button", name="Give blueberries", exact=True).click()
+    d.wait_for_function("life.nearest()?.label==='Take blueberries'", timeout=6000)
+    assert a.evaluate("life.nearest()?.label!=='Take blueberries'")
+    assert d.evaluate("life.blueberries===0")
+    d.get_by_role("button", name="Take blueberries", exact=True).click()
+    assert d.evaluate("life.blueberries===1")
+    for p in pages:
+        p.wait_for_function('scene.getObjectByName("berry-basket")?.visible', timeout=6000)
+        assert p.evaluate("life.blueberries") == int(p is d)
+    assert c.evaluate("life.pose") == "giveBerries"
+    assert d.evaluate("life.pose") == "takeBerries"
+    d.wait_for_function("!life.pose", timeout=6000)
+    d.locator("#open-book").click()
+    d.locator("#book-body").get_by_role("button", name="Together", exact=True).click()
+    d.get_by_role("button", name="Eat blueberries", exact=True).click()
+    assert d.evaluate("life.blueberries===0")
+    c.wait_for_function('scene.getObjectByName("berry-bite")?.visible', timeout=5000)
+    d.wait_for_function("!life.pose", timeout=6000)
+    print("Selected guest accepted and ate blueberries, everyone saw the basket")
     # Two independent choices travel through the third player's relay.
     # The pose stays in the normal movement stream during a video call.
     for p in (c, d):

@@ -110,6 +110,8 @@ const life = (() => {
     camZ = 0,
     request,
     relation,
+    blueberries = 0,
+    berryGiver,
     contextAction,
     snap,
     nearTimer = 0,
@@ -320,6 +322,8 @@ const life = (() => {
     sittingOutside = null;
     photo = null;
     contextAction = relation = request = snap = null;
+    blueberries = 0;
+    berryGiver = null;
     landing = false;
     until = 0;
     nearTimer = 0;
@@ -378,6 +382,7 @@ const life = (() => {
     if (pose === "piano") piano.close();
     if (relation && tell) sendGesture("stop", relation.id, relation.kind);
     relation = null;
+    berryGiver = null;
     if (seat >= 0 && standing) {
       if (room) warp(standing.x, standing.z);
       else here().copy(standing);
@@ -511,9 +516,18 @@ const life = (() => {
       !me.water.hop
     );
   }
+  const gestures = {
+    hold: "hold hands",
+    kiss: "kiss",
+    dance: "dance",
+    hug: "hug",
+    blueberries: "give blueberries",
+  };
   function ask(g, kind) {
-    if (!eligible(g) || distance(g.state) > 3.6)
+    if (!Object.hasOwn(gestures, kind)) return;
+    if (!eligible(g) || guests.get(g.id) !== g || distance(g.state) > 3.6)
       return notify("Stand close to your friend first.");
+    if (relation) return notify("Finish your gesture first.");
     sendGesture("ask", g.id, kind);
     request = {
       id: g.id,
@@ -522,11 +536,9 @@ const life = (() => {
       until: performance.now() + 16000,
     };
     notify(
-      "Asked @" +
-        g.name +
-        " to " +
-        { hold: "hold hands", kiss: "kiss", dance: "dance", hug: "hug" }[kind] +
-        ".",
+      kind === "blueberries"
+        ? "You offered @" + g.name + " blueberries."
+        : "Asked @" + g.name + " to " + gestures[kind] + ".",
     );
   }
   function receive(id, d) {
@@ -534,11 +546,16 @@ const life = (() => {
       !session ||
       !peer ||
       d.to !== peer.id ||
-      !["kiss", "hold", "hug", "dance"].includes(d.gesture)
+      typeof d.gesture !== "string" ||
+      !Object.hasOwn(gestures, d.gesture)
     )
       return;
     const friend = guests.get(id);
-    if (d.action === "stop" && relation?.id === id) {
+    if (
+      d.action === "stop" &&
+      relation?.id === id &&
+      relation.kind === d.gesture
+    ) {
       stop(false);
       return;
     }
@@ -553,11 +570,9 @@ const life = (() => {
       notify(
         "@" +
           friend.name +
-          " wants to " +
-          { hold: "hold hands", kiss: "kiss", dance: "dance", hug: "hug" }[
-            d.gesture
-          ] +
-          ".",
+          (d.gesture === "blueberries"
+            ? " is offering you blueberries."
+            : " wants to " + gestures[d.gesture] + "."),
       );
       nearTimer = 0;
     }
@@ -571,12 +586,42 @@ const life = (() => {
   }
   function pair(id, kind, following) {
     const g = guests.get(id);
-    if (!eligible(g) || distance(g.state) > 4 || relation) return;
+    if (
+      !request ||
+      request.until <= performance.now() ||
+      !eligible(g) ||
+      distance(g.state) > 4 ||
+      relation
+    )
+      return;
+    if (kind === "blueberries") {
+      // An accepted gift belongs to the recipient for this walk. Movement
+      // can interrupt the animation without moving either player or losing it.
+      request = null;
+      act(following ? "takeBerries" : "giveBerries", 3.4);
+      face(g.state);
+      if (following) {
+        blueberries++;
+        berryGiver = id;
+        sendGesture("accept", id, kind);
+        notify("Blueberries from @" + g.name + " ♡ Eat them in Together.");
+      } else notify("@" + g.name + " took your blueberries ♡");
+      valleySounds.chime();
+      return;
+    }
     act(kind, kind === "kiss" ? 3 : kind === "hug" ? 4 : 0);
     request = null;
     relation = { id, kind, following };
     if (!following && kind !== "hold" && kind !== "dance") face(g.state);
     if (following) sendGesture("accept", id, kind);
+  }
+  function eatBlueberries() {
+    if (!blueberries) return;
+    if (mode || me.water.swim || me.water.hop || me.water.pad || seat >= 0)
+      return notify("Stand on dry land for a snack.");
+    if (relation) return notify("Finish your gesture first.");
+    blueberries--;
+    act("eatBerries", 2.5);
   }
   function face(p) {
     me.root.rotation.y = Math.atan2(here().x - p.x, here().z - p.z);
@@ -801,7 +846,17 @@ const life = (() => {
   function step(move, dt, t) {
     // A host can spend the whole walk inside while a friend steers a lily.
     if (room || mode) lilies.move(move, dt);
-    if (request && request.until < performance.now()) request = null;
+    if (request) {
+      const friend = guests.get(request.id);
+      if (
+        request.until <= performance.now() ||
+        !eligible(friend) ||
+        distance(friend.state) > 4
+      ) {
+        request = null;
+        nearTimer = 0;
+      }
+    }
     if (until && t >= until) stop();
     const p = here(),
       root = me.root;
@@ -1004,11 +1059,18 @@ const life = (() => {
   }
   function animation(player, h, t, speed, step) {
     const kind = h?.pose;
+    const giver =
+      kind === "takeBerries"
+        ? h.berryGiver === peer?.id
+          ? me
+          : guests.get(h.berryGiver)?.model
+        : null;
     player.style(
       h?.costume || {},
       kind === "picnic" ? "sit" : kind || "",
       t,
       step,
+      giver?.root,
     );
     const item =
       kind === "fly"
@@ -1052,7 +1114,7 @@ const life = (() => {
         accessories.delete(player);
       }
     if (pose === "dance" && ballet.tick(t)) version++;
-    animation(me, { pose, costume, seat }, t, v, ballet.current);
+    animation(me, { pose, costume, seat, berryGiver }, t, v, ballet.current);
     for (const g of guests.values())
       if (g.state && g.model.root.visible)
         animation(g.model, g.state.h, t, g.state.s, g.dance);
@@ -1077,6 +1139,11 @@ const life = (() => {
       typeof d === "object" &&
       (d.ballet === undefined ||
         (d.pose === "dance" && ballet.valid(d.ballet))) &&
+      (d.pose === "takeBerries"
+        ? typeof d.berryGiver === "string" &&
+          d.berryGiver.length > 0 &&
+          d.berryGiver.length <= 128
+        : d.berryGiver === undefined) &&
       typeof d.room === "string" &&
       (d.room === "" || Object.hasOwn(rooms, d.room)) &&
       ["", "fly", "row", "tower"].includes(d.mode) &&
@@ -1095,6 +1162,9 @@ const life = (() => {
         "fly",
         "row",
         "eat",
+        "giveBerries",
+        "takeBerries",
+        "eatBerries",
         "paint",
         "piano",
       ].includes(d.pose) &&
@@ -1127,6 +1197,7 @@ const life = (() => {
       costume,
       ...(mode === "tower" && { stair }),
       ...(pose === "dance" && ballet.packet()),
+      ...(pose === "takeBerries" && { berryGiver }),
     };
   }
   function capture(fn) {
@@ -1303,6 +1374,8 @@ const life = (() => {
         autoClimb ? "Pause climb" : "Climb to the top",
       );
     }
+    if (request && !request.waiting && request.kind === "blueberries")
+      return action("pair", request, "Take blueberries");
     if (!room && !mode && distance(beaconSite.point(3.2)) < 1.38)
       return action("tower");
     if (request && !request.waiting)
@@ -1450,7 +1523,9 @@ const life = (() => {
         }
         return;
       case "pair":
-        return pair(subject.id, subject.kind, true);
+        if (subject === request && request && !request.waiting)
+          return pair(subject.id, subject.kind, true);
+        return;
       case "untie":
       case "stand":
       case "cancel":
@@ -1573,6 +1648,10 @@ const life = (() => {
     fly,
     row,
     ask,
+    eatBlueberries,
+    get blueberries() {
+      return blueberries;
+    },
     receive,
     putOn,
     growth,

@@ -208,6 +208,47 @@ test("walk, open the book, visit each room, use furniture, return and take fligh
   step('life.travel("attic");end()');
   assert.equal(run("life.room"), "");
 });
+test("blueberries are a targeted, one-tap gift that lasts for this walk", (t) => {
+  const { run, step, $, click } = game(t);
+  step(`life.travel("lounge");
+    addGuest({name:"Lily",mamma:true,id:"friend"});
+    const lilyState={x:.8,z:1.88,s:0,time:cycle(),r:0,h:life.packet()};
+    onPacket("friend",lilyState);
+    const berryOffer={kind:"gesture",to:peer.id,gesture:"blueberries",action:"ask"};
+    onPacket("friend",{...berryOffer,to:"another-player"})`);
+  assert.notEqual($("#interact").textContent, "Take blueberries");
+  step('onPacket("friend",berryOffer)');
+  assert.equal($("#interact").textContent, "Take blueberries");
+  assert.equal(run("life.blueberries"), 0);
+  run("const berryInvite=life.nearest()");
+  $("#interact").click();
+  assert.equal(run("life.pose"), "takeBerries");
+  assert.equal(run("life.packet().berryGiver"), "friend");
+  assert.equal(run("life.validPacket(life.packet())"), true);
+  assert.equal(
+    run("life.validPacket({...life.packet(),berryGiver:null})"),
+    false,
+  );
+  step("life.use(berryInvite);life.stop();life.travel()");
+  assert.equal(run("life.blueberries"), 1);
+  assert.equal(run("life.packet().berryGiver"), undefined);
+  run("activities.together()");
+  click("Eat blueberries");
+  assert.equal(run("life.pose"), "eatBerries");
+  assert.equal(run("life.blueberries"), 0);
+  step("life.stop();life.eatBlueberries()");
+  assert.equal(run("life.pose"), "");
+  step(
+    'life.travel("lounge");onPacket("friend",lilyState);onPacket("friend",berryOffer)',
+  );
+  step('const staleOffer=life.nearest();onPacket("friend",{...lilyState,x:9})');
+  step('onPacket("friend",lilyState);life.use(staleOffer)');
+  assert.equal(run("life.blueberries"), 0);
+  step('onPacket("friend",berryOffer);life.use(life.nearest())');
+  assert.equal(run("life.blueberries"), 1);
+  step("end()");
+  assert.equal(run("life.blueberries"), 0);
+});
 test("the other walker can steer a lily while the host is inside, visit together and accept a gesture", (t) => {
   const { run, step, $, click } = game(t);
   step(
