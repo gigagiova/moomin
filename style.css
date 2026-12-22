@@ -46,18 +46,6 @@ body {
   background: #85bdec;
   user-select: none;
 }
-/* The artwork fills the screen. Give iOS's white icons contrast over the sky. */
-@media (display-mode: standalone) {
-  body::after {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: calc(var(--safe-top) * 1.6);
-    z-index: 3;
-    pointer-events: none;
-    background: linear-gradient(#142b397a, transparent);
-  }
-}
 [hidden] {
   display: none !important;
 }

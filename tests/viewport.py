@@ -128,20 +128,25 @@ with sync_playwright() as pw:
     page.wait_for_function("innerHeight === 852", polling=50)
     page.evaluate("canvas.style.background = '#e4c365'")
     capture = base64.b64encode(page.screenshot()).decode()
-    last_row = page.evaluate(
+    # Neither a status-bar tint nor a gap at the bottom should change
+    # the colour of the canvas at the two screen edges.
+    edges = page.evaluate(
         """async png => {
         const image = new Image()
         image.src = 'data:image/png;base64,' + png
         await image.decode()
         const ctx = document.createElement('canvas').getContext('2d')
-        ctx.drawImage(image, 0, -851)
-        const pixel = ctx.getImageData(90, 0, 1, 1).data
-        return [image.width, image.height, ...pixel]
+        const pixel = y => {
+            ctx.drawImage(image, 0, -y)
+            return Array.from(ctx.getImageData(90, 0, 1, 1).data)
+        }
+        return [image.width, image.height, pixel(0), pixel(image.height - 1)]
     }""",
         capture,
     )
-    assert last_row == [393, 852, 228, 195, 101, 255], last_row
-    print("The canvas paints the final screen row after the window expands")
+    gold = [228, 195, 101, 255]
+    assert edges == [393, 852, gold, gold], edges
+    print("Canvas colour reaches the first and last screen rows unchanged")
 
     # Rotate both ways so WebKit also refreshes the layout viewport.
     page.evaluate(
