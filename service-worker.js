@@ -16,10 +16,10 @@ self.addEventListener("fetch", (event) => {
           `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Moomin space</title>
     <style>body{display:grid;place-items:center;min-height:100dvh;margin:0;
     font:600 1rem/1.5 system-ui;text-align:center;color:#fff7e0;background:#264d42}
+    body::before{content:"";position:fixed;inset:0 0 auto;height:12px;background:#264d42;pointer-events:none}
     main{max-width:22em;padding:1.75rem;
     padding-block:max(1.75rem,env(safe-area-inset-top)) max(1.75rem,env(safe-area-inset-bottom))}
     h1{font:900 2.2rem Georgia,serif}

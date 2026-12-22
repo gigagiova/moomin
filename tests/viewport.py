@@ -1,4 +1,4 @@
-"""Reproduce the missing status-bar height in an installed iPhone game."""
+"""Exercise both the standard and the older translucent iPhone status bar."""
 
 import base64
 import os
@@ -108,6 +108,29 @@ with sync_playwright() as pw:
     print(
         "Full document, keyboard dismissal, joystick edge tap, hop and partner label passed"
     )
+
+    # A standard Home Screen status bar already occupies its own space. Even
+    # a gap smaller than the bottom inset must not stretch the game past it.
+    page.evaluate("""() => {
+        document.documentElement.style.setProperty("--safe-top","0px")
+        resize()
+    }""")
+    check(393, 793)
+    check_controls(793, 34)
+    assert page.locator("nav").bounding_box()["y"] == 10
+    page.evaluate("""() => {
+        Object.defineProperty(screen, "height", {value: innerHeight + 24, configurable: true})
+        resize()
+    }""")
+    check(393, 793)
+    check_controls(793, 34)
+    page.evaluate("""() => {
+        delete screen.height
+        document.documentElement.style.setProperty("--safe-top","59px")
+        resize()
+    }""")
+    check(393, 852)
+    print("Standard status bar leaves the canvas and joystick inside the viewport")
 
     # A regular browser tab with the same dimensions must fit its own window.
     page.evaluate(

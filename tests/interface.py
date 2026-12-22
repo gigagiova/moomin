@@ -99,6 +99,20 @@ with sync_playwright() as pw:
     js = page.evaluate
     js("renderer.render = () => {}; document.fonts.ready")
 
+    # Playwright emulates phone input, but the window is still a browser tab.
+    # Activate the installed stylesheet and check WebKit's top-edge cue.
+    assert js("""() => {
+        const sheet = document.querySelector('link[href="style.css"]').sheet;
+        const rule = [...sheet.cssRules].find(r => r.conditionText === "(display-mode: standalone)");
+        rule.media.mediaText = "all";
+        const edge = document.getElementById("status-edge");
+        const box = edge.getBoundingClientRect(), css = getComputedStyle(edge);
+        return css.position === "fixed" && box.top === 0 && box.width === innerWidth &&
+          box.height > 10 && css.pointerEvents === "none" && !edge.textContent &&
+          css.backgroundClip === "text" && css.backgroundColor === "rgb(226, 227, 237)" &&
+          document.elementFromPoint(innerWidth / 2, 4) !== edge;
+    }""")
+
     def check(selector, name):
         for w, h, top, side, bottom in screens:
             page.set_viewport_size(dict(width=w, height=h))

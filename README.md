@@ -10,7 +10,7 @@ A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in
 
 Open the [game link](https://moomin-space.orange-sole-6240.chatgpt.site/) on each phone. In Safari on iPhone, tap **Share → Add to Home Screen → Add**. In Chrome on Android, tap **Add to Home Screen** in the lobby and follow the prompt or the instructions. Open the new icon **before** creating a valley or accepting a link. Some phones keep the browser and Home Screen app separate.
 
-On iPhone, leave **Open as Web App** on if Safari shows that option. The lobby and valley extend behind the clock and battery icons, which iOS keeps visible. If an older installation still shows a solid strip, close the app from the app switcher and reopen it from the Home Screen.
+On iPhone, leave **Open as Web App** on if Safari shows that option. The game fills the space iOS makes available. iOS can reserve a solid strip for the clock and battery, with a colour taken from the scene. Existing icons can retain the older translucent style. If you see a blur, check for an iOS update and reopen the game. Keep your icon and app data to preserve your valley access.
 
 ## Your valleys
 

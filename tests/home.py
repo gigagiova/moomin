@@ -18,7 +18,7 @@ def check_iphone_metadata(page):
 
     assert "viewport-fit=cover" in content("viewport")
     assert content("apple-mobile-web-app-capable") == "yes"
-    assert content("apple-mobile-web-app-status-bar-style") == "black-translucent"
+    assert not page.locator('meta[name="apple-mobile-web-app-status-bar-style"]').count()
 
 
 with sync_playwright() as pw:

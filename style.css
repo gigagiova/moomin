@@ -46,6 +46,34 @@ body {
   background: #85bdec;
   user-select: none;
 }
+/* WebKit samples a fixed box at the top centre to colour the system bar.
+   The empty text clip leaves the artwork and the canvas fully visible. */
+@media (display-mode: standalone) {
+  @supports (background-clip: text) {
+    #status-edge {
+      position: fixed;
+      inset: 0 0 auto;
+      height: 12px;
+      z-index: 20;
+      pointer-events: none;
+      background-color: inherit;
+      -webkit-background-clip: text;
+      background-clip: text;
+    }
+    body.evening {
+      background-color: #34407c;
+    }
+    body.inside-home {
+      background-color: #356456;
+    }
+    body.talking {
+      background-color: var(--evergreen);
+    }
+    body:has(> #entrance:not([hidden])) {
+      background-color: #e2e3ed;
+    }
+  }
+}
 [hidden] {
   display: none !important;
 }

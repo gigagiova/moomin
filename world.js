@@ -35,12 +35,12 @@ function resize() {
   for (const edge of ["top", "right", "bottom", "left"])
     safeArea[edge] = parseFloat(layout.getPropertyValue("--safe-" + edge)) || 0;
 
-  // The installed iPhone app may subtract the status bar from the layout
-  // or visual viewport even though the scene starts behind the clock.
-  // Extend the document for painting, but keep hit targets on screen.
+  // Older translucent installs can report a short viewport even when the
+  // scene starts behind the clock. With the standard iOS bar the top inset
+  // is zero and the shorter viewport is the actual available space.
   let minimum = "",
     covered = 0;
-  if (navigator.standalone) {
+  if (navigator.standalone && safeArea.top > 0) {
     const w = root.clientWidth,
       h = root.clientHeight;
     // Some iOS versions keep screen.width in portrait on rotation.
