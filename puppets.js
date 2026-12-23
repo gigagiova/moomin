@@ -1193,7 +1193,23 @@ function tailor(name) {
   const cream = 0xffefbf,
     butter = 0xffb637,
     moss = 0x488b56;
-  if (name === "beret") {
+  if (name === "rose-skate" || name === "pine-skate") {
+    const boot = name === "rose-skate" ? 0xc13e56 : 0x206478;
+    pearl(boot, 0, -0.337, -0.062, 0.19, 0.138, 0.263);
+    pearl(boot, 0, -0.254, -0.006, 0.186, 0.144, 0.195);
+    pearl(cream, 0, -0.174, 0, 0.202, 0.068, 0.209);
+    for (const s of [-1, 1]) {
+      pearl(butter, 0, -0.481, -0.053 + s * 0.121, 0.04, 0.064, 0.037);
+      pearl(cream, 0, -0.238, -0.204, 0.091, 0.017, 0.022, 0, 0, s * 0.48);
+    }
+    piping(0xd0f5ff, 0.024, [
+      [0, -0.43, -0.301],
+      [0, -0.533, -0.218],
+      [0, -0.543, -0.048],
+      [0, -0.535, 0.126],
+      [0, -0.509, 0.162],
+    ]);
+  } else if (name === "beret") {
     // Full slouchy cap with a pinched seam and a tiny sprig of leaves.
     const cap = new T.SphereGeometry(1, 48, 20);
     const attr = cap.attributes.position;
@@ -1816,6 +1832,7 @@ function walker(mamma) {
     head = bone(pelvis, 0, 1.412 + (mamma ? neckRise : 0), 0);
   const arms = [-1, 1].map((s) => bone(pelvis, s * shoulderX, shoulderY, 0));
   const legs = [-1, 1].map((s) => bone(skin, s * 0.235, 0.438, 0));
+  let skates;
   skin.bind(new T.Skeleton(bones));
   const nap = plushNap(skin);
   const fullNap = nap.geometry;
@@ -2380,6 +2397,23 @@ function walker(mamma) {
         berryHeart((elapsed - 1) / 1.4);
         break;
       }
+      case "spin": {
+        // Spin just the rig. The camera and travel direction stay steady.
+        const f = smooth((t - onset) / 1.22),
+          lift = sin(PI * f) * a;
+        skin.rotation.y = tau * f;
+        pelvis.rotation.z *= 1 - lift;
+        for (let i = 0; i < 2; i++) {
+          arms[i].rotation.z += (i ? 1 : -1) * lift * (i ? 1.48 : 0.81);
+          legs[i].position.x +=
+            lift * (0.09 - legs[i].position.x + (i ? 0.1 : -0.1));
+          legs[i].position.z += lift * ((i ? 0.27 : 0) - legs[i].position.z);
+          legs[i].position.y += lift * ((i ? 0.8 : 0.59) - legs[i].position.y);
+          legs[i].rotation.x *= 1 - lift;
+          legs[i].localToWorld(soles[i].set(0, -0.567, -0.06));
+        }
+        break;
+      }
       case "dance":
         // Fade out from the pose that was actually on screen, even if
         // Done or walking has already cleared the network action.
@@ -2482,10 +2516,21 @@ function walker(mamma) {
       tail.visible = true;
       const w = this.water,
         { swim, air } = w;
+      const sliding = (this.skating =
+        root.parent === scene && !swim && !air && icePond.onIce(root.position));
+      if (sliding && !skates) {
+        skates = legs.map((leg) => {
+          const shoe = tailor(mamma ? "rose-skate" : "pine-skate");
+          leg.add(shoe);
+          return shoe;
+        });
+      }
+      if (skates) for (const shoe of skates) shoe.visible = sliding;
       const riding = w.pad ? min(1, w.pad.speed / 1.6) : 0;
       const tilt = swim * (1.035 + 0.034 * w.effort * cos(2 * w.phase));
       const clothYaw =
-        root.rotation.y + (cue === "dance" ? skin.rotation.y : 0);
+        root.rotation.y +
+        (cue === "dance" || cue === "spin" ? skin.rotation.y : 0);
       skin.rotation.y = 0;
       skin.rotation.x = -tilt;
       skin.rotation.z =
@@ -2499,7 +2544,11 @@ function walker(mamma) {
       const idle = t + (mamma ? 0 : 1.91);
       const stride = w.pad || w.hop || air || swim ? 0 : speed / walkSpeed;
       amount += (min(1, stride) - amount) * (1 - Math.exp(-dt * 12));
-      phase += dt * min(stride * 11.1, 16);
+      phase +=
+        dt *
+        (sliding
+          ? (3.15 + speed * 0.66) * min(1, stride * 2)
+          : min(stride * 11.1, 16));
       const step = sin(phase) * amount,
         rise = (1 + cos(phase * 2)) * 0.5 * amount;
       // Spring through the weight transfer. Keep the volume and foot contact.
@@ -2510,6 +2559,11 @@ function walker(mamma) {
       pelvis.position.set(step * 0.038, 0.037 * rise - stretch * 0.43, 0);
       pelvis.rotation.z = step * 0.044;
       pelvis.rotation.x = -0.028 * amount - 0.075 * riding;
+      if (sliding) {
+        pelvis.position.set(-step * 0.083, 0.14 - 0.035 * rise, 0.01);
+        pelvis.rotation.x = -0.118 * amount;
+        pelvis.rotation.z = step * 0.084;
+      }
       // When the two stop side by side, turn and lean a little toward
       // each other. Use the actual positions so either can walk on the left.
       let lean = 0;
@@ -2555,6 +2609,29 @@ function walker(mamma) {
       flexTail(w);
       for (let i = 0; i < 2; i++) {
         const s = i ? 1 : -1;
+        if (sliding) {
+          // Carry the weight on one blade while the other sweeps back.
+          const push = max(0, step * s),
+            lift = push * (0.5 - 0.5 * cos(phase) * s);
+          const leg = legs[i];
+          leg.position.set(
+            s * (0.235 + 0.119 * push),
+            0.593 + 0.115 * lift,
+            0.151 * push - 0.063 * amount,
+          );
+          leg.rotation.set(
+            -0.42 * lift,
+            -s * (0.105 + 0.23 * push),
+            s * 0.125 * push,
+          );
+          leg.localToWorld(soles[i].set(0, -0.567, -0.06));
+          arms[i].rotation.set(
+            -s * step * 0.38,
+            0,
+            s * (0.29 + 0.76 * amount + 0.12 * push),
+          );
+          continue;
+        }
         // Roll from heel to toe. The lowest point of each rotated oval foot
         // follows the local slope, with a little lift on the returning step.
         const a = step * 0.69 * s,

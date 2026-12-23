@@ -177,6 +177,32 @@ with sync_playwright() as pw:
     c.wait_for_function('scene.getObjectByName("berry-bite")?.visible', timeout=5000)
     d.wait_for_function("!life.pose", timeout=6000)
     print("Selected guest accepted and ate blueberries, everyone saw the basket")
+    # No extra channel for skating. Both guest avatars and the host use
+    # the usual position updates, even when the host is on another trail.
+    c.evaluate('life.goto("skating")')
+    d.wait_for_function("[...guests.values()].some(g=>g.model.skating)")
+    d.evaluate('life.goto("skating")')
+    for p in (c, d):
+        p.wait_for_function("""me.skating && [...guests.values()].some(g =>
+            g.model.skating && me.root.position.distanceTo(g.model.root.position) > .9 &&
+            me.root.position.distanceTo(g.model.root.position) < 1.8)""", timeout=6000)
+    a.wait_for_function("[...guests.values()].filter(g=>g.model.skating).length===2")
+    d.get_by_role("button", name="Twirl", exact=True).click()
+    for p in (a, c):
+        p.wait_for_function("[...guests.values()].some(g=>g.state?.h?.pose==='spin')", timeout=5000)
+    d.wait_for_function("!life.pose")
+    c.evaluate("""life.ask([...guests.values()].find(g=>g.model.skating), "hold")""")
+    d.wait_for_function("life.nearest()?.label==='Accept hand'", timeout=6000)
+    d.evaluate("life.use(life.nearest())")
+    c.wait_for_function("life.pose==='hold'")
+    c.keyboard.down("w")
+    d.wait_for_function("me.root.position.z<icePond.z+.4", timeout=5000)
+    c.keyboard.up("w")
+    for p in (d, c):
+        assert p.evaluate("life.pose==='hold' && me.skating")
+    d.evaluate("life.stop()")
+    c.wait_for_function("!life.pose", timeout=6000)
+    print("Both guests skated hand in hand and the third player saw the twirl")
     # Two independent choices travel through the third player's relay.
     # The pose stays in the normal movement stream during a video call.
     for p in (c, d):

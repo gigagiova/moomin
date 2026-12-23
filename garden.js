@@ -15,6 +15,7 @@ story.bake();
     [-53.4, 54.2, 1.34],
   ];
   function clear(x, z) {
+    if (icePond.covers(x, z, 1.7)) return true;
     if (bankDistance(x, z) < 0.13) return true;
     if (x > 1.3 && x < 4.8 && abs(z - 13.72) < 0.61) return true;
     for (const [u, v, r] of clearings)

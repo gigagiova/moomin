@@ -46,6 +46,7 @@ const life = (() => {
     untie: "Let go",
     greet: "Together",
     ballet: "Dance ballet",
+    spin: "Twirl",
     fish: "Wait for a bite",
     cancel: "Put away",
     water: "Row a boat",
@@ -413,6 +414,7 @@ const life = (() => {
       );
     stop();
     pose = name;
+    if (name !== "spin") me.water.glide = null;
     since = performance.now() / 1000;
     until = seconds ? since + seconds : 0;
     if (pose === "dance") {
@@ -869,6 +871,7 @@ const life = (() => {
       )
         stop();
       else if (relation.following && relation.kind !== "dance") {
+        me.water.glide = null;
         const q = g.model.root.position,
           r = g.model.root.rotation.y,
           k = relation.kind;
@@ -932,7 +935,9 @@ const life = (() => {
       }
       return min(5.9, speed);
     }
-    if (move.lengthSq() && pose && !relation) stop();
+    if (pose === "spin") {
+      if (!icePond.onIce(p)) stop();
+    } else if (move.lengthSq() && pose && !relation) stop();
     if (sittingOutside) {
       // A seated walker rides the cushion or blanket, above the soil.
       lilies.move(move, dt);
@@ -1156,6 +1161,7 @@ const life = (() => {
         "hug",
         "hold",
         "dance",
+        "spin",
         "fish",
         "feed",
         "picnic",
@@ -1414,6 +1420,7 @@ const life = (() => {
         consider("out", { x: hallX, z: homeStairs.radiusZ - 0.7 }, 1.06);
       if (option?.id === "piano" || option?.id === "puzzles") return option;
     } else {
+      if (icePond.onIce(p) && (!pose || pose === "spin")) return action("spin");
       if (!me.water.hop && balletSite.covers(p.x, p.z)) return action("ballet");
       consider("home", porch, 2.38);
       consider("post", post, 1.82);
@@ -1457,6 +1464,9 @@ const life = (() => {
     if (!choice) return;
     const { id, subject } = choice;
     switch (id) {
+      case "spin":
+        if (!room && !mode && !pose && icePond.onIce(here())) act("spin", 1.4);
+        return;
       case "ballet":
         if (!room && !mode && balletSite.covers(here().x, here().z))
           act("dance");
@@ -1588,6 +1598,19 @@ const life = (() => {
     }
   }
   function goto(name) {
+    if (name === "skating") {
+      const mark = skating.mark();
+      travel("", mark.x, mark.z);
+      me.root.rotation.y = yaw = 0;
+      pitch = 0.044;
+      zoom = previousDistance = 3.92;
+      notify(
+        touchScreen
+          ? "Steer with the joystick · Let go to glide"
+          : "Skate with WASD or arrows · Let go to glide",
+      );
+      return;
+    }
     if (name === "ballet") {
       const mark = ballet.mark();
       travel("", mark.x, mark.z);

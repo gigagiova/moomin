@@ -20,6 +20,7 @@ const swimming = (() => {
       effort: 0,
       rudder: 0,
       speed: 0,
+      glide: null,
       wake: 0,
     };
   }
@@ -192,6 +193,33 @@ const swimming = (() => {
     p.set(x, floor(x, z, true), z);
     return w.speed;
   }
+  // Integrate momentum only for the local skater. The normal position
+  // stream carries the resulting speed, heading and turns to everyone else.
+  function skate(w, root, move, dt) {
+    const p = root.position;
+    const v = (w.glide ??= vec());
+    const input = move.length();
+    if (input) {
+      const fast = smooth((input - walkSpeed) / (runSpeed - walkSpeed));
+      const target = 3.45 * min(1, input / walkSpeed) + 1.95 * fast;
+      const braking = v.dot(move) < 0;
+      v.lerp(
+        move.clone().setLength(target),
+        1 - Math.exp(-dt * (braking ? 6 : 3.35)),
+      );
+    } else {
+      v.multiplyScalar(Math.exp(-dt * 2.45));
+      if (v.lengthSq() < 0.008) v.set(0, 0, 0);
+    }
+    if (!v.lengthSq() || !dt) return 0;
+    const next = advance(p, v.clone().multiplyScalar(dt));
+    if (next.x === p.x) v.x = 0;
+    if (next.z === p.z) v.z = 0;
+    if (v.lengthSq()) steer(root, Math.atan2(-v.x, -v.z), dt * 9);
+    p.set(next.x, floor(next.x, next.z), next.z);
+    if (!icePond.onIce(p)) w.glide = null;
+    return v.length();
+  }
   function position(move, dt) {
     const { root, water: w } = me,
       p = root.position;
@@ -226,7 +254,9 @@ const swimming = (() => {
       speed = stroke(w, root, move, dt);
     } else {
       w.speed = w.effort = w.rudder = 0;
-      if (speed) {
+      if (icePond.onIce(p)) {
+        speed = skate(w, root, move, dt);
+      } else if (speed) {
         const next = advance(p, move.multiplyScalar(dt));
         const dx = next.x - p.x,
           dz = next.z - p.z;

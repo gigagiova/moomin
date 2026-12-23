@@ -784,6 +784,7 @@ const activities = (() => {
       sky();
     });
     jump("Ballet pavilion", "🩰", () => life.goto("ballet"));
+    jump("Ice skating", "⛸️", () => life.goto("skating"));
     action(
       "Back to the trail",
       go(() => life.travel("", -0.85, 13.8)),

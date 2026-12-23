@@ -59,6 +59,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "trail",
     "pond",
     "pavilion",
+    "skating",
     "garden",
     "bees",
     "critters",

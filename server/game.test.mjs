@@ -493,6 +493,84 @@ test("Christmas changes at local midnight without resetting the walk or a moved 
   assert.ok(run("!trimmings()"));
 });
 
+test("the skating pond is level, open, and protected, with gradual gliding and walk-off", (t) => {
+  const { run, step, $, click } = game(t);
+  step();
+  $("#open-book").click();
+  click("Adventures");
+  click("Ice skating");
+  step();
+  assert.ok(run("me.skating && icePond.onIce(me.root.position)"));
+  assert.ok(run("!softGround.editable(icePond.x,icePond.z)"));
+  assert.match(
+    run(
+      'valleyPlots.change({tool:"raise",cells:[[icePond.x,icePond.z]]}).reason',
+    ),
+    /skating/,
+  );
+  assert.ok(
+    run(`(() => {
+    const {x,y,z,aspect}=icePond;
+    for(let i=0;i<240;i++){
+      const a=i/240*tau, r=icePond.radius(a);
+      for(let j=0;j<=26;j++){
+        const u=x+r*cos(a)*j/26,v=z+r*sin(a)*aspect*j/26;
+        if(!valid(u,v) || abs(floor(u,v)-y)>0.001) return false;
+      }
+    }
+    return true;
+  })()`),
+  );
+  assert.equal($("#interact").textContent, "Twirl");
+  run("last=performance.now()");
+  $("#interact").click();
+  assert.ok(run("life.pose==='spin' && life.validPacket(life.packet())"));
+  step('keys.add("KeyW")');
+  step();
+  assert.equal(run("life.pose"), "spin");
+  for (let i = 0; i < 9; i++) step();
+  assert.ok(run('scene.getObjectByName("Blade tracings").visible'));
+  step("keys.clear()");
+  for (let i = 0; i < 37; i++) step();
+  assert.ok(run("!life.pose && me.water.glide.length()===0"));
+  // Coasting should cover about the same distance at phone and desktop rates.
+  const distances = run(`[20,30,60,120].map(fps=>{
+    const {x,z}=icePond;
+    place(x,z);
+    const push=(u,v)=>life.step(vec(u,0,v),1/fps,performance.now()/1000);
+    const first=push(walkSpeed,0);
+    for(let i=1;i<fps;i++)push(walkSpeed,0);
+    const vx=me.water.glide.x;
+    push(0,-walkSpeed);
+    const turn=me.water.glide.clone();
+    const start=me.root.position.clone();
+    for(let i=0;i<fps*2;i++)push(0,0);
+    return [first,vx,turn.x,turn.z,start.distanceTo(me.root.position),me.water.glide.length()];
+  })`);
+  for (const [first, vx, dx, dz, coast, rest] of distances) {
+    assert.ok(first > 0 && first < 1 && vx > 3 && vx < 3.5);
+    assert.ok(dx > 0 && dx < vx && dz < 0);
+    assert.ok(coast > 0.95 && coast < 1.38);
+    assert.equal(rest, 0);
+  }
+  step("place(icePond.x,icePond.z+8);yaw=0;keys.add('KeyS')");
+  for (let i = 0; i < 18; i++) step();
+  assert.ok(
+    run(
+      "!me.skating && !me.water.glide && !me.root.getObjectByName('pine-skate').visible",
+    ),
+  );
+  const stopped = run("me.root.position.z");
+  step("keys.clear()");
+  assert.equal(run("me.root.position.z"), stopped);
+  // Return facing north. The follow camera turned south on the way out.
+  step("yaw=0;keys.add('KeyW')");
+  for (let i = 0; i < 23; i++) step();
+  assert.ok(run("me.skating"));
+  step("life.goto('water')");
+  assert.ok(run("!me.skating && !me.water.glide"));
+});
+
 test("ballet keeps the supporting foot planted and recovers after complete or interrupted steps", (t) => {
   const { run } = game(t);
   const { dancers, steps } = run(`(() => {

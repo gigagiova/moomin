@@ -139,6 +139,8 @@ const valleyPlots = (() => {
     let lo = Infinity,
       hi = -Infinity;
     for (const f of clear) {
+      if (icePond.covers(f.x, f.z, 1.9 + f.r))
+        return "Keep the skating pond clear.";
       if (balletSite.covers(f.x, f.z, f.r))
         return "Keep the ballet stage clear.";
       if (lawnEdge(f.x, f.z) < f.r - 0.08)
@@ -175,6 +177,7 @@ const valleyPlots = (() => {
     return null;
   }
   function protectedCell(x, z) {
+    if (icePond.covers(x, z, 2)) return "Keep the skating pond clear.";
     if (!softGround.editable(x, z))
       return "Keep water, bridges, the front lawn and stage clear.";
     if (hit(x, z, null, 0.7, true))

@@ -33,6 +33,7 @@ const valleySounds = (() => {
     moss: [0.19, 0.035, footfall(218, 0.29, 0.95, 0.03)],
     path: [0.19, 0.03, footfall(241, 0.37, 0.77, 0.055)],
     plank: [0.18, 0.027, footfall(272, 0.46, 0.5, 0.09)],
+    glide: [0.44, 0.105, (t, low, air) => (air - low) * 0.46 * fall(t, 3.8)],
     cone: [
       0.25,
       0.007,
@@ -329,6 +330,14 @@ const valleySounds = (() => {
     if (!own && hypot(x - me.root.position.x, z - me.root.position.z) > 5)
       return;
     if (!ready(own ? "step" : "friend", own ? 0.1 : 0.18)) return;
+    if (walker.skating)
+      return play(
+        "glide",
+        x,
+        z,
+        (own ? 0.017 : 0.008) * min(1, speed / 2),
+        0.96 + side * 0.09,
+      );
     const wood = (typeof life !== "undefined" && life.room) || onBridge(x, z);
     const name = wood ? "plank" : trailWidth(x, z) < 1.36 ? "path" : "moss";
     // Running already increases the cadence. Keep the same gentle volume.

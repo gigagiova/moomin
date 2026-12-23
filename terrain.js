@@ -139,6 +139,35 @@ const balletSite = {
     );
   },
 };
+// An upland tarn south of the pavilion. The mesh, skates and landscaping
+// all follow the same shore, including the little coves between the firs.
+const icePond = {
+  x: -2,
+  z: 104,
+  y: 1.58,
+  aspect: 0.88,
+  radius(a) {
+    return (
+      9.96 + 0.42 * sin(3 * a + 0.9) + 0.25 * sin(5 * a) + 0.14 * cos(8 * a)
+    );
+  },
+  edge(x, z) {
+    const u = x - this.x,
+      v = (z - this.z) / this.aspect;
+    if (abs(u) > 20 || abs(v) > 20) return Infinity;
+    return hypot(u, v) - this.radius(Math.atan2(v, u));
+  },
+  covers(x, z, pad = 0) {
+    return (
+      abs(z - this.z) < 10 + pad &&
+      abs(x - this.x) < 11 + pad &&
+      this.edge(x, z) <= pad
+    );
+  },
+  onIce(p) {
+    return abs(p.y - this.y) < 0.055 && this.covers(p.x, p.z);
+  },
+};
 const lilyPads = [
   // x, z, radius, rotation
   [5.52, 13.7, 0.83, 1.3],
@@ -283,6 +312,14 @@ function grades(width, height, x0, z0, step) {
   }
   for (let row = 0; row <= height; row++) {
     const z = z0 + row * step;
+    if (abs(z - icePond.z) < 18) {
+      for (let col = 0; col <= width; col++) {
+        const d = icePond.edge(x0 + col * step, z);
+        if (d > 8) continue;
+        const k = row * stride + col;
+        values[k] += (icePond.y - values[k]) * (1 - smooth((d - 1.55) / 6.45));
+      }
+    }
     if (abs(z - balletSite.z) < 4) {
       for (let col = 0; col <= width; col++)
         if (balletSite.covers(x0 + col * step, z, 0.58))
@@ -720,7 +757,10 @@ function soil() {
     );
   }
   const editable = (x, z) =>
-    inValley(x, z) && !balletSite.covers(x, z, 0.71) && open(x, z, base(x, z));
+    inValley(x, z) &&
+    !balletSite.covers(x, z, 0.71) &&
+    !icePond.covers(x, z, 2) &&
+    open(x, z, base(x, z));
   const key = (x, z) => x + 128 + (z + 128) * 256;
   const X = (k) => (k & 255) - 128,
     Z = (k) => (k >> 8) - 128;
@@ -758,6 +798,7 @@ function soil() {
       ...obstacles,
       ...lowObstacles,
       [balletSite.x, balletSite.z, balletSite.radius],
+      [icePond.x, icePond.z, 12.35],
     ]) {
       if (entry.landmark || entry.gardenPiece || entry.treeId || entry.rooted)
         continue;
