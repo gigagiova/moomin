@@ -34,7 +34,7 @@ const story = (() => {
       );
   };
 
-  function site(name, x, z, range = 34, sound) {
+  function site(name, x, z, range = 34, sound, finish = paint) {
     const root = group(),
       y = wildlifeGround(x, z);
     root.name = "story-" + name;
@@ -44,6 +44,7 @@ const story = (() => {
       name,
       root,
       layers,
+      finish,
       range,
       x,
       z,
@@ -52,7 +53,7 @@ const story = (() => {
       block: (u, v, r, top) => lowObstacles.push([x + u, z + v, r, y + top]),
       layer(parent, unlit = false) {
         const part = group(parent);
-        layers.set(part, unlit ? enamel : paint);
+        layers.set(part, unlit ? enamel : finish);
         return part;
       },
       respond(fn) {
@@ -188,7 +189,8 @@ const story = (() => {
     g.setIndex(indices.concat(fine));
     g.computeBoundingSphere();
     const model = mesh(parent, g, material, 0, 0, 0);
-    model.castShadow = model.receiveShadow = material === paint;
+    model.castShadow = model.receiveShadow =
+      material.isMeshLambertMaterial === true;
     parts.push({ model, coarse: indices.length });
   }
   function bake() {
@@ -196,7 +198,7 @@ const story = (() => {
       const { root, layers } = site;
       const parts = (site.parts = []);
       for (const part of layers.keys()) root.remove(part);
-      merge(root, paint, parts);
+      merge(root, site.finish, parts);
       for (const [part, material] of layers) {
         merge(part, material, parts);
         root.add(part);
@@ -226,7 +228,7 @@ const story = (() => {
         if (far !== s.far) {
           s.far = far;
           for (const { model, coarse } of s.parts) {
-            model.castShadow = model.material === paint && !far;
+            model.castShadow = model.receiveShadow && !far;
             model.visible = !far || coarse > 0;
             model.geometry.setDrawRange(0, far ? coarse : Infinity);
           }

@@ -1222,7 +1222,7 @@ function tailor(name) {
       const lift =
         (0.059 * cos(a) + 0.016 * cos(6 * a) - 0.02 * sin(a)) * (1 - t);
       return [
-        r * sin(a) + 0.107 * t * t,
+        (r + (rose ? 0.061 * sin(PI * t) : 0)) * sin(a) + 0.107 * t * t,
         0.671 + 0.615 * t + lift,
         -0.072 - r * cos(a),
       ];
@@ -1238,16 +1238,23 @@ function tailor(name) {
         Array.from({ length: 11 }, (_, j) => wool(start, j / 10)),
       );
     }
+    // A folded wool cuff with an embroidered running stitch on the fold.
+    function cuff(a, t) {
+      const [x, y, z] = wool(a, t * 0.12);
+      const lo = 0.012 + 0.011 * sin(t * PI);
+      return [x + lo * sin(a), y, z - lo * cos(a)];
+    }
+    strip(trim, 54, 4, (a, t) => cuff(tau * a, t));
     piping(
       trim,
-      0.025,
-      around(54, (a) => wool(a, 0)),
+      0.021,
+      around(54, (a) => cuff(a, 0)),
       true,
     );
     piping(
       trim,
-      0.011,
-      around(54, (a) => wool(a, 0.093)),
+      0.012,
+      around(54, (a) => cuff(a, 1)),
       true,
     );
     piping(trim, 0.026, [
@@ -1257,33 +1264,47 @@ function tailor(name) {
       [0.184, 1.376, -0.039],
       [0.146, 1.25, -0.043],
     ]);
-    // Appliquéd lingonberries, little leaves and golden button stitches.
+    // Each hat has a little spruce-blue or lingonberry sprig on the front.
     for (const s of [-1, 1]) {
+      piping(0x69743b, 0.011, [
+        [0.019 + s * 0.051, 0.936, -0.436],
+        [0.029 + s * 0.014, 0.997, -0.404],
+        [0.032 + s * 0.065, 1.05, -0.372],
+      ]);
       pearl(
         moss,
-        0.033 + s * 0.058,
-        1.008,
-        -0.366,
-        0.065,
-        0.033,
-        0.019,
+        0.027 + s * 0.073,
+        1.043,
+        -0.375,
+        0.076,
+        0.041,
+        0.026,
         -0.46,
         0,
         s * 0.56,
       );
       pearl(
         rose ? 0xc3384b : 0x435783,
-        0.023 + s * 0.039,
-        0.933,
-        -0.415,
-        0.051,
+        0.023 + s * 0.052,
+        0.932 + s * 0.012,
+        -0.433,
+        0.061,
+        0.063,
         0.052,
-        0.038,
+      );
+      pearl(
+        rose ? 0xffab8d : 0xb1bce9,
+        0.036 + s * 0.052,
+        0.956 + s * 0.012,
+        -0.477,
+        0.016,
+        0.013,
+        0.01,
       );
     }
-    for (let i = 0; i < 21; i++) {
-      const a = (i * tau) / 21;
-      pearl(butter, ...wool(a, 0.046), 0.021, 0.01, 0.011, 0, -a);
+    for (let i = 0; i < 26; i++) {
+      const a = (i * tau) / 26;
+      pearl(cream, ...cuff(a, 0.52), 0.027, 0.008, 0.009, 0, -a);
     }
   } else if (name === "beret") {
     // Full slouchy cap with a pinched seam and a tiny sprig of leaves.

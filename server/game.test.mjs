@@ -501,6 +501,8 @@ test("the sauna has a walk-through entrance, temporary felt hats and shared stea
   click("Sauna house");
   step();
   assert.equal($("#interact").textContent, "Enter sauna");
+  const mist = "scene.getObjectByName('Sauna mist')";
+  assert.equal(run(mist), undefined);
   assert.ok(run("me.root.getObjectByName('beret').visible"));
   assert.ok(
     run(`(() => {
@@ -514,6 +516,9 @@ test("the sauna has a walk-through entrance, temporary felt hats and shared stea
   $("#interact").click();
   step();
   assert.equal($("#interact").textContent, "Sit down");
+  const haze = run(mist);
+  assert.ok(haze.visible && haze.material.depthTest && !haze.material.depthWrite);
+  assert.equal(haze.material.uniforms.humidity.value, 0);
   assert.ok(
     run("saunaSite.inside(me.root.position) && !life.room && !life.mode"),
   );
@@ -548,6 +553,15 @@ test("the sauna has a walk-through entrance, temporary felt hats and shared stea
   assert.equal(run("life.pose"), "sit");
   for (let i = 0; i < 26; i++) step();
   assert.equal($("#steam").disabled, false);
+  // The steam lingers after the ladle returns. Another pour reuses the same
+  // batch and keeps the room misty until it gradually settles.
+  assert.ok(haze.material.uniforms.humidity.value > 0.9);
+  $("#steam").click();
+  step();
+  assert.ok(haze.material.uniforms.humidity.value > 0.9);
+  for (let i = 0; i < 174; i++) step();
+  assert.equal(haze.material.uniforms.humidity.value, 0);
+  assert.ok(haze.visible);
   $("#interact").click();
   assert.ok(before.equals(run("me.root.position")));
   step("keys.add('KeyS')");
@@ -559,8 +573,11 @@ test("the sauna has a walk-through entrance, temporary felt hats and shared stea
     ),
   );
   assert.ok($("#steam").hidden);
+  assert.equal(haze.visible, false);
   step("yaw=PI;keys.add('KeyW')");
   for (let i = 0; i < 20; i++) step();
+  assert.equal(run(mist), haze);
+  assert.ok(haze.visible);
   assert.ok(
     run(
       "saunaSite.inside(me.root.position) && me.root.getObjectByName('sauna-spruce').visible",

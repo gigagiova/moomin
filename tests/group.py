@@ -219,9 +219,13 @@ with sync_playwright() as pw:
     d.wait_for_function("$('#steam').disabled",timeout=5000)
     assert a.evaluate("$('#steam').hidden")
     for p in (c,d):
+        p.wait_for_function("""() => {
+            const mist = scene.getObjectByName("Sauna mist");
+            return mist?.visible && mist.material.uniforms.humidity.value > .75
+        }""", timeout=8000)
         assert p.evaluate("life.pose==='sit'")
         p.get_by_role("button", name="Get up", exact=True).click()
-    print("Two seated skaters wore sauna hats and shared the steam puff via the host")
+    print("Two seated skaters wore sauna hats and saw the mist build up via the host")
     # Two independent choices travel through the third player's relay.
     # The pose stays in the normal movement stream during a video call.
     for p in (c, d):
