@@ -85,6 +85,8 @@ function walkingVelocity() {
     return move;
   }
   if (life.mode === "tower") return move;
+  if (!life.room && !life.mode && saunaSite.inside(me.root.position))
+    movementYaw = PI;
   movementYaw ??= yaw;
   return move.applyAxisAngle(up, movementYaw);
 }

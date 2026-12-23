@@ -1209,6 +1209,82 @@ function tailor(name) {
       [0, -0.535, 0.126],
       [0, -0.509, 0.162],
     ]);
+  } else if (name === "sauna-rose" || name === "sauna-spruce") {
+    // Six pieces of wool felt, shaped like a little bell. The brim lifts
+    // just over the eyebrows and the crown leans toward its hanging loop.
+    const rose = name === "sauna-rose",
+      trim = rose ? 0xc4445a : 0x237464;
+    function wool(a, t) {
+      const r =
+        (0.465 - 0.18 * t - 0.052 * sin(PI * t)) *
+        Math.sqrt(1 - t ** 4) *
+        (1 + 0.023 * cos(6 * a));
+      const lift =
+        (0.059 * cos(a) + 0.016 * cos(6 * a) - 0.02 * sin(a)) * (1 - t);
+      return [
+        r * sin(a) + 0.107 * t * t,
+        0.671 + 0.615 * t + lift,
+        -0.072 - r * cos(a),
+      ];
+    }
+    for (let i = 0; i < 6; i++) {
+      const start = ((i - 0.5) * tau) / 6;
+      strip(i % 2 ? 0xf6e3bc : 0xfff1d9, 9, 16, (u, t) =>
+        wool(start + (u * tau) / 6, t),
+      );
+      piping(
+        0xd9b781,
+        0.008,
+        Array.from({ length: 11 }, (_, j) => wool(start, j / 10)),
+      );
+    }
+    piping(
+      trim,
+      0.025,
+      around(54, (a) => wool(a, 0)),
+      true,
+    );
+    piping(
+      trim,
+      0.011,
+      around(54, (a) => wool(a, 0.093)),
+      true,
+    );
+    piping(trim, 0.026, [
+      [0.053, 1.254, -0.072],
+      [0.021, 1.375, -0.077],
+      [0.098, 1.431, -0.063],
+      [0.184, 1.376, -0.039],
+      [0.146, 1.25, -0.043],
+    ]);
+    // Appliquéd lingonberries, little leaves and golden button stitches.
+    for (const s of [-1, 1]) {
+      pearl(
+        moss,
+        0.033 + s * 0.058,
+        1.008,
+        -0.366,
+        0.065,
+        0.033,
+        0.019,
+        -0.46,
+        0,
+        s * 0.56,
+      );
+      pearl(
+        rose ? 0xc3384b : 0x435783,
+        0.023 + s * 0.039,
+        0.933,
+        -0.415,
+        0.051,
+        0.052,
+        0.038,
+      );
+    }
+    for (let i = 0; i < 21; i++) {
+      const a = (i * tau) / 21;
+      pearl(butter, ...wool(a, 0.046), 0.021, 0.01, 0.011, 0, -a);
+    }
   } else if (name === "beret") {
     // Full slouchy cap with a pinched seam and a tiny sprig of leaves.
     const cap = new T.SphereGeometry(1, 48, 20);
@@ -1993,14 +2069,18 @@ function walker(mamma) {
     return key === 1 || key === 2 ? key : 0;
   }
   function dress(costume) {
-    const top = choice(costume?.hat),
+    // Local to the cabin. Never write the felt hat into the saved outfit.
+    const inSauna = root.parent === scene && saunaSite.inside(root.position);
+    const top = inSauna ? 3 : choice(costume?.hat),
       collar = choice(costume?.accessory),
       tint = choice(costume?.outfit);
     if (top !== previousHat) {
       if (headpiece) headpiece.visible = false;
-      headpiece = top
-        ? fit(top === 1 ? "beret" : mamma ? "wreath" : "wreath-ears", head)
-        : null;
+      if (inSauna) headpiece = fit(mamma ? "sauna-rose" : "sauna-spruce", head);
+      else
+        headpiece = top
+          ? fit(top === 1 ? "beret" : mamma ? "wreath" : "wreath-ears", head)
+          : null;
       if (hat) {
         (top ? head : hat).add(crownAnchor);
         crownAnchor.position.set(
@@ -2009,6 +2089,7 @@ function walker(mamma) {
           top ? -0.085 : 0,
         );
       } else crownAnchor.position.y = top === 1 ? 1.27 : 1.12;
+      if (inSauna) crownAnchor.position.y = 1.48;
       previousHat = top;
     }
     if (collar !== previousNeck) {
@@ -2258,6 +2339,10 @@ function walker(mamma) {
   }
   function style(costume, pose, t, step, giver) {
     dress(costume);
+    if (previousHat === 3) {
+      for (const grip of grips) grip.visible = false;
+      light.intensity = 0;
+    }
     signature.visible = !headpiece;
     if (headpiece) headpiece.visible = true;
     if (neckwear) neckwear.visible = true;

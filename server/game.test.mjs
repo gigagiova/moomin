@@ -493,6 +493,88 @@ test("Christmas changes at local midnight without resetting the walk or a moved 
   assert.ok(run("!trimmings()"));
 });
 
+test("the sauna has a walk-through entrance, temporary felt hats and shared steam", (t) => {
+  const { run, step, $, click } = game(t);
+  step("life.putOn('hat',1)");
+  $("#open-book").click();
+  click("Adventures");
+  click("Sauna house");
+  step();
+  assert.equal($("#interact").textContent, "Enter sauna");
+  assert.ok(run("me.root.getObjectByName('beret').visible"));
+  assert.ok(
+    run(`(() => {
+    const {x,z}=saunaSite;
+    for(let d=0;d<6.4;d+=0.08)if(!valid(x,z-d))return false;
+    return !valid(x+1.6,z-1.92) && !valid(x+2.51,z) && !valid(x,z+1.92)
+        && !softGround.editable(x,z)
+        && !!valleyPlots.check({objects:{p1234567890123456:{x:-2,z:119,turn:0,kind:"bench"}}});
+  })()`),
+  );
+  $("#interact").click();
+  step();
+  assert.equal($("#interact").textContent, "Sit down");
+  assert.ok(
+    run("saunaSite.inside(me.root.position) && !life.room && !life.mode"),
+  );
+  assert.ok(
+    run(
+      "me.root.getObjectByName('sauna-spruce').visible && !me.root.getObjectByName('beret').visible",
+    ),
+  );
+  assert.equal(run("life.packet().costume.hat"), 1);
+  assert.equal(
+    run("JSON.parse(localStorage.getItem('moomin-space.wardrobe')).hat"),
+    1,
+  );
+  const before = run("me.root.position.clone()");
+  $("#interact").click();
+  step();
+  assert.ok(run("life.pose==='sit' && life.validPacket(life.packet())"));
+  assert.equal($("#steam").hidden, false);
+  assert.ok(!run("sauna.receive({state:{x:1,z:0,h:life.packet()}})"));
+  assert.ok(
+    !run(
+      "sauna.receive({state:{x:saunaSite.x,z:saunaSite.z,h:{...life.packet(),room:'lounge'}}})",
+    ),
+  );
+  $("#steam").click();
+  for (let i = 0; i < 20; i++) step();
+  assert.equal($("#steam").disabled, true);
+  assert.ok(
+    run(`story.sites.find(s=>s.name==='Birch sauna').root.children
+    .some(c=>c.isPoints && c.visible && c.material.uniforms.pulse.value>0.95)`),
+  );
+  assert.equal(run("life.pose"), "sit");
+  for (let i = 0; i < 26; i++) step();
+  assert.equal($("#steam").disabled, false);
+  $("#interact").click();
+  assert.ok(before.equals(run("me.root.position")));
+  step("keys.add('KeyS')");
+  for (let i = 0; i < 28; i++) step();
+  step("keys.clear()");
+  assert.ok(
+    run(
+      "!saunaSite.inside(me.root.position) && me.root.getObjectByName('beret').visible && !me.root.getObjectByName('sauna-spruce').visible",
+    ),
+  );
+  assert.ok($("#steam").hidden);
+  step("yaw=PI;keys.add('KeyW')");
+  for (let i = 0; i < 20; i++) step();
+  assert.ok(
+    run(
+      "saunaSite.inside(me.root.position) && me.root.getObjectByName('sauna-spruce').visible",
+    ),
+  );
+  step("life.goto('skating')");
+  assert.ok(
+    run(
+      "me.skating && me.root.getObjectByName('beret').visible && !me.root.getObjectByName('sauna-spruce').visible",
+    ),
+  );
+  assert.ok($("#steam").hidden);
+});
+
 test("the skating pond is level, open, and protected, with gradual gliding and walk-off", (t) => {
   const { run, step, $, click } = game(t);
   step();

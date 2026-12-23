@@ -125,27 +125,7 @@ function miniatureKit(root, roomEdges = [4.2, 3.3]) {
   // corners and rolled edges of each panel need subdivisions.
   function box(c, x, y, z, w, h, d, r = 0.045) {
     r = min(r, w * 0.495, h * 0.495, d * 0.495);
-    const k = r > 0.075 ? 5 : 3;
-    const g = unit([w, h, d, r].join(), () => {
-      const g = new T.BoxGeometry(w, h, d, k, k, k),
-        p = g.attributes.position,
-        norm = g.attributes.normal;
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i);
-        n.set(Math.sign(v.x), Math.sign(v.y), Math.sign(v.z));
-        v.set(v.x / w, v.y / h, v.z / d)
-          .addScaledVector(n, -0.5 / k)
-          .normalize();
-        norm.setXYZ(i, v.x, v.y, v.z);
-        p.setXYZ(
-          i,
-          n.x * (w * 0.5 - r) + v.x * r,
-          n.y * (h * 0.5 - r) + v.y * r,
-          n.z * (d * 0.5 - r) + v.z * r,
-        );
-      }
-      return g;
-    });
+    const g = unit([w, h, d, r].join(), () => roundedBoard(w, h, d, r));
     add(g, c, x, y, z);
   }
   const up = xyz(0, 1, 0);

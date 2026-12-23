@@ -19,6 +19,7 @@
   bottom: calc(var(--pad-y, 24px) + var(--pad, 0px) * 0.22 + 72px);
 }
 #open-book,
+#steam,
 #interact,
 #floor-label {
   border-radius: 30px;
@@ -64,8 +65,10 @@
   box-shadow: 0 2px 3px #19241b66;
 }
 #interact,
+#steam,
 #floor-label {
   min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
   padding: 7px 16px;
 }
 #floor-label {
@@ -399,7 +402,8 @@ footer.touch-only {
     flex-direction: column-reverse;
     align-items: flex-start;
   }
-  #interact {
+  #interact,
+  #steam {
     font-size: 15px;
     min-height: 44px;
     padding: 7px 12px;

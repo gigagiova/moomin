@@ -163,6 +163,30 @@ const rgb = (c) => new T.Color(c),
     p.add(g);
     return g;
   };
+// The cabin and home furnishings share softly rolled wooden edges.
+function roundedBoard(w, h, d, r) {
+  const k = r > 0.075 ? 5 : 3,
+    v = vec(),
+    n = vec();
+  const g = new T.BoxGeometry(w, h, d, k, k, k),
+    p = g.attributes.position,
+    norm = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    n.set(Math.sign(v.x), Math.sign(v.y), Math.sign(v.z));
+    v.set(v.x / w, v.y / h, v.z / d)
+      .addScaledVector(n, -0.5 / k)
+      .normalize();
+    norm.setXYZ(i, v.x, v.y, v.z);
+    p.setXYZ(
+      i,
+      n.x * (w * 0.5 - r) + v.x * r,
+      n.y * (h * 0.5 - r) + v.y * r,
+      n.z * (d * 0.5 - r) + v.z * r,
+    );
+  }
+  return g;
+}
 function mesh(p, geo, mat, x, y, z) {
   const m = new T.Mesh(
     geo,

@@ -485,6 +485,7 @@ function woodland() {
     const submerged =
       shrub &&
       (icePond.covers(x, z, 1.9 + r) ||
+        saunaSite.covers(x,z,0.9+r) ||
         bankDistance(x, z) < r * 0.62 ||
         hypot(x - 2.7, z - 14.4) < 1.36);
     if (!submerged) {

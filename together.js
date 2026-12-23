@@ -251,6 +251,11 @@ function onPacket(id, d) {
   const guest = guests.get(id);
   if (!guest) return;
   if (d.kind === "land") return worldEdit.receive(id, d);
+  if (d.kind === "steam") {
+    if (sauna.receive(guest) && hosting)
+      broadcast({ kind: "steam", from: id }, id);
+    return;
+  }
   if (d.kind === "arrange") return arranger.receive(id, d);
   if (d.kind === "puzzle") {
     if (d.to === peer.id) return tableGames.receive(id, d);

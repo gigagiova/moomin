@@ -47,6 +47,8 @@ const life = (() => {
     greet: "Together",
     ballet: "Dance ballet",
     spin: "Twirl",
+    sauna: "Enter sauna",
+    steamBench: "Sit down",
     fish: "Wait for a bite",
     cancel: "Put away",
     water: "Row a boat",
@@ -289,6 +291,7 @@ const life = (() => {
   }
   function reset() {
     if (!session) return;
+    sauna.reset();
     ballet.close();
     piano.reset();
     if (mode === "tower") lighthouse.view(null);
@@ -674,7 +677,7 @@ const life = (() => {
     contextAction = null;
     nearTimer = 0;
     version++;
-    if (room || mode) return;
+    if (room || mode || sittingOutside === saunaSite) return;
     if (sittingOutside) {
       if (
         valleyPlots.same(sittingOutside.p, valleyPlots.get(sittingOutside.id))
@@ -751,6 +754,7 @@ const life = (() => {
     return abs(speed);
   }
   function fly() {
+    if (!room && !mode && saunaSite.inside(here())) goto("sauna");
     if (mode === "tower") {
       if (stair < lighthouse.top)
         return notify("Climb to the lookout to take flight.");
@@ -908,7 +912,7 @@ const life = (() => {
           p.x += dx;
           p.z += dz;
         }
-        if (landing && !valid(p.x, p.z)) {
+        if (landing && (!valid(p.x, p.z) || saunaSite.covers(p.x, p.z, 0.46))) {
           landing = false;
           notify("Find a clearing to land.");
         }
@@ -980,6 +984,8 @@ const life = (() => {
   function cameraPosition(dt) {
     if (mode === "tower") return lighthouse.view(stair);
     const p = here();
+    if (!room && !mode && saunaSite.inside(p))
+      return sauna.view(p, dt, sittingOutside === saunaSite);
     if (!room && pose === "dance" && balletSite.covers(p.x, p.z))
       return ballet.frame(p);
     if (room) {
@@ -1124,6 +1130,7 @@ const life = (() => {
       if (g.state && g.model.root.visible)
         animation(g.model, g.state.h, t, g.state.s, g.dance);
     ballet.lights(t, night);
+    sauna.controls();
     if (room) {
       stage.background.set(0x6da391).lerp(rgb(0x263555), night);
       hallModel.move(t, night);
@@ -1420,6 +1427,12 @@ const life = (() => {
         consider("out", { x: hallX, z: homeStairs.radiusZ - 0.7 }, 1.06);
       if (option?.id === "piano" || option?.id === "puzzles") return option;
     } else {
+      if (saunaSite.inside(p)) {
+        if (saunaSite.z - p.z > 1.17 && abs(p.x - saunaSite.x) < 0.68)
+          return action("leaveSauna", null, "Go outside");
+        return action("steamBench");
+      }
+      if (saunaSite.porch(p)) return action("sauna");
       if (icePond.onIce(p) && (!pose || pose === "spin")) return action("spin");
       if (!me.water.hop && balletSite.covers(p.x, p.z)) return action("ballet");
       consider("home", porch, 2.38);
@@ -1464,6 +1477,32 @@ const life = (() => {
     if (!choice) return;
     const { id, subject } = choice;
     switch (id) {
+      case "sauna":
+        if (!room && !mode && saunaSite.porch(here())) {
+          const spot = sauna.mark(true);
+          travel("", spot.x, spot.z);
+          yaw = me.root.rotation.y = PI;
+        }
+        return;
+      case "leaveSauna":
+        if (!room && !mode && saunaSite.inside(here())) {
+          goto("sauna");
+          yaw = me.root.rotation.y = 0;
+        }
+        return;
+      case "steamBench": {
+        if (room || mode || relation || seat >= 0 || !saunaSite.inside(here()))
+          return;
+        const chair = sauna.freePlace();
+        if (!chair) return notify("Both cushions are taken.");
+        act("sit");
+        standing = here().clone();
+        sittingOutside = saunaSite;
+        seat = chair.id;
+        here().set(chair.x, chair.y, chair.z);
+        me.root.rotation.y = chair.id ? 0.102 : -0.102;
+        return;
+      }
       case "spin":
         if (!room && !mode && !pose && icePond.onIce(here())) act("spin", 1.4);
         return;
@@ -1598,6 +1637,14 @@ const life = (() => {
     }
   }
   function goto(name) {
+    if (name === "sauna") {
+      const spot = sauna.mark(false);
+      travel("", spot.x, spot.z);
+      yaw = me.root.rotation.y = PI;
+      pitch = -0.077;
+      zoom = previousDistance = 3.55;
+      return;
+    }
     if (name === "skating") {
       const mark = skating.mark();
       travel("", mark.x, mark.z);

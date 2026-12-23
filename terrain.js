@@ -168,6 +168,27 @@ const icePond = {
     return abs(p.y - this.y) < 0.055 && this.covers(p.x, p.z);
   },
 };
+// The sauna looks north across the skating pond. Local +z is the porch.
+const saunaSite = {
+  x: -1.75,
+  z: 118.75,
+  y: 1.75,
+  covers(x, z, pad = 0) {
+    return abs(x - this.x) <= 2.62 + pad && abs(z - this.z) <= 2.04 + pad;
+  },
+  inside(p) {
+    return this.covers(p.x, p.z, -0.13) && abs(p.y - this.y) < 0.62;
+  },
+  porch(p) {
+    const v = this.z - p.z;
+    return (
+      abs(p.x - this.x) < 1.17 &&
+      v >= 1.91 &&
+      v < 5.68 &&
+      abs(p.y - this.y) < 0.36
+    );
+  },
+};
 const lilyPads = [
   // x, z, radius, rotation
   [5.52, 13.7, 0.83, 1.3],
@@ -320,6 +341,11 @@ function grades(width, height, x0, z0, step) {
         values[k] += (icePond.y - values[k]) * (1 - smooth((d - 1.55) / 6.45));
       }
     }
+    if (abs(z - saunaSite.z) <= 3) {
+      for (let col = 0; col <= width; col++)
+        if (saunaSite.covers(x0 + col * step, z, 0.93))
+          values[row * stride + col] = saunaSite.y;
+    }
     if (abs(z - balletSite.z) < 4) {
       for (let col = 0; col <= width; col++)
         if (balletSite.covers(x0 + col * step, z, 0.58))
@@ -362,7 +388,9 @@ const floor = (x, z, swimming = false) =>
     ? span(along(x, z))
     : balletSite.covers(x, z)
       ? balletSite.y
-      : max(0, ground(x, z));
+      : saunaSite.covers(x, z, 0.43)
+        ? saunaSite.y + 0.045
+        : max(0, ground(x, z));
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {
@@ -760,6 +788,7 @@ function soil() {
     inValley(x, z) &&
     !balletSite.covers(x, z, 0.71) &&
     !icePond.covers(x, z, 2) &&
+    !saunaSite.covers(x, z, 1) &&
     open(x, z, base(x, z));
   const key = (x, z) => x + 128 + (z + 128) * 256;
   const X = (k) => (k & 255) - 128,
@@ -799,6 +828,7 @@ function soil() {
       ...lowObstacles,
       [balletSite.x, balletSite.z, balletSite.radius],
       [icePond.x, icePond.z, 12.35],
+      [saunaSite.x, saunaSite.z, 3.8],
     ]) {
       if (entry.landmark || entry.gardenPiece || entry.treeId || entry.rooted)
         continue;

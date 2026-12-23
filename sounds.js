@@ -97,6 +97,11 @@ const valleySounds = (() => {
           0.07 * low) *
         fall(t, 5.4),
     ],
+    steam: [
+      1.73,
+      0.2,
+      (t, low, air) => (0.67 * low + 0.28 * air) * fall(t, 1.52),
+    ],
     wash: [
       1.32,
       0.37,
@@ -338,7 +343,10 @@ const valleySounds = (() => {
         (own ? 0.017 : 0.008) * min(1, speed / 2),
         0.96 + side * 0.09,
       );
-    const wood = (typeof life !== "undefined" && life.room) || onBridge(x, z);
+    const wood =
+      (typeof life !== "undefined" && life.room) ||
+      onBridge(x, z) ||
+      saunaSite.covers(x, z, 0.43);
     const name = wood ? "plank" : trailWidth(x, z) < 1.36 ? "path" : "moss";
     // Running already increases the cadence. Keep the same gentle volume.
     const strength = clamp(speed / walkSpeed, 0.4, 1) * (1 - night * 0.22);
@@ -474,5 +482,10 @@ const valleySounds = (() => {
     record,
     pianoNote,
     puzzle,
+    steam(x, z) {
+      if (!ready("steam", 1.5)) return;
+      play("drop", x, z, 0.035, 0.79);
+      play("steam", x, z, 0.09, 1, 0.12);
+    },
   };
 })();

@@ -203,6 +203,25 @@ with sync_playwright() as pw:
     d.evaluate("life.stop()")
     c.wait_for_function("!life.pose", timeout=6000)
     print("Both guests skated hand in hand and the third player saw the twirl")
+    for p in (c, d):
+        p.evaluate('life.goto("sauna")')
+        p.get_by_role("button", name="Enter sauna", exact=True).click()
+        p.get_by_role("button", name="Sit down", exact=True).click()
+        a.wait_for_function(
+            "n=>[...guests.values()].filter(g=>g.state?.h?.pose==='sit').length===n",
+            arg=1 if p is c else 2, timeout=6000)
+    for p in pages:
+        p.wait_for_function("""() => ['sauna-rose','sauna-spruce'].every(name=>
+            [me,...Array.from(guests.values(),g=>g.model)].some(m=>
+              m.root.visible && m.root.getObjectByName(name)?.visible))""",timeout=6000)
+    assert c.evaluate("life.packet().seat") != d.evaluate("life.packet().seat")
+    c.get_by_role("button", name="Pour water", exact=True).click()
+    d.wait_for_function("$('#steam').disabled",timeout=5000)
+    assert a.evaluate("$('#steam').hidden")
+    for p in (c,d):
+        assert p.evaluate("life.pose==='sit'")
+        p.get_by_role("button", name="Get up", exact=True).click()
+    print("Two seated skaters wore sauna hats and shared the steam puff via the host")
     # Two independent choices travel through the third player's relay.
     # The pose stays in the normal movement stream during a video call.
     for p in (c, d):

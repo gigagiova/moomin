@@ -87,6 +87,7 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
     // Keep broad landing lanes open on both shores of the crossing.
     beaconPath(x, z) < 2.1 + 1.33 * r ||
     icePond.covers(x, z, 1.6 + r) ||
+    saunaSite.covers(x,z,0.9+r) ||
     (x > 15 &&
       x < 26 &&
       x > shore(z) - 4 &&

@@ -117,7 +117,9 @@ with sync_playwright() as pw:
           partner.state = {x:-6.3,z:1.03,h:{room:"lounge",seat:-1},s:2};
           partner.model.root.visible = true;
           partner.model.root.rotation.y = Math.PI/2;
-          life.use({id:"pair",subject:{id:"thyme",kind:"hold"}});
+          onPacket("thyme",{kind:"gesture",to:peer.id,action:"ask",gesture:"hold"});
+          if (life.nearest()?.label !== "Accept hand") throw Error("Missing hand invitation");
+          life.use(life.nearest());
           for(let i=0;i<15;i++) {
             const state = partner.state;
             state.x -= .1;
