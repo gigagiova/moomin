@@ -488,6 +488,116 @@ test("older inline photos remain readable when the shared bucket is enabled", as
   assert.equal((await request(b, "photo", { id, item })).image, image);
 });
 
+test("the first voxel stroke checkpoints a flat valley, preserving both members' edits", async () => {
+  const { request, env, a, b, id } = await pair();
+  const legacy = {
+    revision: 171,
+    cells: { "-32,-32": [3, 4], "-17,-1": [2, 1], "-1,11": [0, 3] },
+    objects: {
+      lighthouse: { kind: "lighthouse", x: -2, z: -58, turn: 3 },
+      p0123456789abcdef: { kind: "bench", x: -76, z: -58, turn: 0 },
+      tree330713489: { kind: "tree", x: -5, z: 18, turn: 1 },
+    },
+  };
+  const store = (value) =>
+    env.DB.prepare(
+      "INSERT OR REPLACE INTO home_decor(valley,name,value) VALUES(?,'world',?)",
+    )
+      .bind(id, JSON.stringify(value))
+      .run();
+  const saved = async () =>
+    JSON.parse(
+      (
+        await env.DB.prepare(
+          "SELECT value FROM home_decor WHERE valley=? AND name='world'",
+        )
+          .bind(id)
+          .first()
+      ).value,
+    );
+  const board = { id, worldFormat: 2 };
+  await request(a, "decorate", { id, name: "houseName", value: "Willow" });
+  await store(legacy);
+  const initial = await request(b, "home", board);
+  assert.deepEqual(worldPlan.unpack(initial.decor.world), legacy);
+  assert.deepEqual(initial.decor.world.chunks["-2,-1"][255], [2, 1]);
+  assert.deepEqual(await saved(), legacy);
+  const patch = {
+    ...board,
+    revision: 171,
+    cells: {
+      "-1,-1": [0, 0, -1, "00001"],
+      "0,0": [0, 0, 1],
+      "64,32": [0, 2, null, "101"],
+    },
+  };
+  await request(a, "world", patch);
+  await request(b, "world", patch, 409);
+  const updated = await saved();
+  assert.deepEqual(updated.legacy, legacy);
+  assert.deepEqual(updated.chunks["-1,-1"][255], [0, 0, -1, "00001"]);
+  assert.deepEqual(updated.chunks["0,0"][0], [0, 0, 1]);
+  assert.deepEqual(updated.chunks["4,2"][0], [0, 2, null, "101"]);
+  const home = await request(b, "home", board);
+  assert.ok(!("legacy" in home.decor.world));
+  assert.equal(home.decor.houseName, "Willow");
+  assert.deepEqual(
+    worldPlan.unpack(home.decor.world),
+    worldPlan.merge(legacy, patch),
+  );
+  await request(
+    b,
+    "world",
+    { id, revision: 172, cells: { "64,32": null } },
+    409,
+  );
+  await request(b, "world", {
+    ...board,
+    revision: 172,
+    cells: { "64,32": null, "0,0": null, "-1,-1": null },
+  });
+  assert.deepEqual((await saved()).legacy, legacy);
+  assert.deepEqual((await request(a, "home", { id })).decor.world, {
+    ...legacy,
+    revision: 173,
+  });
+  for (const invalid of [
+    { ...updated, format: 3 },
+    { ...updated, chunks: { "-1,0": { 256: [1, 1] } } },
+  ]) {
+    await store(invalid);
+    await request(b, "home", board, 409);
+    await request(a, "world", { ...patch, revision: 172 }, 409);
+    assert.deepEqual(await saved(), invalid);
+  }
+});
+
+test("block layers and total block count are bounded", () => {
+  const world = worldPlan.empty();
+  for (const v of [
+    [0, 0, 0],
+    [1, 0, -1],
+    [0, 1, null, "0010"],
+    [0, 0, 1, "5"],
+    [0, 1, 1, "3".repeat(25)],
+    [0, 1, 13],
+  ]) {
+    assert.throws(() => worldPlan.merge(world, { cells: { "0,0": v } }));
+  }
+  for (let i = 0; i < 512; i++)
+    world.cells[(i % 32) + "," + Math.floor(i / 32)] = [
+      0,
+      0,
+      null,
+      "2".repeat(16),
+    ];
+  assert.ok(worldPlan.valid(world));
+  assert.throws(
+    () => worldPlan.merge(world, { cells: { "-1,0": [0, 0, null, "1"] } }),
+    /Remove/,
+  );
+});
+
 test("members share editable land and buildings without rewriting other keepsakes", async () => {
   const { request, a, b, id } = await pair();
   await request(a, "decorate", { id, name: "houseName", value: "Willow" });
@@ -603,7 +713,7 @@ test("malformed terrain and unknown or mis-keyed items never enter a save", asyn
       { kind: "house" },
       { kind: "unknown" },
       { x: 59.5 },
-      { x: 60 },
+      { x: 124 },
       { z: -124 },
       { turn: 4 },
       { foo: 1 },
@@ -624,7 +734,7 @@ test("malformed terrain and unknown or mis-keyed items never enter a save", asyn
     { "-0,1": null },
     { "0,01": null },
     { "123,124": [1, 0] },
-    { "60,0": [1, 0] },
+    { "124,0": [1, 0] },
     { ["__proto__"]: [1, 0] },
     ...[[6, 0], [-4, 0], [0, 5], [1, 1.3], [1, "1"], {}, [1], true].map(
       (v) => ({ "0,0": v }),

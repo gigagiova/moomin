@@ -729,7 +729,11 @@ const meadowRoots = (() => {
       ])) {
         const before = oldCells[id],
           after = cells[id];
-        if ((before?.[1] || 0) === (after?.[1] || 0)) continue;
+        if (
+          (before?.[1] || 0) === (after?.[1] || 0) &&
+          before?.[3] === after?.[3]
+        )
+          continue;
         const [x, z] = id.split(",").map(Number);
         mark(x, z, 0.5, 0.5);
       }
@@ -799,8 +803,12 @@ const meadowRoots = (() => {
         if (!dirty.has(id)) continue;
         let hidden = false;
         if (!plot.boulder) {
+          hidden =
+            (ground(x, z) <= 0 && softGround.base(x, z) > 0) ||
+            (voxels.count > 0 &&
+              !!Number(voxels.stack(x, z)[voxels.baseLayer(x, z)]));
           const paint = softGround.paint(x, z);
-          hidden = plot.pebble ? paint === 1 : paint >= 2;
+          hidden ||= plot.pebble ? paint === 1 : paint >= 2;
           const beds = cleared.get(id);
           if (beds)
             for (const b of beds) {

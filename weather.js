@@ -248,8 +248,9 @@ function waveSurface() {
   return g;
 }
 
-// At startup, sample the same banks the walkers explore. Boulder footprints
+// Sample the same banks the walkers explore. Boulder footprints
 // are included so that foam curls around the rocks, even on the offshore islet.
+let foamRocks;
 function wetEdges() {
   const size = 1024,
     step = 320 / size,
@@ -258,17 +259,11 @@ function wetEdges() {
     for (let i = 0; i < size; i++) {
       const x = (i + 0.5) * step - 160,
         z = (j + 0.5) * step - 160;
-      // Outside these bands, open water and deep land have no visible edge.
-      if (
-        x > 29 &&
-        (abs(z - originalBeaconSite.z) > 15 ||
-          abs(x - originalBeaconSite.x) > 15)
-      )
-        continue;
-      if (x < 15 && abs(z) > 9 && !(x > 1 && z > 0 && z < 26)) continue;
+      if (x * x + z * z > 130 * 130) continue;
       const h = ground(x, z);
       data[i + j * size] = 255 * clamp(h * 0.5 + 0.71, 0, 1);
     }
+  foamRocks = new Map();
   scene.traverse((obj) => {
     if (!obj.isInstancedMesh || (obj.full || obj.geometry) !== stone) return;
     const m = obj.instanceMatrix.array;
@@ -295,7 +290,9 @@ function wetEdges() {
         ) {
           const d = radius - hypot((cx - x) * step, (cz - z) * step, h);
           const i = x + z * size;
-          data[i] = max(data[i], 255 * clamp(0.71 + d * 0.68, 0, 1));
+          const rock = 255 * clamp(0.71 + d * 0.68, 0, 1);
+          if (rock > 0) foamRocks.set(i, max(rock, foamRocks.get(i) || 0));
+          data[i] = max(data[i], rock);
         }
     }
   });
@@ -303,6 +300,29 @@ function wetEdges() {
   map.magFilter = map.minFilter = T.LinearFilter;
   map.needsUpdate = true;
   return map;
+}
+function refreshFoam(rows) {
+  const map = waterMat.uniforms.shoreMap.value;
+  if (!map) return;
+  const { data, width } = map.image,
+    step = 320 / width;
+  for (const { x, end, z } of rows) {
+    for (
+      let j = Math.floor((160 + z - 0.5) / step);
+      j <= (160 + z + 0.5) / step;
+      j++
+    )
+      for (
+        let i = Math.floor((160 + x - 0.5) / step);
+        i <= (160 + end + 0.5) / step;
+        i++
+      ) {
+        const k = i + j * width;
+        const h = ground((i + 0.5) * step - 160, (j + 0.5) * step - 160);
+        data[k] = max(foamRocks.get(k) || 0, 255 * clamp(h * 0.5 + 0.71, 0, 1));
+      }
+  }
+  map.needsUpdate = true;
 }
 const waterMat = new T.ShaderMaterial({
   uniforms: {
@@ -324,12 +344,14 @@ const waterMat = new T.ShaderMaterial({
   varying vec3 point;
   varying float slope;
   uniform float time;
+  uniform sampler2D shoreMap;
   void main(){
     point=position;
     vec2 p=point.xz;
     float swell=dot(p,vec2(.53,.87))*1.12 - 1.12*time;
     float tide=dot(p,vec2(.968,-.251))*.81 + .83*time;
-    float rough=smoothstep(52.,78.,p.x);
+    float bank=texture2D(shoreMap,p/320.+.5).r;
+    float rough=smoothstep(52.,78.,p.x)*(1.-smoothstep(.2,.62,bank));
     // Keep the sheltered water within the height of the swimmers' wakes.
     float h=.005+.107*rough;
     point.y+=h*(.8*sin(swell)+.61*sin(tide));

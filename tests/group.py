@@ -136,6 +136,13 @@ with sync_playwright() as pw:
         p.wait_for_function('!valleyPlots.state().cells["-1,11"] && valleyPlots.state().revision===5')
         assert p.evaluate('valleyPlots.extras.length') == 1
     print("Quick room landscaping, guest edits and safe undo passed")
+    d.evaluate('worldEdit.commit({tool:"block",paint:3,layer:5,cells:[[63,32],[64,32]]})')
+    for p in pages:
+        p.wait_for_function('voxels.count===2 && floor(64,32)===3 && floor(63,32,true,0)===0')
+    d.evaluate("worldEdit.undo()")
+    for p in pages:
+        p.wait_for_function('!voxels.count && !floor(64,32)')
+    print("A guest built and removed a suspended walkway for the whole room")
     for seat, p in enumerate((c, d)):
         p.evaluate("place(-76,-56.8); life.use(life.nearest())")
         assert p.evaluate("life.pose === 'sit' ? life.packet().seat : -1") == seat

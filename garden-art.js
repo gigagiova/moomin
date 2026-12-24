@@ -1258,10 +1258,10 @@ const gardenArt = (() => {
     tilt = new T.Quaternion(),
     transform = new T.Matrix4();
   function lay({ x, z, turn, kind }) {
-    const y = ground(x, z);
+    const y = voxels.surface(x, z);
     const mat = new T.Matrix4().makeRotationY(turn * PI * 0.5);
     const u = kinds[kind].slope;
-    if (u) {
+    if (u && !voxels.stack(x, z)) {
       slope
         .set(
           ground(x - u, z) - ground(x + u, z),
@@ -1313,17 +1313,20 @@ const gardenArt = (() => {
   // indefinitely. Spend phone detail on the closest visible objects first.
   const closeItems = [];
   const maxClose = 18;
-  let viewWidth = 0;
+  let viewWidth = 0,
+    cutHeight;
   function update(force) {
     if (!groups.size) return;
     const projection = camera.projectionMatrix;
     if (
       !force &&
+      cutHeight === voxels.cutHeight &&
       eye.distanceToSquared(camera.position) < 0.16 &&
       Math.abs(facing.dot(camera.quaternion)) > 0.9998 &&
       viewWidth === projection.elements[0]
     )
       return;
+    cutHeight = voxels.cutHeight;
     viewWidth = projection.elements[0];
     eye.copy(camera.position);
     facing.copy(camera.quaternion);
@@ -1337,7 +1340,7 @@ const gardenArt = (() => {
         const m = item.mat.elements,
           d2 = (m[12] - eye.x) ** 2 + (m[14] - eye.z) ** 2;
         let band = 0;
-        if (d2 < bin.range) {
+        if (d2 < bin.range && m[13] <= cutHeight) {
           // Pad the crop so objects just outside the picture still shade the
           // players. Keep the angular margin large enough for a camera pan.
           bounds.center.set(m[12], m[13] + bin.size * 0.62, m[14]);
@@ -1524,7 +1527,7 @@ const gardenArt = (() => {
     scene.add(glints);
     const p = me.root.position;
     const a = Math.atan2(p.x - x, p.z - z) + 0.47;
-    effect = { x, z, y: ground(x, z), a, apple };
+    effect = { x, z, y: voxels.surface(x, z), a, apple };
     if (apple) {
       dropped ??= new T.Mesh(model("fruit", true), paint);
       dropped.name = "Windfall";
@@ -1546,7 +1549,7 @@ const gardenArt = (() => {
       const distance = 1.032 + 0.328 * min(elapsed, 0.822);
       cx += sin(a) * distance;
       cz += cos(a) * distance;
-      cy = ground(cx, cz) + 0.15;
+      cy = voxels.surface(cx, cz) + 0.15;
       const u = elapsed / 0.784,
         b = clamp((elapsed - 0.784) / 0.446, 0, 1),
         c = clamp((elapsed - 1.23) / 0.25, 0, 1);

@@ -11,7 +11,7 @@ const lilies = (() => {
 
   function clear(pad, x, z, normal) {
     // Check the whole lip against shore, bridge piers and the island.
-    if (!valid(x, z, true) || ground(x, z) > 0) return false;
+    if (!valid(x, z, true, -1) || ground(x, z) > 0) return false;
     for (const other of pads)
       if (
         other !== pad &&
@@ -32,7 +32,7 @@ const lilies = (() => {
             .normalize();
         return false;
       }
-      if (!valid(a, b, true)) {
+      if (!valid(a, b, true, -1)) {
         if (normal) normal.set(u, 0, v);
         return false;
       }

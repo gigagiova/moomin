@@ -1,7 +1,19 @@
 // The generated valley is the base. Both quick rooms and saved valleys send
 // only edited squares and stable object IDs. Null restores an authored value.
 const worldPlan = (() => {
-  const limits = Object.freeze({ cells: 3000, objects: 200, stroke: 96 });
+  const limits = Object.freeze({
+    cells: 6000,
+    objects: 200,
+    stroke: 96,
+    layers: 24,
+    blocks: 8192,
+  });
+  const format = 2,
+    size = 16,
+    step = 0.5;
+  const chunk = (x, z) => Math.floor(x / size) + "," + Math.floor(z / size);
+  const slot = (x, z) => (x & 15) + (z & 15) * size;
+  const within = (x, z) => x * x + z * z < 124 * 124;
   // One catalogue supplies the menu, footprint, picking, walking shape and
   // save validation. Posts can outline a gate with a clear passage between.
   const pieces = Object.freeze({
@@ -107,21 +119,34 @@ const worldPlan = (() => {
   const integer = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
   const revisionOK = (n) => Number.isSafeInteger(n) && n >= 0;
   const inside = (x, z) =>
-    Number.isInteger(x) &&
-    Number.isInteger(z) &&
-    x < 60 &&
-    x * x + z * z < 124 * 124;
+    Number.isInteger(x) && Number.isInteger(z) && within(x, z);
 
+  // The old two-number terrace remains lossless. An optional third entry
+  // records a sea-relative soil layer. The fourth is a sparse vertical stack
+  // from sea level upwards. 0 is air, so arches don't need invisible pillars.
+  function column(delta, ink, grade = null, stack = "") {
+    if (stack) return [delta, ink, grade, stack];
+    if (grade !== null) return [delta, ink, grade];
+    return delta || ink ? [delta, ink] : null;
+  }
+  const count = (v) => v?.[3]?.replaceAll("0", "").length || 0;
   function cell(id, value, patch) {
     const m = tile.exec(id);
     if (!m || !inside(Number(m[1]), Number(m[2]))) return false;
     if (patch && value === null) return true;
     return (
       Array.isArray(value) &&
-      value.length === 2 &&
+      integer(value.length, 2, 4) &&
       integer(value[0], -3, 5) &&
       integer(value[1], 0, 4) &&
-      (patch || value[0] !== 0 || value[1] !== 0)
+      (value.length === 2 ||
+        (value[2] === null && value.length === 4) ||
+        (value[0] === 0 && integer(value[2], -1, 12) && value[2] !== 0)) &&
+      (value.length < 4 ||
+        (typeof value[3] === "string" &&
+          value[3].length <= limits.layers &&
+          /^[0-4]*[1-4]$/.test(value[3]))) &&
+      (patch || value.length > 2 || value[0] !== 0 || value[1] !== 0)
     );
   }
   function object(id, value, patch) {
@@ -151,6 +176,7 @@ const worldPlan = (() => {
       cells.length <= limits.cells &&
       objects.length <= limits.objects &&
       cells.every((k) => cell(k, world.cells[k], false)) &&
+      cells.reduce((n, k) => n + count(world.cells[k]), 0) <= limits.blocks &&
       objects.every((k) => object(k, world.objects[k], false))
     );
   }
@@ -158,6 +184,44 @@ const worldPlan = (() => {
     throw Object.assign(new Error(message), { status });
   }
   const stale = "The valley changed. Try that edit again.";
+  // Chunk addresses are floor-divided, including west and north of zero.
+  // Preserve revision, object identities, unmodified columns and legacy
+  // terrace heights exactly. Invalid snapshots must never become blank maps.
+  function pack(world) {
+    const chunks = {};
+    for (const [id, v] of Object.entries(world.cells)) {
+      const [x, z] = id.split(",").map(Number);
+      (chunks[chunk(x, z)] ??= {})[slot(x, z)] = v;
+    }
+    return { format, revision: world.revision, chunks, objects: world.objects };
+  }
+  function unpack(data) {
+    const bad = () =>
+      fail(
+        "The valley has an unreadable layout. Your saved version is unchanged.",
+        409,
+      );
+    if (data?.format === undefined) {
+      if (!valid(data)) bad();
+      return data;
+    }
+    if (data.format !== format || !record(data.chunks)) bad();
+    const cells = {};
+    for (const [id, entries] of Object.entries(data.chunks)) {
+      const m = tile.exec(id);
+      if (!m || !record(entries)) bad();
+      for (const [key, v] of Object.entries(entries)) {
+        const n = Number(key);
+        if (!integer(n, 0, size * size - 1) || key !== String(n)) bad();
+        const x = Number(m[1]) * size + (n % size),
+          z = Number(m[2]) * size + Math.floor(n / size);
+        cells[x + "," + z] = v;
+      }
+    }
+    const world = { revision: data.revision, cells, objects: data.objects };
+    if (!valid(world)) bad();
+    return world;
+  }
   // The previous snapshot is trusted. Validate every entry at the boundary
   // on import, then just the patch for each stroke. Copy only changed layers.
   function merge(world, patch, revision = world?.revision ?? 0) {
@@ -186,11 +250,16 @@ const worldPlan = (() => {
       for (const id of tiles) {
         const v = cells[id];
         if (!cell(id, v, true)) fail("Check the ground you selected.");
-        if (!v || (!v[0] && !v[1])) delete next.cells[id];
-        else next.cells[id] = [v[0], v[1]];
+        if (!v || (v.length === 2 && !v[0] && !v[1])) delete next.cells[id];
+        else next.cells[id] = v.slice();
       }
       if (Object.keys(next.cells).length > limits.cells)
         fail("Restore a few squares before changing more ground.");
+      if (
+        Object.values(next.cells).reduce((n, v) => n + count(v), 0) >
+        limits.blocks
+      )
+        fail("Remove a few blocks before adding more.");
     }
     if (ids.length) {
       next.objects = { ...prev.objects };
@@ -205,6 +274,23 @@ const worldPlan = (() => {
     }
     return next;
   }
-  return { limits, kinds, pieces, empty, valid, merge, stale };
+  return {
+    format,
+    size,
+    step,
+    chunk,
+    slot,
+    within,
+    column,
+    pack,
+    unpack,
+    limits,
+    kinds,
+    pieces,
+    empty,
+    valid,
+    merge,
+    stale,
+  };
 })();
 if (typeof module !== "undefined") module.exports = worldPlan;

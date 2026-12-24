@@ -190,7 +190,7 @@ const swimming = (() => {
       else if (valid(p.x, z, true)) x = p.x;
       else return 0;
     }
-    p.set(x, floor(x, z, true), z);
+    p.set(x, floor(x, z, true, p.y), z);
     return w.speed;
   }
   // Integrate momentum only for the local skater. The normal position
@@ -216,7 +216,7 @@ const swimming = (() => {
     if (next.x === p.x) v.x = 0;
     if (next.z === p.z) v.z = 0;
     if (v.lengthSq()) steer(root, Math.atan2(-v.x, -v.z), dt * 9);
-    p.set(next.x, floor(next.x, next.z), next.z);
+    p.set(next.x, floor(next.x, next.z, false, p.y), next.z);
     if (!icePond.onIce(p)) w.glide = null;
     return v.length();
   }
@@ -237,7 +237,7 @@ const swimming = (() => {
       const x = h.from.x + (h.x - h.from.x) * f,
         z = h.from.z + (h.z - h.from.z) * f;
       speed = min(6, hypot(h.x - h.from.x, h.z - h.from.z) / h.duration);
-      p.set(x, floor(x, z, h.afloat), z);
+      p.set(x, floor(x, z, h.afloat, h.afloat ? 0 : p.y), z);
       steer(root, h.heading, dt * 14);
       w.air = 4 * f * (1 - f);
       if (h.afloat && abs(across(x, z)) < 2.1 && abs(along(x, z)) < 3)
@@ -262,7 +262,7 @@ const swimming = (() => {
           dz = next.z - p.z;
         if (hypot(dx, dz) < 1e-5) speed = 0;
         else steer(root, Math.atan2(-dx, -dz), dt * 14);
-        p.set(next.x, floor(next.x, next.z), next.z);
+        p.set(next.x, floor(next.x, next.z, false, p.y), next.z);
       }
     }
     const hide = !canHop(p, w) && !w.hop;

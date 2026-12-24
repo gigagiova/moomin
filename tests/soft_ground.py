@@ -19,13 +19,14 @@ with sync_playwright() as pw:
       const {apply,preview,editable,base,paint}=softGround;
       const check=(ok,message)=>{if(!ok)throw Error(message);};
       const near=(a,b)=>abs(a-b)<.00001;
-      const tiles=scene.children.filter(m=>m.geometry?.attributes.position?.count===433*641);
+      const tiles=scene.children.filter(m=>m.name==="Valley ground");
       check(tiles.length>1,"shared terrain patches");
       const {position,normal}=tiles[0].geometry.attributes;
       const version=position.version;
       const x=-32,z=-32; // four render patches meet here
       const start=ground(x,z);
-      const rim=position.getY(120+28*433);
+      const stride=Math.sqrt(position.count);
+      const rim=position.getY(120+28*stride);
       check(editable(x,z)&&!editable(0,0)&&!editable(1,7)&&!editable(12,15),"dry ground only");
       apply({"-32,-32":[0,3],"0,0":[5,1],"1,7":[-3,2],"12,15":[5,4]});
       check(paint(x,z)===3&&position.version===version,"paint leaves heights alone");
@@ -38,7 +39,7 @@ with sync_playwright() as pw:
       apply(area);
       check(ground(x,z)===target&&base(x,z)===start,"preview matches commit");
       check(position.version===version+1,"one height update");
-      const drawn=(a,b)=>position.getY((a+160)*2+(b+160)*2*433);
+      const drawn=(a,b)=>position.getY((a+160)*2+(b+160)*2*stride);
       check(near(drawn(x,z),target)&&near(ground(x+.25,z+.25),
         .5*(drawn(x+.5,z)+drawn(x,z+.5))),"same rendered triangle");
       apply(area);
@@ -67,7 +68,7 @@ with sync_playwright() as pw:
       }
       const far={...area,"-104,52":[3,1],"2,-117":[2,4]};
       apply(far);
-      check(rim===position.getY(120+28*433),"do not disturb the outer backdrop");
+      check(rim===position.getY(120+28*stride),"do not disturb the outer backdrop");
       const samples=[];
       for(let u=x-8;u<=x+8;u+=.5)for(let v=z-8;v<=z+8;v+=.5)
         samples.push([u,v,ground(u,v)]);
@@ -77,9 +78,37 @@ with sync_playwright() as pw:
       apply({});
       for(let u=x-12;u<=x+12;u+=.5)for(let v=z-12;v<=z+12;v+=.5){
         check(ground(u,v)===base(u,v)&&!paint(u,v),"restored "+u+","+v);
-        check(normal.getY((u+160)*2+(v+160)*2*433)>.96,"normals restored");
+        check(normal.getY((u+160)*2+(v+160)*2*stride)>.96,"normals restored");
       }
-      return {rise:target-start,maxAngle:Math.atan(worst)*180/PI};
+      const soil={...area};
+      for (let u=-43;u<=-29;u++){
+        soil[u+",-33"]=[0,0,-1];
+        soil[u+",-34"]=[0,0,1];
+      }
+      apply(soil);
+      const fresh=position.array.slice();
+      apply(area);
+      for (const [k,v] of Object.entries(soil).reverse()) {
+        area[k]=v;
+        preview({...area,"-31,-31":[0,0,-1]});
+        apply(area);
+      }
+      check(position.array.every((v,k)=>v===fresh[k]),"seams and dry soil depend only on final layout");
+      apply({});
+      const faces=()=>scene.children.filter(m=>m.name==="Valley ground")
+        .reduce((n,m)=>n+m.geometry.drawRange.count/3,0);
+      const homeTriangles=faces();
+      check(homeTriangles<160000,"distant tiles are coarse");
+      softGround.focus(80,32);
+      const empty=faces();
+      check(ground(80,32)<0,"offshore");
+      apply({"80,32":[0,3,1]});
+      check(near(ground(80,32),.22)&&faces()>empty,"newly visible ocean tiles");
+      apply({});
+      check(faces()===empty,"empty tiles return to water");
+      softGround.focus(0,0);
+      check(homeTriangles===faces(),"return home");
+      return {rise:target-start,maxAngle:Math.atan(worst)*180/PI,homeTriangles};
     }""")
     print(result)
     if os.getenv("SOIL_SHOTS"):

@@ -231,7 +231,9 @@ test("Actions keeps the chosen partner when friends cross and never redirects a 
   assert.ok($("#choose-friend").hidden);
   run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))');
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
-  step('onPacket("sky",{kind:"gesture",to:peer.id,action:"ask",gesture:"kiss"})');
+  step(
+    'onPacket("sky",{kind:"gesture",to:peer.id,action:"ask",gesture:"kiss"})',
+  );
   assert.equal($("#action-count").textContent, "♥");
   toggle.click();
   assert.ok($("#friend-actions").hidden);
@@ -553,7 +555,9 @@ test("the sauna has a walk-through entrance, temporary felt hats and shared stea
   step();
   assert.equal($("#interact").textContent, "Sit down");
   const haze = run(mist);
-  assert.ok(haze.visible && haze.material.depthTest && !haze.material.depthWrite);
+  assert.ok(
+    haze.visible && haze.material.depthTest && !haze.material.depthWrite,
+  );
   assert.equal(haze.material.uniforms.humidity.value, 0);
   assert.ok(
     run("saunaSite.inside(me.root.position) && !life.room && !life.mode"),
@@ -836,6 +840,72 @@ test("swim to the island, climb together, descend or launch from the lighthouse"
   step("life.goto('lighthouse')");
   assert.equal(run("life.mode"), "");
 });
+test("coastal soil and multi-level walkways work across chunks, including a cutaway and undo", async (t) => {
+  const { run, step } = game(t);
+  step();
+  run(`const testStroke=(tool,cells,paint=1,layer=null)=>worldEdit.commit({tool,cells,paint,layer}),
+       testShore=[[63,32],[64,32],[65,32]], testChannel=[[64,32]];`);
+  assert.ok(run("ground(64,32)<0"));
+  await run('testStroke("fill",testShore)');
+  assert.ok(run("testShore.every(([x,z])=>ground(x,z)>.21)"));
+  await run('testStroke("water",testChannel)');
+  assert.ok(run("ground(64,32)<0 && ground(63,32)>0"));
+  step("place(63,32)");
+  assert.ok(run("life.nearWater()"), "a hand-dug channel can be fished");
+  await run('testStroke("block",testShore,1,5)');
+  assert.ok(
+    run("voxels.count===3 && floor(64,32,true,0)===0 && valid(64,32,true,0)"),
+  );
+  assert.equal(run("floor(64,32,false,3)"), 3);
+  await assert.rejects(
+    run('worldEdit.commit({kind:"bench",x:65,z:32,turn:0})'),
+    /platform/,
+  );
+  await run('worldEdit.commit({kind:"bench",x:63,z:32,turn:0})');
+  assert.ok(run("valid(63,32,true,0) && !valid(63,32,false,3)"));
+  await assert.rejects(run('testStroke("block",testChannel,0,5)'), /piece/);
+  step("place(65,32);life.use(life.nearest())");
+  assert.equal(run("life.pose"), "sit");
+  assert.ok(run("me.root.position.y>3.5 && me.root.position.y<3.6"));
+  step("life.stop();place(64,32,true)");
+  assert.ok(run("!valleyPlots.nearby()"));
+  await run("worldEdit.undo()");
+  await run('testStroke("block",testChannel,4,0)');
+  assert.ok(run("floor(64,32,false,0)===.5 && voxels.stack(64,32)==='400001'"));
+  assert.ok(run("!valid(64,32,true,-1)"), "a boat cannot pass through a post");
+  await run('testStroke("block",testChannel,2,1)');
+  assert.ok(run("!valid(64,32,false,0) && floor(64,32)===3"));
+  await run('testStroke("block",testChannel,0,0)');
+  assert.equal(run("voxels.stack(64,32)"), "020001");
+  await run("worldEdit.undo()");
+  assert.equal(run("voxels.stack(64,32)"), "420001");
+  await run("worldEdit.undo()");
+  await run("worldEdit.undo()");
+  assert.ok(run("voxels.count===3 && valid(64,32,true,-1)"));
+  await assert.rejects(run('testStroke("fill",testChannel)'), /blocks/);
+  await assert.rejects(run('testStroke("water",[[0,0]])'), /bridges/);
+  assert.equal(
+    run(`(()=>{
+    const instances=()=>scene.children.filter(m=>m.name==="Building blocks").reduce((n,m)=>n+m.count,0);
+    voxels.focus(64,32);
+    const before=instances();
+    voxels.slice(3);voxels.focus(64,32);
+    const cut=instances();
+    voxels.slice(null);voxels.focus(-96,32);
+    const away=instances();
+    voxels.focus(64,32);
+    return [before,cut,away,instances()].join();
+  })()`),
+    "3,0,0,3",
+  );
+  for (let i = 0; i < 3; i++) await run("worldEdit.undo()");
+  assert.ok(
+    run(
+      "voxels.count===0 && ground(64,32)<0 && !Object.keys(valleyPlots.state().cells).length",
+    ),
+  );
+});
+
 test("landscape edits, landmark clearings, interactions and reversible native trees", async (t) => {
   const { run, step, click } = game(t);
   step("activities.main()");

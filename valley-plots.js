@@ -70,6 +70,7 @@ const valleyPlots = (() => {
   const dry = (x, z) =>
     inValley(x, z) &&
     ground(x, z) > 0.07 &&
+    !voxels.stack(x, z) &&
     !threshold(x, z) &&
     lawnEdge(x, z) > 0.06;
   // A separate physical outline lets friends walk through an arch, sit on a
@@ -98,7 +99,8 @@ const valleyPlots = (() => {
       const { x, z } = site;
       const add = (a, b, r, height) => {
         const list = height > 1.8 ? obstacles : lowObstacles;
-        const row = [a, b, r, ground(a, b) + height];
+        const row = [a, b, r, voxels.surface(a, b) + height];
+        if (voxels.stack(a, b)) row.deck = voxels.surface(a, b);
         row.gardenPiece = id;
         list.push(row);
       };
@@ -136,6 +138,9 @@ const valleyPlots = (() => {
     if (kind === "stump") return null;
     const home = kind === "house" || kind === "lighthouse";
     const clear = footprint(id, p);
+    // The complete footprint rests on one deck. Derive the height from
+    // the blocks so existing saved objects need no extra coordinates.
+    const deck = gardenArt.kinds[kind] && voxels.stack(x, z).length;
     let lo = Infinity,
       hi = -Infinity;
     for (const f of clear) {
@@ -147,16 +152,22 @@ const valleyPlots = (() => {
         return "Keep the ballet stage clear.";
       if (lawnEdge(f.x, f.z) < f.r - 0.08)
         return "The front lawn has its own garden grid.";
-      if (!dry(f.x, f.z) || threshold(f.x, f.z, f.r))
+      if (
+        deck &&
+        (voxels.stack(f.x, f.z).length !== deck ||
+          ground(f.x, f.z) >= deck * worldPlan.step)
+      )
+        return "Make a level platform under the whole piece.";
+      if (!(deck || dry(f.x, f.z)) || threshold(f.x, f.z, f.r))
         return "Find dry ground away from a crossing.";
       const sample = (a, b) => {
-        const y = ground(a, b);
+        const y = deck ? deck * worldPlan.step : ground(a, b);
         lo = min(lo, y);
         hi = max(hi, y);
         return dry(a, b);
       };
       sample(f.x, f.z);
-      if (f.r > 0.5 || home) {
+      if (!deck && (f.r > 0.5 || home)) {
         for (let i = 0; i < 8; i++) {
           const a = (PI * i) / 4;
           if (!sample(f.x + f.r * sin(a), f.z + f.r * cos(a)))
@@ -178,14 +189,33 @@ const valleyPlots = (() => {
       return "Find a gentler slope for this piece.";
     return null;
   }
-  function protectedCell(x, z) {
+  function protectedCell(x, z, shore = false, block = false) {
     if (saunaSite.covers(x, z, 1))
       return "Keep the sauna and its entrance clear.";
     if (icePond.covers(x, z, 2)) return "Keep the skating pond clear.";
-    if (!softGround.editable(x, z))
+    if (
+      !(shore || block
+        ? softGround.sculptable(x, z)
+        : softGround.editable(x, z))
+    )
       return "Keep water, bridges, the front lawn and stage clear.";
-    if (hit(x, z, null, 0.7, true))
+    if (
+      (shore || block) &&
+      (overlaps(x, z, -0.85, 13.8, 1.55) ||
+        lilyPads.some(([a, b, r]) => overlaps(x, z, a, b, r + 1.6)) ||
+        pond.pads.some((p) => overlaps(x, z, p.x, p.z, p.r + 1.3)))
+    )
+      return "Keep the landing and lilies clear.";
+    if (
+      hit(x, z, null, 0.7, !block) ||
+      (shore &&
+        tallAt(x, z).some(
+          (t) => t.treeId && overlaps(x, z, t[0], t[1], t[2] + 0.32),
+        ))
+    )
       return "Leave the ground under this spot undisturbed.";
+    if (!block && voxels.stack(x, z))
+      return "Remove the blocks before reshaping their base.";
     if (
       reserved.some((q) =>
         overlaps(
@@ -193,7 +223,14 @@ const valleyPlots = (() => {
           z,
           q.x,
           q.z,
-          q.r + (q.id === "house" || q.id === "lighthouse" ? 1.5 : 0.2),
+          q.r +
+            (block
+              ? 0.3
+              : shore
+                ? 3.8
+                : q.id === "house" || q.id === "lighthouse"
+                  ? 1.5
+                  : 0.2),
         ),
       )
     )
@@ -218,31 +255,58 @@ const valleyPlots = (() => {
       return { reason: "Try a shorter stroke." };
     for (const [x, z] of edit.cells) {
       const key = x + "," + z;
-      const [old, ink] = before[key] || [0, 0];
-      const level =
-        edit.tool === "raise"
-          ? min(5, old + 1)
-          : edit.tool === "lower"
-            ? max(-3, old - 1)
-            : edit.tool === "reset"
-              ? 0
-              : old;
-      const color = edit.tool === "paint" ? edit.paint : ink;
-      if (old === level && ink === color) {
+      const [old, ink, alt = null, blocks = ""] = before[key] || [0, 0];
+      let level = old,
+        surface = alt,
+        stack = blocks,
+        color = ink;
+      const block = edit.tool === "block";
+      if (block) {
+        stack = voxels.edit(x, z, edit.paint, edit.layer);
+        if (stack === undefined) {
+          reason = edit.paint
+            ? "Pick a higher layer or another square."
+            : "Choose a block to remove.";
+          continue;
+        }
+      } else if (edit.tool === "paint") {
+        color = edit.paint;
+      } else if (edit.tool === "fill" || edit.tool === "water") {
+        surface = edit.tool === "water" ? -1 : 1;
+        level = 0;
+      } else if (edit.tool === "reset") {
+        level = 0;
+        surface = null;
+      } else if (edit.tool === "raise" || edit.tool === "lower") {
+        const up = edit.tool === "raise";
+        if (alt !== null || !softGround.editable(x, z)) {
+          surface = up
+            ? min(12, alt > 0 ? alt + 1 : 1)
+            : alt > 1
+              ? alt - 1
+              : -1;
+          level = 0;
+        } else level = clamp(old + (up ? 1 : -1), -3, 5);
+      }
+      if (
+        old === level &&
+        ink === color &&
+        alt === surface &&
+        stack === blocks
+      ) {
         reason = "This square is already there.";
         continue;
       }
       // Skip protected squares within a drag so paths can end at doorsteps.
       const blocked =
-        old !== level
-          ? protectedCell(x, z)
-          : !softGround.editable(x, z) &&
-            "Try a dry square away from the bridge.";
+        edit.tool === "paint"
+          ? !paintable(x, z) && "Try a dry square away from the bridge."
+          : protectedCell(x, z, alt !== null || surface !== null, block);
       if (blocked) {
         reason = blocked;
         continue;
       }
-      cells[key] = level || color ? [level, color] : null;
+      cells[key] = worldPlan.column(level, color, surface, stack);
     }
     if (!Object.keys(cells).length)
       return { reason: reason || "Choose a patch of ground." };
@@ -283,13 +347,27 @@ const valleyPlots = (() => {
     }
     return { patch: { objects: { [id]: p } } };
   }
+  function paintable(x, z) {
+    return softGround.sculptable(x, z) && ground(x, z) > 0;
+  }
   function check(patch) {
     for (const [key, value] of Object.entries(patch.cells || {})) {
       const [x, z] = key.split(",").map(Number);
-      if ((state().cells[key]?.[0] || 0) !== (value?.[0] || 0)) {
-        const reason = protectedCell(x, z);
+      const old = state().cells[key];
+      const block = old?.[3] !== value?.[3];
+      const grade =
+        (old?.[0] || 0) !== (value?.[0] || 0) ||
+        (old?.[2] ?? null) !== (value?.[2] ?? null);
+      if (block && grade) return "Finish the terrain before placing blocks.";
+      if (grade || block) {
+        const reason = protectedCell(
+          x,
+          z,
+          old?.[2] != null || value?.[2] != null,
+          block,
+        );
         if (reason) return reason;
-      } else if (!softGround.editable(x, z)) return "Choose a dry square.";
+      } else if (!paintable(x, z)) return "Choose a dry square.";
     }
     for (const [id, value] of Object.entries(patch.objects || {})) {
       const p = value || original(id);
@@ -301,6 +379,12 @@ const valleyPlots = (() => {
         // shrubs or paths. Only edits made since the move can block a return.
         const changes = state().objects;
         for (const f of footprint(id, p)) {
+          if (
+            !dry(f.x, f.z) &&
+            (voxels.stack(f.x, f.z) ||
+              ground(f.x, f.z) !== softGround.base(f.x, f.z))
+          )
+            return "Clear the original plot before restoring this piece.";
           for (const q of reserved)
             if (
               q.id !== id &&
@@ -330,7 +414,7 @@ const valleyPlots = (() => {
       dist = 2.1;
     for (const o of interactive) {
       const d = hypot(q.x - o.site.x, q.z - o.site.z);
-      if (d < dist) {
+      if (d < dist && abs(q.y - voxels.surface(o.site.x, o.site.z)) < 1.1) {
         best = o;
         dist = d;
       }

@@ -262,6 +262,26 @@
     0 1px 1px #996c4055;
   border-radius: 9px;
 }
+.ve-block-1 {
+  background: repeating-linear-gradient(3deg, #dd9455 0 3px, #edb778 4px 7px);
+}
+.ve-block-2 {
+  background: linear-gradient(#98c451 52%, #bc743f 52%);
+}
+.ve-block-3 {
+  background: radial-gradient(ellipse at 32% 28%, #ded7cb, #857d82);
+}
+.ve-block-4 {
+  background: radial-gradient(ellipse at 32% 28%, #ffa895, #cb4b4d);
+}
+.ve-block-0 {
+  background: linear-gradient(
+    135deg,
+    #efd7c8 42%,
+    #c16d58 42% 56%,
+    #efd7c8 56%
+  );
+}
 .ve-ink-1 {
   background:
     repeating-linear-gradient(72deg, transparent 0 6px, #8cb85855 6px 9px),
@@ -353,15 +373,6 @@
 }
 .ve-destinations {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-#valley-editor .ve-destinations .ve-player {
-  grid-column: 1 / -1;
-  min-height: 52px;
-  flex-direction: row;
-}
-.ve-player .ve-icon {
-  width: 32px;
-  height: 32px;
 }
 #valley-editor .ve-list small {
   color: #87633e;
@@ -503,15 +514,7 @@
 }
 @container editor (height < 504px) and (width >= 630px) {
   .ve-destinations {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  #valley-editor .ve-destinations .ve-player {
-    grid-column: auto;
-    flex-direction: column;
-  }
-  .ve-player .ve-icon {
-    width: 47px;
-    height: 47px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 @container editor (height < 504px) and (width < 410px) {
@@ -531,6 +534,85 @@
     display: none;
   }
   .ve-tray #ve-place span {
+    display: none;
+  }
+}
+#valley-editor .ve-strip .ve-size {
+  min-width: 62px;
+  padding: 7px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.ve-levels {
+  display: flex;
+  align-items: center;
+}
+#valley-editor .ve-levels .ve-layer {
+  background: #d8e8bd;
+  min-width: 64px;
+  white-space: nowrap;
+  padding: 6px;
+  font-size: 14px;
+}
+#valley-editor .ve-tray .ve-earth {
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 2px;
+  font-size: 13px;
+}
+.ve-earth :is(.ve-line, .ve-art) {
+  width: 23px;
+  height: 23px;
+}
+#valley-editor .ve-tools button {
+  min-width: 0;
+  padding-inline: 3px;
+}
+.ve-building .ve-hint {
+  white-space: normal;
+  max-width: 185px;
+}
+@container editor (width < 400px) {
+  #valley-editor .ve-tray .ve-earth {
+    font-size: 12px;
+  }
+  .ve-building .ve-hint {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .ve-building .ve-strip {
+    gap: 4px;
+  }
+  #valley-editor .ve-strip .ve-size {
+    min-width: 52px;
+    font-size: 13px;
+    padding: 5px;
+  }
+  #valley-editor .ve-levels .ve-layer {
+    min-width: 50px;
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  #valley-editor .ve-tools button {
+    font-size: 12px;
+  }
+}
+@container editor (height < 504px) {
+  #valley-editor .ve-tray .ve-earth {
+    flex-direction: row;
+    gap: 3px;
+  }
+  #valley-editor .ve-tray .ve-option:has(i) {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 12px;
+  }
+  .ve-swatch {
+    height: 17px;
+  }
+}
+@container editor (height < 504px) and (width < 420px) {
+  #valley-editor .ve-tray .ve-earth :is(.ve-art, .ve-line) {
     display: none;
   }
 }

@@ -10,7 +10,12 @@ import { api } from "./valleys.mjs";
 import { localEnv } from "./local.mjs";
 
 const file = (name) =>
-  readFileSync((existsSync("dist/index.html") ? "dist/" : "") + name, "utf8");
+  readFileSync(
+    (!name.startsWith("server/") && existsSync("dist/index.html")
+      ? "dist/"
+      : "") + name,
+    "utf8",
+  );
 const noop = () => {};
 const peers = new Map();
 class FakeStream {
@@ -188,6 +193,7 @@ function phone(
   for (const script of [
     "home.js",
     "valleys.js",
+    "server/world-plan.js",
     "diary.js",
     "presence.js",
     "together.js",

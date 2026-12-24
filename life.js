@@ -768,6 +768,11 @@ const life = (() => {
     contextAction = null;
     nearTimer = 0;
     version++;
+    if (mode === "row" && !openWater(here().x, here().z)) {
+      mode = "";
+      stop();
+      place(here().x, here().z);
+    }
     if (room || mode || sittingOutside === saunaSite) return;
     if (sittingOutside) {
       if (
@@ -777,7 +782,7 @@ const life = (() => {
       stop();
     }
     const p = here();
-    if (me.water.pad || me.water.hop || me.water.swim) return;
+    if (me.water.pad || me.water.hop) return;
     if (!valid(p.x, p.z)) {
       for (let i = 1; i < 510; i++) {
         const d = Math.sqrt(i) * 0.43;
@@ -788,7 +793,10 @@ const life = (() => {
           break;
         }
       }
-    } else p.y = floor(p.x, p.z);
+    } else {
+      p.y = floor(p.x, p.z, !!me.water.swim, p.y);
+      if ((p.y === 0) !== !!me.water.swim) swimming.reset(me);
+    }
   }
   function relocateLandmarks(turn) {
     if (!session) return;
@@ -900,17 +908,15 @@ const life = (() => {
   }
   function openWater(x, z) {
     return (
-      valid(x, z, true) &&
+      valid(x, z, true, -1) &&
       ground(x, z) < -0.045 &&
       !pond.pads.some((q) => hypot(q.x - x, q.z - z) < q.r + 0.42)
     );
   }
   function fish() {
     const p = here();
-    const aim =
-      abs(p.z - river(p.x)) < abs(pondEdge(p.x, p.z))
-        ? { x: p.x, z: river(p.x) }
-        : lilyPond;
+    const aim = fishingSpot(p);
+    if (!aim) return;
     face(aim);
     act("fish");
     biteAt = since + 2.5 + Math.random() * 2.5;
@@ -980,7 +986,7 @@ const life = (() => {
             p.set(x, p.y, z);
             crossRoom(p);
           } else {
-            p.set(x, floor(x, z), z);
+            p.set(x, floor(x, z, false, p.y), z);
             lilies.move(move, dt);
           }
           root.rotation.y = r + (k === "hold" ? 0 : PI);
@@ -1157,7 +1163,7 @@ const life = (() => {
     const h = state.h;
     if (h?.room || h?.mode || h?.pose === "sit" || h?.pose === "picnic")
       return h.y;
-    return floor(state.x, state.z, state.swim > 0 || state.air > 0);
+    return floor(state.x, state.z, state.swim > 0 || state.air > 0, h?.y);
   }
   function animation(player, h, t, speed, step) {
     const kind = h?.pose;
@@ -1560,12 +1566,19 @@ const life = (() => {
       if (eligible(g) && inReach(g)) consider("greet", g.state, 1.45, g);
     return option || null;
   }
+  function fishingSpot(p) {
+    if (room || p.y > 2.6) return;
+    // Look for actual water along the bank, even on a hand-dug canal.
+    for (const reach of [1, 1.9])
+      for (let i = 0; i < 12; i++) {
+        const a = me.root.rotation.y + (i * PI) / 6;
+        const x = p.x - reach * sin(a),
+          z = p.z - reach * cos(a);
+        if (ground(x, z) < -0.01 && !voxels.stack(x, z)) return { x, z };
+      }
+  }
   function nearWater() {
-    const p = here();
-    return (
-      !room &&
-      (p.y === 0 || bankDistance(p.x, p.z) < 1.9 || abs(p.z - river(p.x)) < 4.2)
-    );
+    return !!fishingSpot(here());
   }
   function use(choice = contextAction) {
     if (!choice) return;
@@ -1610,7 +1623,8 @@ const life = (() => {
           mode ||
           !subject ||
           !valleyPlots.same(subject.p, valleyPlots.get(subject.id)) ||
-          distance(subject.site) > 2.35
+          distance(subject.site) > 2.35 ||
+          abs(here().y - voxels.surface(subject.site.x, subject.site.z)) >= 1.1
         )
           return;
         const { site: p, action } = subject,
@@ -1634,8 +1648,8 @@ const life = (() => {
           const q = spots[seat];
           const y =
             action === "sit"
-              ? ground(p.x, p.z) + 0.51
-              : ground(q.x, q.z) + 0.045;
+              ? voxels.surface(p.x, p.z) + 0.51
+              : voxels.surface(q.x, q.z) + 0.045;
           here().set(q.x, y, q.z);
           me.root.rotation.y = angle + PI;
           me.water = swimming.make();

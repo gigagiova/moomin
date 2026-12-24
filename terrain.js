@@ -29,9 +29,8 @@ const originalBeaconSite = {
 };
 // Navigation and the stair follow the building. Island terrain stays put.
 const beaconSite = Object.create(originalBeaconSite);
-// The coastline is a beach, so the eastern limit now lies out at sea.
-const inValley = (x, z) =>
-  x * x + z * z < valleyRadius * valleyRadius && x < 60;
+// Ocean occupies the same editable grid as the hills.
+const inValley = worldPlan.within;
 function beaconPath(x, z) {
   if (x < 15 || z > -16 || z < -64) return Infinity;
   const u = x - originalBeaconSite.x,
@@ -383,7 +382,7 @@ function grades(width, height, x0, z0, step) {
 }
 // Feet use the upper deck. A swimmer already in the river continues
 // beneath the arch, including when both players share the same x and z.
-const floor = (x, z, swimming = false) =>
+const terrainFloor = (x, z, swimming = false) =>
   !swimming && onBridge(x, z)
     ? span(along(x, z))
     : balletSite.covers(x, z)
@@ -391,6 +390,10 @@ const floor = (x, z, swimming = false) =>
       : saunaSite.covers(x, z, 0.43)
         ? saunaSite.y + 0.045
         : max(0, ground(x, z));
+function floor(x, z, swimming = false, from = Infinity) {
+  const base = terrainFloor(x, z, swimming);
+  return voxels.footing(x, z, base, from) ?? base;
+}
 // Successive upholstered ridges. Each crest has its own outline and colour,
 // with a low saddle in the middle to frame the moon over the bridge.
 function hills() {
@@ -585,11 +588,9 @@ function soil() {
   surfaceMap.magFilter = surfaceMap.minFilter = T.LinearFilter;
   surfaceMap.needsUpdate = true;
   const hasPaint = { value: false };
-  const terrain = new T.PlaneGeometry(216, 320, 432, 640)
-    .rotateX(-PI / 2)
-    .translate(-52, 0, 0);
+  const terrain = new T.PlaneGeometry(320, 320, 640, 640).rotateX(-PI / 2);
   const p = terrain.attributes.position,
-    cols = [];
+    cols = new Float32Array(p.count * 3);
   const { widthSegments: width, heightSegments: height } = terrain.parameters;
   const stride = width + 1,
     x0 = p.getX(0),
@@ -601,13 +602,11 @@ function soil() {
       z = p.getZ(i),
       y = elevations[i];
     p.setY(i, y - 16 * smooth((hypot(x, z) - 139) / 19));
-    cols.push(
-      trailWidth(x, z),
-      noise(x * 0.17, z * 0.17),
-      smooth((y + 0.019) / 0.163),
-    );
+    cols[i * 3] = x > 55 ? 3 : trailWidth(x, z);
+    cols[i * 3 + 1] = noise(x * 0.17, z * 0.17);
+    cols[i * 3 + 2] = smooth((y + 0.019) / 0.163);
   }
-  terrain.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+  terrain.setAttribute("color", new T.BufferAttribute(cols, 3));
   terrain.computeVertexNormals();
   const mat = new T.MeshStandardMaterial({
     roughness: 0.96,
@@ -711,44 +710,8 @@ function soil() {
     `,
       );
   };
-  // Keep the continuous surface and its shared normals. Give the renderer
-  // bounds for each patch so it can skip the hills outside the view.
-  const patch = 128;
   const point = vec();
-  for (let row = 0; row < height; row += patch) {
-    for (let col = 0; col < width; col += patch) {
-      // Skip the submerged extension north and south of the island.
-      if (
-        x0 + col * step >= 32 &&
-        (z0 + (row + patch) * step < originalBeaconSite.z - 14 ||
-          z0 + row * step > originalBeaconSite.z + 14)
-      )
-        continue;
-      const w = min(patch, width - col),
-        h = min(patch, height - row);
-      const tile = new T.BufferGeometry();
-      for (const [name, attr] of Object.entries(terrain.attributes))
-        tile.setAttribute(name, attr);
-      const indices = new Uint32Array(6 * w * h);
-      const bounds = new T.Box3();
-      for (let j = 0; j <= h; j++) {
-        const start = (row + j) * width + col;
-        if (j < h)
-          indices.set(
-            terrain.index.array.subarray(start * 6, (start + w) * 6),
-            j * w * 6,
-          );
-        for (let i = 0; i <= w; i++)
-          bounds.expandByPoint(
-            point.fromBufferAttribute(p, start + row + j + i),
-          );
-      }
-      tile.setIndex(new T.BufferAttribute(indices, 1));
-      tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
-      tile.boundingSphere.radius += 1.1; // five layers of soil at the edge
-      mesh(scene, tile, mat, 0, 0, 0).castShadow = false;
-    }
-  }
+  const chunks = groundChunks(terrain, mat, x0, z0);
   // Collision, soil previews and placement sample the same two triangles.
   function sample(array, components = 1, offset = 0) {
     return function surfaceHeight(x, z) {
@@ -784,12 +747,13 @@ function soil() {
       lawnEdge(x, z) > 0.05
     );
   }
-  const editable = (x, z) =>
+  const sculptable = (x, z) =>
     inValley(x, z) &&
     !balletSite.covers(x, z, 0.71) &&
     !icePond.covers(x, z, 2) &&
     !saunaSite.covers(x, z, 1) &&
-    open(x, z, base(x, z));
+    open(x, z, 1);
+  const editable = (x, z) => sculptable(x, z) && base(x, z) >= 0.115;
   const key = (x, z) => x + 128 + (z + 128) * 256;
   const X = (k) => (k & 255) - 128,
     Z = (k) => (k >> 8) - 128;
@@ -813,7 +777,7 @@ function soil() {
           });
       }
   }
-  let lifted, lowered, previewHeight, fixed;
+  let lifted, lowered, graded, previewHeight, fixed;
   let committed = new Map(),
     predicted = new Map();
   // Obstacles with a movable root follow the terrain. Preserve the footing
@@ -821,7 +785,11 @@ function soil() {
   function prepareGround() {
     lifted = elevations.slice();
     lowered = elevations.slice();
-    previewHeight = sample(lifted);
+    // The dry slope solver reads a halo from the last pass. Keep the final
+    // shore cut separate so a canal never bleeds into that solver on the
+    // next stroke or makes a saved layout depend on its editing history.
+    graded = elevations.slice();
+    previewHeight = sample(graded);
     fixed = new Uint8Array(p.count);
     for (const entry of [
       ...obstacles,
@@ -851,7 +819,7 @@ function soil() {
     const map = new Map();
     for (const id in cells) {
       const pair = cells[id];
-      if (!pair || (!pair[0] && !pair[1])) continue;
+      if (!pair || (!pair[0] && !pair[1] && pair[2] == null)) continue;
       const split = id.indexOf(","),
         x = Number(id.slice(0, split)),
         z = Number(id.slice(split + 1));
@@ -859,9 +827,12 @@ function soil() {
         split > 0 &&
         Number.isInteger(x) &&
         Number.isInteger(z) &&
-        editable(x, z)
+        (pair[2] == null ? editable(x, z) : sculptable(x, z))
       )
-        map.set(key(x, z), (pair[0] << 3) | pair[1]);
+        map.set(
+          key(x, z),
+          ((pair[2] == null ? pair[0] : 32 + pair[2]) << 3) | pair[1],
+        );
     }
     return map;
   }
@@ -940,6 +911,75 @@ function soil() {
     return moved;
   }
   let pending = emptyBounds();
+  // Sea-relative columns can cross the tide line in either direction.
+  // A shared half-step interpolates neighbouring voxel tops. Let the bank
+  // taper into the old mesh over four squares, leaving fixed sites intact.
+  // Independent of the traversal order, including along negative chunk edges.
+  let weights = new Uint8Array(0),
+    ties,
+    targets;
+  function banks(next, l, r, t, b) {
+    const area = (r - l + 1) * (b - t + 1);
+    if (weights.length < area) {
+      weights = new Uint8Array(area);
+      ties = new Uint8Array(area);
+      targets = new Float32Array(area);
+    } else weights.fill(0, 0, area);
+    for (const [id, v] of next) {
+      const layer = (v >> 3) - 32;
+      if (layer < -1) continue;
+      const cx = (X(id) - x0) / step,
+        cz = (Z(id) - z0) / step;
+      if (
+        cx + radius < l ||
+        cx - radius > r ||
+        cz + radius < t ||
+        cz - radius > b
+      )
+        continue;
+      // Accumulate in quarter levels. Integer sums produce exactly the
+      // same seam even when two devices receive cells in different orders.
+      const units = layer < 0 ? -3 : layer * 4;
+      for (let j = max(t, cz - radius); j <= min(b, cz + radius); j++)
+        for (let i = max(l, cx - radius); i <= min(r, cx + radius); i++) {
+          const d2 = (j - cz) ** 2 + (i - cx) ** 2;
+          if (d2 >= radius * radius) continue;
+          const k = (j - t) * (r - l + 1) + i - l;
+          // The nearest square wins. Average equally distant neighbours.
+          const w = 1 + radius * radius - d2;
+          if (w > weights[k]) {
+            weights[k] = w;
+            targets[k] = units;
+            ties[k] = 1;
+          } else if (w === weights[k]) {
+            targets[k] += units;
+            ties[k]++;
+          }
+        }
+    }
+    for (let j = t, k = 0; j <= b; j++)
+      for (let i = l; i <= r; i++, k++) {
+        if (!weights[k]) continue;
+        const idx = j * stride + i,
+          x = x0 + i * step,
+          z = z0 + j * step;
+        if (
+          fixed[idx] ||
+          !open(x, z, 1) ||
+          (x + 0.85) ** 2 + (z - 13.8) ** 2 < 1.6
+        )
+          continue;
+        const d = Math.sqrt(1 + radius * radius - weights[k]) * step;
+        const base = lifted[idx],
+          target = (0.055 * targets[k]) / ties[k];
+        // Round the lip above and below the water, keeping a single square
+        // wide enough to walk on or swim through.
+        const shoulder = max(0, d - 0.45),
+          rise = shoulder * 0.34;
+        const limit = target + clamp(base - target, -rise, rise);
+        graded[idx] = limit + (base - limit) * smooth((d - 0.55) / 3.45);
+      }
+  }
   function predict(next, diff = difference(next, predicted)) {
     if (!diff) return previewHeight || surface;
     if (!lifted) prepareGround();
@@ -955,7 +995,8 @@ function soil() {
         lifted.set(values, start);
         lowered.set(values, start);
       }
-      let cuts = false;
+      let cuts = false,
+        absolute = false;
       for (const [id, value] of next) {
         const layer = value >> 3;
         if (!layer) continue;
@@ -968,6 +1009,10 @@ function soil() {
           row - radius > b
         )
           continue;
+        if (layer >= 31) {
+          absolute = true;
+          continue;
+        }
         if (layer < 0) cuts = true;
         const center = col + row * stride;
         for (const brush of skirts[abs(layer)]) {
@@ -997,6 +1042,11 @@ function soil() {
       }
       grade(lifted, false, l, r, t, b);
       if (!rim(l, r, t, b, true) || halo >= max(width, height)) {
+        for (let row = t; row <= b; row++) {
+          const begin = row * stride + l;
+          graded.set(lifted.subarray(begin, row * stride + r + 1), begin);
+        }
+        if (absolute) banks(next, l, r, t, b);
         include(pending, l, t);
         include(pending, r, b);
         break;
@@ -1023,9 +1073,10 @@ function soil() {
       const z = z0 + row * step;
       for (let i = l; i <= r; i++) {
         const k = row * stride + i;
-        if (p.getY(k) === lifted[k] || (x0 + i * step) ** 2 + z * z > 130 * 130)
+        if (p.getY(k) === graded[k] || (x0 + i * step) ** 2 + z * z > 130 * 130)
           continue;
-        p.setY(k, lifted[k]);
+        p.setY(k, graded[k]);
+        cols[k * 3 + 2] = smooth((graded[k] + 0.019) / 0.163);
         lo = min(lo, i);
         hi = i;
       }
@@ -1036,6 +1087,10 @@ function soil() {
           end: x0 + hi * step,
         });
         p.addUpdateRange((row * stride + lo) * 3, (hi - lo + 1) * 3);
+        terrain.attributes.color.addUpdateRange(
+          (row * stride + lo) * 3,
+          (hi - lo + 1) * 3,
+        );
         for (let j = row - 1; j <= row + 1; j++) {
           left[j] = min(left[j], lo - 1);
           right[j] = max(right[j], hi + 1);
@@ -1051,12 +1106,12 @@ function soil() {
       if (r < l) continue;
       for (let i = l; i <= r; i++) {
         const k = row * stride + i;
-        const a = lifted[k - 1],
-          b = lifted[k + 1],
-          c = lifted[k - stride],
-          d = lifted[k + stride];
-        const e = lifted[k - stride + 1],
-          f = lifted[k + stride - 1];
+        const a = graded[k - 1],
+          b = graded[k + 1],
+          c = graded[k - stride],
+          d = graded[k + stride];
+        const e = graded[k - stride + 1],
+          f = graded[k + stride - 1];
         const n = point
           .set(
             2 * (a - b) + c - e + f - d,
@@ -1068,7 +1123,12 @@ function soil() {
       }
       normals.addUpdateRange((row * stride + l) * 3, (r - l + 1) * 3);
     }
-    p.needsUpdate = normals.needsUpdate = true;
+    p.needsUpdate =
+      normals.needsUpdate =
+      terrain.attributes.color.needsUpdate =
+        true;
+    chunks.update(changed);
+    refreshFoam(changed);
   }
   function apply(cells) {
     changed.length = 0;
@@ -1097,6 +1157,8 @@ function soil() {
     changed,
     base,
     editable,
+    sculptable,
+    focus: chunks.focus,
     apply,
     // Predictions reuse a scratch buffer. Sample the closure before
     // requesting the next stroke or applying the committed valley state.

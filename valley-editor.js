@@ -2,6 +2,9 @@
 // stroke reaches the valley. Keep both camera fingers out of the paint stroke.
 const valleyEditor = (() => {
   const icons = {
+    build: `<path fill="#f3bd76" d="M1 8 15 1 29 8 15 15Z"/><path fill="#cf8557" d="M1 8 15 15V29L1 22Z"/><path fill="#edaa65" d="M15 15 29 8V22L15 29Z"/><path fill="#99c86b" d="M1 8 15 1 29 8V13L15 20 1 13Z"/><path d="M1 8 15 15 29 8M15 15V20" fill="none"/><path d="M10 6 15 8 20 6" stroke="#fff4ba" fill="none"/>`,
+    water: `<path d="M1 10Q5 6 10 10T20 10T29 10V24Q25 20 20 24T10 24T1 24Z" fill="#6ec7d4"/><path d="M5 15Q10 19 14 15M18 18Q22 15 25 16" stroke="#e0ffff" fill="none"/>`,
+    fill: `<path fill="#e1a462" d="M3 15H27L25 24Q15 29 5 24Z"/><ellipse cx="15" cy="14" rx="13" ry="6" fill="#a2c561"/><path fill="#5f9a61" d="M15 15Q10 2 6 6Q5 12 15 15Q16 3 24 3Q25 10 15 15Z"/>`,
     move: `<path fill="#f3bf80" d="M7 22Q1 13 3 12c2-2 5 1 6 3L7 6c-.5-3 3-4 4-1l2 7-1-9c0-3 4-3 4 0l1 8 1-7c.5-3 4-2 4 1l-1 7 2-4c1-3 5-1 4 2l-3 9-5 5Z"/>
       <rect x="7" y="21" width="15" height="6" rx="2.7" fill="#df8472"/>
       <path d="M9 15q5-1 6 4m-4 5h1m4 0h1" fill="none"/>`,
@@ -38,13 +41,20 @@ const valleyEditor = (() => {
     lower: "M12 4v12m-6-6 6 6 6-6M3 19q9 2 18 0",
     reset: "M3 11q4-3 9 0t9 0M3 16q4-3 9 0t9 0",
   };
-  const tools = { move: "Move", place: "Place", land: "Land", paths: "Paths" };
+  const tools = {
+    move: "Move",
+    place: "Place",
+    build: "Build",
+    land: "Land",
+    paths: "Paths",
+  };
   const places = {
     player: "Player",
     house: "Home",
     post: "Mailbox",
     garden: "Garden",
     lighthouse: "Lighthouse",
+    coast: "Coast",
   };
   const materials = ["Original", "Grass", "Sand", "Path", "Stone"];
   // Baked with tests/render_catalog.py. Unlisted designs keep their icon.
@@ -67,6 +77,11 @@ const valleyEditor = (() => {
     focus,
     mode,
     brush,
+    block,
+    layer,
+    radius,
+    sizeButton,
+    layerBar,
     paint,
     selection,
     before,
@@ -166,6 +181,19 @@ const valleyEditor = (() => {
     const strip = element(dock, "div", "ve-strip");
     message = element(strip, "div", "ve-hint");
     message.setAttribute("role", "status");
+    sizeButton = button(
+      strip,
+      "1 × 1",
+      () => {
+        radius = (radius + 1) % 3;
+        controls();
+        refresh();
+      },
+      "",
+      "ve-card ve-size",
+    );
+    sizeButton.title = "Change brush size";
+    layerBar = element(strip, "div", "ve-card ve-levels");
     find = button(strip, "Find space", findSpace, "search", "ve-card ve-find");
     const card = element(dock, "div", "ve-card ve-palette");
     tray = element(card, "div", "ve-tray");
@@ -193,6 +221,9 @@ const valleyEditor = (() => {
     selection = before = drag = null;
     mode = "move";
     brush = "raise";
+    block = 1;
+    layer = null;
+    radius = 0;
     paint = 3;
     panel.hidden = false;
     panel.inert = false;
@@ -261,6 +292,7 @@ const valleyEditor = (() => {
       post: "📮",
       garden: "🌷",
       lighthouse: "🌊",
+      coast: "🏝️",
     };
     for (const [id, title] of Object.entries(places)) {
       const b = button(
@@ -271,8 +303,16 @@ const valleyEditor = (() => {
           worldEdit.jump(id);
           surface.focus({ preventScroll: true });
           if (!changed()) {
-            mode = "move";
-            select(id === "player" ? null : id);
+            if (id === "coast") {
+              mode = "land";
+              layer = null;
+              brush = "fill";
+              radius = 1;
+              select(null);
+            } else {
+              mode = "move";
+              select(id === "player" ? null : id);
+            }
           }
         },
         marks[id],
@@ -323,7 +363,10 @@ const valleyEditor = (() => {
   }
   function choose(key) {
     if (key === "place") return catalog();
+    // A broad island brush shouldn't become a 25-block tower by accident.
+    if (key === "build" && mode !== "build") radius = 0;
     mode = key;
+    layer = null;
     select(null);
   }
   function select(id) {
@@ -338,6 +381,13 @@ const valleyEditor = (() => {
   function controls() {
     clearTimeout(displayTimer);
     find.hidden = !selection;
+    const building = mode === "build";
+    valleyView.buildView(building, building ? layer : null);
+    dock.classList.toggle("ve-building", building);
+    layerBar.hidden = !building;
+    sizeButton.hidden = !(building || mode === "land" || mode === "paths");
+    const width = radius * 2 + 1;
+    sizeButton.textContent = width + " × " + width;
     for (const b of panel.querySelectorAll("[data-tool]"))
       b.setAttribute("aria-pressed", String(b.dataset.tool === mode));
     tray.replaceChildren();
@@ -369,6 +419,8 @@ const valleyEditor = (() => {
       for (const [id, label] of [
         ["raise", "Raise"],
         ["lower", "Lower"],
+        ["fill", "Fill"],
+        ["water", "Water"],
         ["reset", "Reset"],
       ]) {
         const b = button(
@@ -380,9 +432,51 @@ const valleyEditor = (() => {
             refresh();
           },
           id,
-          "ve-option",
+          "ve-option ve-earth",
         );
         b.setAttribute("aria-pressed", String(brush === id));
+      }
+    } else if (building) {
+      layerBar.replaceChildren();
+      function setLevel(change) {
+        const { x, z } = valleyView.centre;
+        const start =
+          layer ?? voxels.layer(Math.round(x), Math.round(z), false);
+        layer =
+          change === 0
+            ? layer === null
+              ? min(worldPlan.limits.layers - 1, start)
+              : null
+            : clamp(start + change, 0, worldPlan.limits.layers - 1);
+        controls();
+        refresh();
+      }
+      button(layerBar, "Layer down", () => setLevel(-1), "minus", "", true);
+      const pin = button(
+        layerBar,
+        layer === null ? "Auto" : "Layer " + (layer + 1),
+        () => setLevel(0),
+        "",
+        "ve-layer",
+      );
+      pin.title =
+        layer === null ? "Lock to this layer" : "Return to automatic stacking";
+      button(layerBar, "Layer up", () => setLevel(1), "plus", "", true);
+      for (const id of [1, 2, 3, 4, 0]) {
+        const label = ["Erase", "Cedar", "Moss", "Pebble", "Rose"][id];
+        const b = button(
+          tray,
+          label,
+          () => {
+            block = id;
+            controls();
+            refresh();
+          },
+          "",
+          "ve-option",
+        );
+        b.prepend(element(b, "i", "ve-swatch ve-block-" + id));
+        b.setAttribute("aria-pressed", String(block === id));
       }
     } else if (mode === "paths") {
       for (const id of [1, 2, 3, 4, 0]) {
@@ -402,7 +496,10 @@ const valleyEditor = (() => {
         b.setAttribute("aria-pressed", String(id === paint));
       }
     } else tray.hidden = true;
-    surface.classList.toggle("ve-brush", mode === "land" || mode === "paths");
+    surface.classList.toggle(
+      "ve-brush",
+      building || mode === "land" || mode === "paths",
+    );
   }
   function changed() {
     return !!selection && (!before || !same(selection, before));
@@ -439,6 +536,18 @@ const valleyEditor = (() => {
       ? " · Two fingers to pan"
       : " · Shift + drag to pan";
     if (mode === "paths") return say("Drag to paint" + pan);
+    if (mode === "build")
+      return say(
+        layer === null
+          ? block
+            ? "Tap to stack"
+            : "Remove top"
+          : block
+            ? "Build here"
+            : "Erase here",
+      );
+    if (brush === "fill") return say("Drag to make land" + pan);
+    if (brush === "water") return say("Drag to dig water" + pan);
     say(
       (brush === "reset"
         ? "Restore the original height"
@@ -524,7 +633,11 @@ const valleyEditor = (() => {
             ? "Removed"
             : edit.kind
               ? metaTitle(edit.kind) + " placed"
-              : "Done",
+              : edit.tool === "block"
+                ? edit.paint
+                  ? "Built"
+                  : "Erased"
+                : "Done",
       );
   }
   function metaTitle(kind) {
@@ -563,11 +676,13 @@ const valleyEditor = (() => {
     drag = { x, y, p };
     if (e.button !== 0 || !p || e.shiftKey) {
       drag.pan = true;
-    } else if (mode === "land" || mode === "paths") {
+    } else if (mode === "land" || mode === "paths" || mode === "build") {
       drag.edit =
-        mode === "land"
-          ? { tool: brush, cells: [] }
-          : { tool: "paint", paint, cells: [] };
+        mode === "build"
+          ? { tool: "block", paint: block, layer, cells: [] }
+          : mode === "land"
+            ? { tool: brush, cells: [] }
+            : { tool: "paint", paint, cells: [] };
       drag.visited = new Set();
       stroke(p);
     } else {
@@ -595,14 +710,17 @@ const valleyEditor = (() => {
     drag.lastCell = [p.x, p.z];
     const count = max(1, abs(x - p.x), abs(z - p.z));
     const previous = cells.length;
-    for (let i = 1; i <= count; ++i) {
-      if (cells.length >= worldPlan.limits.stroke) break;
+    line: for (let i = 1; i <= count; ++i) {
       const a = Math.round(x + ((p.x - x) * i) / count),
-        b = Math.round(z + ((p.z - z) * i) / count),
-        key = a + "," + b;
-      if (drag.visited.has(key)) continue;
-      drag.visited.add(key);
-      cells.push([a, b]);
+        b = Math.round(z + ((p.z - z) * i) / count);
+      for (let u = a - radius; u <= a + radius; u++)
+        for (let v = b - radius; v <= b + radius; v++) {
+          if (cells.length >= worldPlan.limits.stroke) break line;
+          const key = u + "," + v;
+          if (drag.visited.has(key) || !inValley(u, v)) continue;
+          drag.visited.add(key);
+          cells.push([u, v]);
+        }
     }
     if (previous !== cells.length) {
       preview(drag.edit);

@@ -27,6 +27,7 @@ const worldEdit = (() => {
       );
     applied = next;
     softGround.apply(cells);
+    const blocksChanged = voxels.apply(cells);
     const reshape = softGround.changed.length > 0;
     // Brushing a path changes the ground material and the meadow cover.
     // It does not need to rebuild the whole village or its collision grid.
@@ -37,7 +38,11 @@ const worldEdit = (() => {
       valleyPlots.rebuild(objects);
       if (reshape) valleyView.invalidate();
       life.worldChanged();
-    } else meadowRoots.apply(sites, cells);
+    } else {
+      meadowRoots.apply(sites, cells);
+      if (blocksChanged) life.worldChanged();
+    }
+    if (blocksChanged) valleyView.invalidate();
     valleyEditor.refresh();
   }
   function reset() {

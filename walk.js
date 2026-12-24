@@ -8,7 +8,7 @@ let me = walker(true),
 place(-0.85, 13.8);
 partner.root.visible = false;
 function place(x, z, afloat = false) {
-  me.root.position.set(x, floor(x, z, afloat), z);
+  me.root.position.set(x, floor(x, z, afloat, afloat ? 0 : Infinity), z);
   swimming.reset(me);
 }
 // Re-index only after edits to static obstacles. Each cell has the
@@ -44,7 +44,7 @@ function indexValley() {
   tallAt = obstacleIndex(obstacles);
   lowAt = obstacleIndex(lowObstacles);
 }
-function valid(x, z, afloat = false) {
+function valid(x, z, afloat = false, from = afloat ? 0 : me.root.position.y) {
   const a = abs(across(x, z)),
     t = abs(along(x, z));
   // Below the deck, leave clearance round the piers. Above it the rails
@@ -57,9 +57,17 @@ function valid(x, z, afloat = false) {
   return (
     !life.modelFor("yard")?.blocked(x, z) &&
     inValley(x, z) &&
-    !tallAt(x, z).some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) &&
+    (!voxels.count ||
+      voxels.footing(x, z, terrainFloor(x, z, afloat), from) !== null) &&
+    !tallAt(x, z).some(
+      (o) =>
+        !(o.deck > from + 1.6) &&
+        (o[0] - x) ** 2 + (o[1] - z) ** 2 < o[2] * o[2],
+    ) &&
     !lowAt(x, z).some(
-      ([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.12) ** 2,
+      (o) =>
+        !(o.deck > from + 1.6) &&
+        (o[0] - x) ** 2 + (o[1] - z) ** 2 < (o[2] + 0.12) ** 2,
     )
   );
 }
@@ -292,7 +300,25 @@ function follow(p, dt) {
     const lengthSq = u * u + v * v;
     if (lengthSq < 0.0001) return zoom;
     let limit = 1;
-    for (const [a, b, r] of tallAt(origin.x, origin.z)) {
+    if (voxels.count) {
+      // A doorway can be clear even when the column has a solid roof.
+      // Search along the line of sight at head height, not at roof level.
+      const step = 0.27 / Math.sqrt(lengthSq);
+      for (let t = step; t <= 1; t += step) {
+        const s = voxels.stack(origin.x + t * u, origin.z + t * v);
+        if (!s) continue;
+        const eye =
+          origin.y + 0.82 + t * (p.y - origin.y + 0.26 + sin(angle) * zoom);
+        const index = Math.floor(eye / worldPlan.step);
+        if (+s[index] || +s[index - 1]) {
+          limit = max(0, t - step);
+          break;
+        }
+      }
+    }
+    for (const entry of tallAt(origin.x, origin.z)) {
+      if (entry.deck > origin.y + 1.6) continue;
+      const [a, b, r] = entry;
       if (abs(a - origin.x) > 16 || abs(b - origin.z) > 16) continue;
       const x = a - origin.x,
         z = b - origin.z;
@@ -350,7 +376,7 @@ function follow(p, dt) {
       z = p.z + v * f;
     // Trace from the ankles so a convex hill does not hide the little
     // feet just below the crest. Allow more space close to the lens.
-    const height = floor(x, z, under) + 0.07 + 0.6 * smooth(f);
+    const height = floor(x, z, under, p.y) + 0.07 + 0.6 * smooth(f);
     const ankle = p.y + 0.11;
     clearance = max(clearance, (height - ankle) / f + ankle - eyeY);
     // The small furniture grid on the original lawn remains editable.
@@ -371,7 +397,9 @@ function follow(p, dt) {
     }
   }
   const lengthSq = u * u + v * v;
-  for (const [x, z, r, top] of lowAt(p.x, p.z)) {
+  for (const entry of lowAt(p.x, p.z)) {
+    if (entry.deck > p.y + 1.6) continue;
+    const [x, z, r, top] = entry;
     const a = x - p.x,
       b = z - p.z;
     if (abs(a) > distance + 4 || abs(b) > distance + 4) continue;
@@ -406,6 +434,19 @@ function follow(p, dt) {
         duck,
       );
       target.lerp(vec(p.x, p.y + (me.water.pad ? 0.71 : 0.39), p.z), duck);
+    }
+  }
+  if (voxels.count) {
+    // Duck under the lowest beam between the walker and the camera.
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const s = voxels.stack(p.x + u * t, p.z + v * t);
+      if (!s) continue;
+      for (let k = Math.ceil((p.y + 1.6) / worldPlan.step); k < s.length; k++) {
+        if (!+s[k]) continue;
+        camera.position.y = min(camera.position.y, k * worldPlan.step - 0.2);
+        break;
+      }
     }
   }
   // In portrait Talk the flower stick occupies much more of the play area.
@@ -498,6 +539,9 @@ function frame(now) {
     if (valleyEditor.active) valleyView.grid();
     gardenArt.tick(t, night);
     trackSun(valleyEditor.active ? valleyView.centre : p, night);
+    const focus = valleyEditor.active ? valleyView.centre : p;
+    softGround.focus(focus.x, focus.z);
+    voxels.focus(focus.x, focus.z);
     cullMeadow(camera.position);
     pollinate(t, night, camera.position);
 

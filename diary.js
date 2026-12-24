@@ -37,8 +37,10 @@ const diary = (() => {
     const generation = ++seq;
     const data = await valleyHome.inside("home", {
       worldRevision: decor.world?.revision,
+      worldFormat: worldPlan.format,
     });
     if (generation !== seq) return;
+    if (data.decor.world) data.decor.world = worldPlan.unpack(data.decor.world);
     // A stroke can finish while this household refresh is in flight.
     // Keep the latest version, also reusing its identity for unrelated edits.
     if (
@@ -120,6 +122,7 @@ const diary = (() => {
           cells,
           objects,
           revision,
+          worldFormat: worldPlan.format,
         });
         if (trip !== current) throw new Error("You left this walk.");
         if (result.revision !== next.revision) throw new Error(worldPlan.stale);

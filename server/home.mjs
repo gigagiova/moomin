@@ -143,18 +143,25 @@ export async function homeAPI(
         v,
       ),
     ]);
+    const settings = {};
+    for (const s of decor.results) {
+      const value = JSON.parse(s.value);
+      if (s.name === "world") {
+        try {
+          const world = worldPlan.unpack(value);
+          // Only the active board goes over the wire, never the checkpoint.
+          settings.world =
+            b.worldFormat === worldPlan.format ? worldPlan.pack(world) : world;
+        } catch (e) {
+          return fail(e.message, 409);
+        }
+      } else {
+        settings[s.name] =
+          s.name === "plan.lounge" ? roomPlan.complete("lounge", value) : value;
+      }
+    }
     return reply({
-      decor: Object.fromEntries(
-        decor.results.map((s) => {
-          const value = JSON.parse(s.value);
-          return [
-            s.name,
-            s.name === "plan.lounge"
-              ? roomPlan.complete("lounge", value)
-              : value,
-          ];
-        }),
-      ),
+      decor: settings,
       items: notes.results,
       strokes: lines.results.map((s) => JSON.parse(s.stroke)),
     });
@@ -209,7 +216,18 @@ export async function homeAPI(
     ).first();
     let next;
     try {
-      next = worldPlan.merge(row && JSON.parse(row.value), b, b.revision);
+      const stored = row && JSON.parse(row.value);
+      const prev = row ? worldPlan.unpack(stored) : null;
+      if (
+        b.worldFormat !== worldPlan.format &&
+        prev &&
+        Object.keys(b.cells || {}).some((k) => prev.cells[k]?.length > 2)
+      )
+        return fail("Reopen the game before editing these blocks.", 409);
+      next = worldPlan.pack(worldPlan.merge(prev, b, b.revision));
+      // The first successful edit atomically checkpoints the last flat
+      // board. No batch rewrite, and no separate backup write to race.
+      if (stored) next.legacy = stored.format ? stored.legacy : stored;
     } catch (e) {
       if (e.status === 400 || e.status === 409)
         return fail(e.message, e.status);

@@ -7,6 +7,8 @@ const valleyView = (() => {
     tiles,
     ghost,
     ghostKind,
+    building = false,
+    layer = null,
     lastX,
     lastZ;
   const centre = vec(),
@@ -55,6 +57,14 @@ const valleyView = (() => {
   function invalidate() {
     lastX = lastZ = undefined;
   }
+  function buildView(enabled, pin = null) {
+    if (building === enabled && layer === pin) return;
+    building = enabled;
+    layer = pin;
+    voxels.slice(pin);
+    invalidate();
+    frame();
+  }
   function grid() {
     const x = Math.round(centre.x),
       z = Math.round(centre.z);
@@ -66,7 +76,13 @@ const valleyView = (() => {
     for (let i = 0; i < attr.count; i++) {
       const a = x - size / 2 + (i % (size * 2 + 1)) * 0.5,
         b = z - size / 2 + Math.floor(i / (size * 2 + 1)) * 0.5;
-      attr.setXYZ(i, a, ground(a, b) + 0.022, b);
+      attr.setXYZ(
+        i,
+        a,
+        max(layer === null ? 0 : (layer + 1) * worldPlan.step, ground(a, b)) +
+          0.025,
+        b,
+      );
     }
     attr.needsUpdate = true;
     lastX = x;
@@ -75,7 +91,11 @@ const valleyView = (() => {
   function frame() {
     const distance =
       span / (2 * Math.tan((camera.fov * PI) / 360) * min(camera.aspect, 1.44));
-    centre.y = floor(centre.x, centre.z);
+    // Keep the eye steady as a stack grows under the pencil.
+    centre.y = max(
+      terrainFloor(centre.x, centre.z),
+      layer === null ? 0 : (layer + 1) * worldPlan.step,
+    );
     // A little extra space below the focal tile leaves the tray clear.
     camera.position.set(
       centre.x,
@@ -87,6 +107,7 @@ const valleyView = (() => {
     return distance;
   }
   function jump(id) {
+    if (id === "coast") return focus(28, 27, id);
     const p = id === "player" ? me.root.position : valleyPlots.get(id);
     if (!p) return;
     focus(p.x, p.z, id);
@@ -99,7 +120,7 @@ const valleyView = (() => {
   function pan(dx, dy) {
     const rect = gameCanvas.getBoundingClientRect();
     const scale = span / max(1, min(rect.width, rect.height * 1.44));
-    centre.x = min(53, centre.x - dx * scale);
+    centre.x -= dx * scale;
     centre.z -= (dy * scale) / 0.866;
     const r = hypot(centre.x, centre.z);
     if (r > 122) {
@@ -134,6 +155,7 @@ const valleyView = (() => {
     if (tiles) tiles.count = 0;
   }
   function close() {
+    buildView(false);
     hide();
     if (overlay) overlay.visible = false;
   }
@@ -147,6 +169,16 @@ const valleyView = (() => {
     ray.setFromCamera(cursor, camera);
     const { origin: o, direction: v } = ray.ray;
     if (v.y >= -0.1) return null;
+    if (building) {
+      if (layer !== null) {
+        const distance = ((layer + 1) * worldPlan.step - o.y) / v.y;
+        const x = Math.round(o.x + distance * v.x),
+          z = Math.round(o.z + distance * v.z);
+        return inValley(x, z) ? { x, z } : null;
+      }
+      const touched = voxels.pick(ray.ray);
+      if (touched) return touched;
+    }
     let h = centre.y,
       a,
       b;
@@ -154,13 +186,13 @@ const valleyView = (() => {
       const d = (h - o.y) / v.y;
       a = o.x + v.x * d;
       b = o.z + v.z * d;
-      h = floor(a, b);
+      h = terrainFloor(a, b);
     }
     // A ray to the top of a tall piece can land several squares behind its base.
     let id,
       best = -Infinity;
     function test(key, x, z, rx, rz, height) {
-      const base = ground(x, z);
+      const base = voxels.surface(x, z);
       const n = 1 + (v.x * v.x) / (v.y * v.y) + (v.z * v.z) / (v.y * v.y);
       const lift = clamp(
         ((x - a) * v.x + (z - b) * v.z) / v.y / (n - 1 || 1),
@@ -207,6 +239,8 @@ const valleyView = (() => {
       const height = gardenArt.kinds[p.kind].height || 0.87;
       test(key, p.x, p.z, w * 0.56, d * 0.56, height);
     }
+    const top = !building && voxels.pick(ray.ray);
+    if (top) return { ...top, id };
     const x = Math.round(a),
       z = Math.round(b);
     return inValley(x, z) || id ? { x, z, id } : null;
@@ -223,7 +257,13 @@ const valleyView = (() => {
     // See the sculpture through its footprint. Keep blocked cells readable
     // above obstructions and let the land brush show even through treetops.
     tiles.material.depthTest = !bad && !edit.tool;
-    const shade = bad ? 0xff735f : 0x47f8b1;
+    const shade = bad
+      ? 0xff735f
+      : edit.tool === "water"
+        ? 0x63dfff
+        : edit.tool === "block"
+          ? voxels.colors[edit.paint] || 0xff896b
+          : 0x47f8b1;
     tiles.material.uniforms.ink.value.setHex(shade);
     function put(x, z, height = ground) {
       if (tiles.count >= tiles.instanceMatrix.count) return;
@@ -233,7 +273,13 @@ const valleyView = (() => {
     if (edit.tool) {
       hide();
       let predicted = ground;
-      if (!bad && edit.tool !== "paint" && softGround.preview) {
+      if (edit.tool === "block") {
+        predicted = (x, z) =>
+          max(
+            ground(x, z),
+            (voxels.layer(x, z, !edit.paint, edit.layer) + 1) * worldPlan.step,
+          );
+      } else if (!bad && edit.tool !== "paint" && softGround.preview) {
         const cells = { ...valleyPlots.state().cells };
         for (const [key, value] of Object.entries(patch.cells))
           if (value) cells[key] = value;
@@ -248,7 +294,7 @@ const valleyView = (() => {
       const [w, d] = valleyPlots.dimensions(edit);
       for (let i = 0; i < w; i++)
         for (let j = 0; j < d; j++)
-          put(x + i - (w - 1) / 2, z + j - (d - 1) / 2);
+          put(x + i - (w - 1) / 2, z + j - (d - 1) / 2, voxels.surface);
       if (kind === "house" || kind === "lighthouse") {
         const door = landmarks.footprint(id, x, z, turn).at(-1);
         put(door.x, door.z);
@@ -272,7 +318,7 @@ const valleyView = (() => {
           overlay.add(ghost);
         }
         ghost.visible = true;
-        ghost.position.set(x, max(0, ground(x, z)) + 0.045, z);
+        ghost.position.set(x, max(0, voxels.surface(x, z)) + 0.045, z);
         ghost.rotation.y = (turn * PI) / 2;
       }
     }
@@ -280,6 +326,7 @@ const valleyView = (() => {
   }
   return {
     open,
+    buildView,
     close,
     jump,
     focus,
