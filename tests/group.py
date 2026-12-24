@@ -155,6 +155,28 @@ with sync_playwright() as pw:
     c.wait_for_function("""[...guests.values()].every(g=>g.state &&
         !g.state.h.pose && g.model.root.position.distanceTo(me.root.position)<3.6)""",
         timeout=6000)
+    def actions(p):
+        assert p.locator("#daypack button:visible").count() == 1
+        p.locator("#actions-toggle").click()
+
+    # Player 1 has two possible partners. Only the chosen guest gets a request.
+    actions(c)
+    c.locator("#choose-friend").select_option(label="@Walker 2")
+    assert c.locator("#friend-name").inner_text() == "@Walker 2"
+    c.locator("#kiss").click()
+    d.wait_for_function("life.nearest()?.label==='Accept kiss'", timeout=6000)
+    assert not a.evaluate("!!life.invitation")
+    actions(d)
+    assert d.locator("#invite-from").inner_text() == "From @Walker 1"
+    d.locator("#accept-invite").click()
+    for p in (c,d):
+        p.wait_for_function("life.pose==='kiss'", timeout=6000)
+        p.wait_for_function('!!scene.getObjectByName("kiss-heart")', timeout=3000)
+    for p in (c,d):
+        p.wait_for_function("!life.pose", timeout=6000)
+    print("Both players shared a standing kiss, the third player received no invitation")
+
+    actions(c)
     c.locator("#open-book").click()
     c.locator("#book-body").get_by_role("button", name="Together", exact=True).click()
     c.get_by_role("button", name="@Walker 2", exact=True).click()
@@ -162,6 +184,7 @@ with sync_playwright() as pw:
     d.wait_for_function("life.nearest()?.label==='Take blueberries'", timeout=6000)
     assert a.evaluate("life.nearest()?.label!=='Take blueberries'")
     assert d.evaluate("life.blueberries===0")
+    actions(d)
     d.get_by_role("button", name="Take blueberries", exact=True).click()
     assert d.evaluate("life.blueberries===1")
     for p in pages:
@@ -170,6 +193,7 @@ with sync_playwright() as pw:
     assert c.evaluate("life.pose") == "giveBerries"
     assert d.evaluate("life.pose") == "takeBerries"
     d.wait_for_function("!life.pose", timeout=6000)
+    actions(d)
     d.locator("#open-book").click()
     d.locator("#book-body").get_by_role("button", name="Together", exact=True).click()
     d.get_by_role("button", name="Eat blueberries", exact=True).click()
@@ -187,6 +211,8 @@ with sync_playwright() as pw:
             g.model.skating && me.root.position.distanceTo(g.model.root.position) > .9 &&
             me.root.position.distanceTo(g.model.root.position) < 1.8)""", timeout=6000)
     a.wait_for_function("[...guests.values()].filter(g=>g.model.skating).length===2")
+    actions(d)
+    assert d.is_visible("#kiss")
     d.get_by_role("button", name="Twirl", exact=True).click()
     for p in (a, c):
         p.wait_for_function("[...guests.values()].some(g=>g.state?.h?.pose==='spin')", timeout=5000)
@@ -200,12 +226,23 @@ with sync_playwright() as pw:
     c.keyboard.up("w")
     for p in (d, c):
         assert p.evaluate("life.pose==='hold' && me.skating")
+    actions(d)
+    d.locator("#kiss").click()
+    c.wait_for_function("life.nearest()?.label==='Accept kiss'", timeout=6000)
+    actions(c)
+    assert c.locator("#interact").inner_text() == "Let go"
+    c.locator("#accept-invite").click()
+    for p in (d,c):
+        p.wait_for_function('!!scene.getObjectByName("kiss-heart")',timeout=6000)
+        assert p.evaluate("life.pose==='hold' && me.skating")
     d.evaluate("life.stop()")
     c.wait_for_function("!life.pose", timeout=6000)
     print("Both guests skated hand in hand and the third player saw the twirl")
     for p in (c, d):
         p.evaluate('life.goto("sauna")')
+        actions(p)
         p.get_by_role("button", name="Enter sauna", exact=True).click()
+        actions(p)
         p.get_by_role("button", name="Sit down", exact=True).click()
         a.wait_for_function(
             "n=>[...guests.values()].filter(g=>g.state?.h?.pose==='sit').length===n",
@@ -215,6 +252,21 @@ with sync_playwright() as pw:
             [me,...Array.from(guests.values(),g=>g.model)].some(m=>
               m.root.visible && m.root.getObjectByName(name)?.visible))""",timeout=6000)
     assert c.evaluate("life.packet().seat") != d.evaluate("life.packet().seat")
+    # A kiss is an invitation, even if the bench occupies both players.
+    actions(c)
+    assert c.is_visible("#steam") and c.is_visible("#kiss")
+    c.get_by_role("button", name="Kiss", exact=True).click()
+    d.wait_for_function("life.nearest()?.label==='Accept kiss'",timeout=6000)
+    assert not c.evaluate('!!scene.getObjectByName("kiss-heart")')
+    actions(d)
+    assert not d.is_visible("#kiss")
+    assert d.locator("#interact").inner_text() == "Get up"
+    d.get_by_role("button", name="Accept kiss", exact=True).click()
+    for p in (c,d):
+        p.wait_for_function('!!scene.getObjectByName("kiss-heart")',timeout=6000)
+        assert p.evaluate("life.pose==='sit' && life.packet().seat>=0")
+    print("Both players saw an accepted kiss without leaving the sauna bench")
+    actions(c)
     c.get_by_role("button", name="Pour water", exact=True).click()
     d.wait_for_function("$('#steam').disabled",timeout=5000)
     assert a.evaluate("$('#steam').hidden")
@@ -224,6 +276,7 @@ with sync_playwright() as pw:
             return mist?.visible && mist.material.uniforms.humidity.value > .75
         }""", timeout=8000)
         assert p.evaluate("life.pose==='sit'")
+        actions(p)
         p.get_by_role("button", name="Get up", exact=True).click()
     print("Two seated skaters wore sauna hats and saw the mist build up via the host")
     # Two independent choices travel through the third player's relay.
@@ -244,6 +297,14 @@ with sync_playwright() as pw:
         p.wait_for_function("id=>[...guests.values()].some(g=>g.dance?.id===id)",arg=move,timeout=5000)
     c.evaluate('$("#ballet-steps").children[3].click()')
     d.wait_for_function("[...guests.values()].some(g=>g.dance?.id===3)",timeout=6000)
+    actions(c)
+    c.locator("#kiss").click()
+    d.wait_for_function("life.nearest()?.label==='Accept kiss'",timeout=6000)
+    actions(d)
+    d.locator("#accept-invite").click()
+    for p in (d,c):
+        p.wait_for_function('!!scene.getObjectByName("kiss-heart")',timeout=6000)
+        assert p.evaluate("life.pose==='dance'")
     for p in (c,d):
         p.evaluate("life.stop()")
     c.evaluate("""life.ask([...guests.values()].find(g=>g.state &&

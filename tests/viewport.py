@@ -63,8 +63,10 @@ with sync_playwright() as pw:
         }""")
         page.touchscreen.tap(round(pad["x"] + pad["width"] / 2), int(bottom - 2))
         assert page.evaluate("window.south && !window.scrollY"), pad
+        page.locator("#actions-toggle").tap()
         hop = page.locator("#hop").bounding_box()
         assert hop["y"] + hop["height"] <= visible - inset, hop
+        page.locator("#actions-toggle").tap()
 
     assert page.evaluate("[screen.height,document.documentElement.clientHeight]") == [
         852,

@@ -107,7 +107,7 @@ with sync_playwright() as pw:
             return {
               frame:box('.featured'), game:box('body>canvas'), names:box('#nameplates'),
               aspect:camera.aspect, mode:document.body.classList.contains('talking'),
-              blocked:['.featured','#room','#mic','#cam','#open-book','#stick','#join-video']
+              blocked:['.featured','#room','#mic','#cam','#actions-toggle','#stick','#join-video']
                 .filter(s=>!$(s).hidden&&!hit(s))
             }
         }""")
@@ -130,7 +130,21 @@ with sync_playwright() as pw:
             assert 0.4 < f["height"] / height < 0.46
             assert abs(f["bottom"] - g["y"]) < 1 and g["x"] == 0, result
 
+    def verify_actions():
+        page.locator("#actions-toggle").tap()
+        assert page.is_visible("#kiss")
+        assert page.evaluate("""() => {
+            const menu=$("#action-menu").getBoundingClientRect()
+            return [$(".featured"),stick,$("#actions-toggle")].every(el=>{
+              const b=el.getBoundingClientRect()
+              return menu.left>=b.right || menu.right<=b.left ||
+                     menu.bottom<=b.top || menu.top>=b.bottom
+            })
+        }"""), "The menu should leave video, joystick and toggle accessible"
+        page.locator("#actions-toggle").tap()
+
     verify(False)
+    verify_actions()
     assert page.evaluate("!stream && !requesting && !joinVideo.hidden")
     capture("join")
     # A notification opens this exact walk without granting capture.
@@ -153,6 +167,7 @@ with sync_playwright() as pw:
     page.locator(".featured").tap()
     verify(True)
     page.evaluate("showFriends()")
+    verify_actions()
     capture("talk")
     assert page.evaluate("""() => {
         const top=stick.getBoundingClientRect().top
@@ -180,11 +195,13 @@ with sync_playwright() as pw:
     print("Join with video, Walk, Talk and different rooms passed")
     touch.send("Emulation.setSafeAreaInsetsOverride", {"insets": landscape})
     page.set_viewport_size({"width": 852, "height": 393})
-    page.evaluate("resize()")
+    page.evaluate("resize(); life.travel('',-.85,13.8); showFriends()")
     verify(True, True)
+    verify_actions()
     capture("landscape")
     page.locator(".featured").tap()
     verify(False, True)
+    verify_actions()
     page.locator(".featured").tap()
     assert page.evaluate("incoming===theirs.srcObject && outgoing===stream")
     page.evaluate('caller("fern","Fern")')

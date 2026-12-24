@@ -85,6 +85,7 @@ with sync_playwright() as pw:
         startWalk("Birch","",null);
         document.body.classList.add("walking");
     }""")
+    tap("Actions")
     tap("Valley book")
     tap("Shape the valley")
     assert js("valleyEditor.active && !$('#daypack').offsetWidth")

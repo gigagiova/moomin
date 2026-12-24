@@ -1,85 +1,368 @@
-/* The book and nearby action live under the left thumb, opposite steering. */
-#daypack,
-#floor-label {
-  position: absolute;
-  z-index: 1;
-  left: calc(var(--edge, 22px) + var(--safe-left));
-}
+/* One anchored control. Keep the menu inside the walk pane, beside the
+   joystick even when the call takes the left half of a landscape phone. */
 #daypack {
-  bottom: calc(var(--pad-y, 24px) + 2px);
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  max-width: calc(
-    100vw - var(--safe-left) - var(--edge, 22px) - var(--pad-x, 0px) -
-      var(--pad, 0px) - 14px
+  --bag-left: calc(var(--edge, 22px) + var(--safe-left));
+  --bag-bottom: calc(var(--pad-y, 24px) + 2px);
+  --clear-w: calc(
+    100vw - var(--bag-left) - var(--pad-x, 0px) - var(--pad, 0px) - 12px
+  );
+  --menu-top: calc(78px + var(--safe-top));
+  position: absolute;
+  z-index: 3;
+  left: var(--bag-left);
+  bottom: var(--bag-bottom);
+  width: min(181px, var(--clear-w));
+  -webkit-tap-highlight-color: transparent;
+}
+@media (orientation: landscape) {
+  .talking #daypack {
+    --bag-left: calc(var(--call-w) + var(--edge, 22px));
+  }
+}
+@media (orientation: portrait) {
+  .talking #daypack {
+    --menu-top: calc(43dvh + 8px);
+  }
+}
+.in-call:not(.talking) #daypack {
+  --menu-top: max(
+    calc(78px + var(--safe-top)),
+    calc(var(--safe-top) + var(--portrait-h) + 32px)
   );
 }
-#game:has(#hop:not([hidden])) #daypack {
-  bottom: calc(var(--pad-y, 24px) + var(--pad, 0px) * 0.22 + 72px);
+/* On a short screen the video takes the space above the satchel. */
+@media (orientation: landscape) and (max-height: 610px) and (min-width: 560px) {
+  .in-call:not(.talking) #daypack {
+    --menu-top: calc(78px + var(--safe-top));
+    --beside: max(193px, var(--portrait-w) + 18px);
+  }
+  .in-call:not(.talking) #action-menu {
+    left: var(--beside);
+    bottom: 0;
+    width: min(264px, var(--clear-w) - var(--beside));
+  }
+  .in-call:not(.talking) #action-list {
+    max-height: calc(100dvh - var(--menu-top) - var(--bag-bottom) - 24px);
+  }
 }
-#open-book,
-#steam,
-#interact,
-#floor-label {
-  border-radius: 30px;
-  font-weight: 950;
-  background: linear-gradient(155deg, #fffeef, #fff0cb);
-  border: 2px solid #fff9db;
-  box-shadow:
-    0 3px #ab774a,
-    0 6px 12px #163c4560;
-  touch-action: manipulation;
-}
-#open-book {
-  flex: 0 0 56px;
+#actions-toggle {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  padding: 7px;
-  background: linear-gradient(160deg, #72ad8c, #2b6352);
+  display: flex;
+  width: 100%;
+  height: 59px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 8px;
+  border: 2px solid #fff3cc;
+  border-radius: 30px;
+  background: linear-gradient(165deg, #508c70, #235444);
   box-shadow:
-    inset 0 1px 5px #20493566,
-    0 3px #264d42,
-    0 6px 12px #163c4560;
+    inset 0 2px 3px #ffffff36,
+    0 3px #193e35,
+    0 6px 14px #26392b53;
+  color: #fff9de;
+  font-size: 17px;
+  font-weight: 1000;
+  text-shadow: 0 1px 2px #143f3666;
+}
+#actions-toggle::after,
+#action-menu::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 1.5px dashed #fff4c581;
+}
+#actions-toggle svg:first-child {
+  flex: none;
+  width: 38px;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 2px 1px #163c4570);
+}
+.action-caption {
+  text-align: left;
+  min-width: 0;
+  line-height: 1.15;
+}
+#action-hint {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 850;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: #ffe6ad;
+  padding-top: 2px;
+}
+.action-caret {
+  flex: 0 0 14px;
+  width: 14px;
+  margin-left: auto;
+}
+#actions-toggle[aria-expanded="true"] #action-hint {
+  display: none;
+}
+#actions-toggle[aria-expanded="true"] .action-caret {
+  transform: rotate(180deg);
+}
+#action-count,
+#post-count {
+  min-width: 24px;
+  padding-inline: 4px;
+  background: #b13f50;
+  border: 2px solid #fffae0;
+  border-radius: 99px;
+  color: white;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+#action-count {
+  position: absolute;
+  top: -7px;
+  right: -3px;
+  box-shadow: 0 2px 4px #19241b66;
+  z-index: 1;
+}
+#action-menu {
+  position: absolute;
+  bottom: calc(100% + 13px);
+  left: 0;
+  width: min(264px, var(--clear-w));
+  padding: 10px;
+  border-radius: 26px;
+  background: linear-gradient(150deg, #fffef2, #fff2d6);
+  box-shadow:
+    inset 0 -3px 4px #e8c8987a,
+    0 3px 0 #b88150,
+    0 7px 22px #1f382f4f;
+  border: 2px solid #fff9e6;
+  container-type: inline-size;
+  transform-origin: 30px bottom;
+  animation: unpack 0.15s ease-out;
+}
+@keyframes unpack {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#action-menu::before {
+  border-color: #d6b77d;
+  inset: 5px;
+  border-radius: 20px;
+}
+#action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: calc(100dvh - var(--menu-top) - var(--bag-bottom) - 96px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ceaa77 transparent;
+  padding: 4px;
+}
+#action-list > * {
+  flex: none;
+}
+#action-list button {
+  min-height: 44px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  font-weight: 950;
+  font-size: 15px;
+  line-height: 1.16;
+  gap: 9px;
+  padding: 8px 11px;
+  text-align: left;
+}
+#action-list button:focus-visible,
+#friend-choice:focus-within {
+  outline-offset: -2px;
+  outline: 3px solid #337db2;
+}
+#action-list button:enabled:hover,
+#friend-choice:has(select:not([hidden])):hover {
+  background-color: #fae6b9;
+}
+#friend-choice {
+  display: flex;
+  position: relative;
+  min-height: 44px;
+  align-items: center;
+  padding: 3px 6px;
+  gap: 9px;
+  border-radius: 20px;
+}
+#friend-choice img {
+  border-radius: 100%;
+  object-fit: cover;
+  background: #f9d4b8;
+  outline: 2px solid white;
+  box-shadow: 0 2px 4px #a4613755;
+}
+#friend-name {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 1000;
+}
+#friend-choice:has(select:not([hidden])) {
+  background: #f8ecd0;
+}
+#friend-choice:has(select:not([hidden]))::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  flex: none;
+  margin: 0 8px 4px auto;
+}
+#choose-friend {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  cursor: pointer;
+}
+.quick-actions {
+  display: flex;
+  gap: 6px;
+}
+#action-list .quick-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 2px 7px;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  text-align: center;
+  background-color: #f6e8c8;
+  box-shadow: inset 0 -2px #97652a20;
+}
+#action-list .quick-actions #kiss {
+  color: #89394b;
+  background-color: #ffd9d4;
+}
+#action-list .quick-actions #more-together {
+  background-color: #deedd8;
+}
+#action-list .quick-actions svg {
+  height: 29px;
+  width: 34px;
+}
+#solo-actions [aria-hidden] {
+  height: 29px;
+  font-size: 23px;
+}
+#local-actions {
+  display: grid;
+  gap: 6px;
+}
+#invitation {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 6px;
+}
+#invite-from {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+  padding: 4px 6px 0;
+  font-size: 15px;
+}
+#action-list #accept-invite {
+  color: #fff8e4;
+  background: #39735e;
+  justify-content: center;
+  text-align: center;
+}
+#action-list #decline-invite {
+  justify-content: center;
+  font-size: 22px;
+  padding: 0;
+  background: #f6e8c9;
+}
+#action-list #kiss:has(~ #hug[hidden]) {
+  flex-direction: row;
+  gap: 9px;
+  padding-block: 6px;
+}
+#local-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#local-actions button {
+  background: #f6e8c9;
+  box-shadow: inset 0 -2px #94673015;
+}
+#local-actions #interact {
+  background: #d9ecda;
+  color: #1c533f;
+}
+#local-actions button::before {
+  content: attr(data-icon);
+  font-size: 19px;
+  width: 24px;
+  text-align: center;
+  flex: none;
+}
+#local-actions #floor-label::after {
+  content: "▾";
+  margin-left: auto;
+}
+#action-list #open-book {
+  border-radius: 0 0 14px 14px;
+  border-top: 1.5px dashed #dec697;
+  padding: 8px 6px 2px;
 }
 #open-book svg {
-  width: 37px;
-  transform: rotate(-8deg);
-  filter: drop-shadow(0 2px 1px #19332c55);
+  width: 29px;
+  flex: none;
 }
 #post-count {
-  position: absolute;
-  right: -5px;
-  top: -7px;
-  color: #fff9e7;
-  background: #bf4849;
-  border: 2px solid #fff6d8;
-  border-radius: 20px;
-  line-height: 20px;
-  font-size: 13px;
-  min-width: 24px;
-  padding: 0 4px;
-  box-shadow: 0 2px 3px #19241b66;
+  margin-left: auto;
 }
-#interact,
-#steam,
-#floor-label {
-  min-height: 44px;
-  -webkit-tap-highlight-color: transparent;
-  padding: 7px 16px;
+@container (max-width:173px) {
+  #action-list {
+    padding: 2px;
+  }
+  .quick-actions {
+    gap: 4px;
+  }
+  #action-list .quick-actions button {
+    font-size: 13px;
+  }
+  #action-list button {
+    font-size: 14px;
+    gap: 6px;
+    padding-inline: 5px;
+  }
 }
-#floor-label {
-  top: calc(16px + var(--safe-top));
+@media (max-height: 420px) {
+  #daypack {
+    --menu-top: calc(57px + var(--safe-top));
+  }
+  #action-list .quick-actions button {
+    padding-block: 5px;
+  }
 }
-#floor-label::after {
-  content: " ▾";
-  color: #a1663f;
+#game:has(#action-menu:not([hidden])) :is(footer, aside) {
+  opacity: 0;
 }
-.touch #floor-label {
-  top: calc(12px + var(--safe-top));
+body:not(.touch) footer.key-hints {
+  bottom: 92px;
 }
 footer.touch-only {
   right: var(--pad-x);
@@ -390,60 +673,6 @@ footer.touch-only {
   aspect-ratio: 1;
   cursor: default;
   height: auto;
-}
-@media (max-width: 600px) {
-  #floor-label,
-  .touch #floor-label {
-    top: calc(75px + var(--safe-top));
-    font-size: 14px;
-  }
-  #daypack {
-    gap: 9px;
-    flex-direction: column-reverse;
-    align-items: flex-start;
-  }
-  #interact,
-  #steam {
-    font-size: 15px;
-    min-height: 44px;
-    padding: 7px 12px;
-  }
-  #game:has(#hop:not([hidden])) #daypack {
-    bottom: calc(var(--pad-y, 24px) + var(--pad, 0px) * 0.22 + 67px);
-  }
-  .touch #game:has(#hop:not([hidden])) aside {
-    bottom: calc(var(--pad-y) + var(--pad) * 0.22 + 190px);
-  }
-}
-/* The room picker stays clear of both the portrait and the call controls. */
-.in-call #floor-label {
-  top: calc(var(--safe-top) + var(--portrait-h) + 35px);
-}
-.talking #floor-label {
-  top: calc(var(--call-h) + 22px);
-}
-@media (orientation: landscape) {
-  .talking #daypack,
-  .talking #floor-label {
-    left: calc(var(--call-w) + var(--edge, 22px));
-    max-width: calc(
-      100vw - var(--call-w) - var(--pad-x, 0px) - var(--pad, 0px) - 36px
-    );
-  }
-  .talking #floor-label {
-    top: calc(var(--safe-top) + 14px);
-  }
-  .talking #daypack {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-  }
-}
-@media (orientation: landscape) and (max-width: 680px) {
-  .talking #floor-label {
-    top: calc(var(--safe-top) + 76px);
-    padding-inline: 8px;
-    font-size: 14px;
-  }
 }
 #daybook .swatches button[style*="--fabric"]::before {
   content: "";
@@ -1858,8 +2087,36 @@ footer.touch-only {
 }
 
 /* A compact set of stage cues, entirely inside the game side of a call. */
-.dancing :is(#stick, #daypack, #floor-label, #hop, footer) {
+.dancing :is(#stick, #daypack:not(.has-partner), #floor-label, #hop, footer) {
   display: none;
+}
+.dancing #daypack {
+  --bag-bottom: calc(var(--safe-bottom) + 174px);
+  --clear-w: calc(100vw - var(--bag-left) - var(--safe-right) - 12px);
+}
+@media (max-height: 520px) {
+  .dancing #daypack {
+    --bag-bottom: calc(var(--safe-bottom) + 124px);
+    width: 140px;
+  }
+  .dancing #action-menu {
+    left: calc(100% + 8px);
+    bottom: 0;
+    width: min(224px, var(--clear-w) - 148px);
+  }
+  .dancing #action-list {
+    max-height: calc(100dvh - var(--menu-top) - var(--bag-bottom) - 24px);
+  }
+  .dancing #actions-toggle {
+    gap: 4px;
+    font-size: 15px;
+  }
+  .dancing #actions-toggle svg:first-child {
+    width: 29px;
+  }
+  .dancing #actions-toggle #action-hint {
+    display: none;
+  }
 }
 #ballet {
   --inset-left: calc(var(--call-w) + var(--safe-left));

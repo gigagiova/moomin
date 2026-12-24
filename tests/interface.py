@@ -51,9 +51,17 @@ measure = """([selector, top, side, bottom]) => {
         problems.push([name, "overlaps", a.id || a.textContent]);
     }
   }
-  if (panel.matches("dialog, .ve-menu, #arrange")) {
+  if (panel.matches("dialog, .ve-menu, #arrange, #action-menu")) {
     if (rect(panel).top < top - 1 || rect(panel).bottom > innerHeight - bottom + 1)
       problems.push(["outside safe area"]);
+  }
+  if (panel.id === "action-menu") {
+    const stick = rect(document.querySelector("#stick"));
+    const bag = rect(document.querySelector("#actions-toggle"));
+    if (stick.width && (rect(panel).right > stick.left || bag.right > stick.left))
+      problems.push(["joystick overlap"]);
+    if (bag.bottom > innerHeight - bottom || bag.top < rect(panel).bottom)
+      problems.push(["button outside safe area"]);
   }
   if (panel.scrollWidth > panel.clientWidth + 1) problems.push(["horizontal scroll"]);
   if (panel.id === "daybook") {
@@ -141,6 +149,25 @@ with sync_playwright() as pw:
     check("#panel", "room controls")
     js('$("#close").click()')
     check("nav", "camera and room controls")
+    js('$("#actions-toggle").click()')
+    check("#action-menu", "actions")
+    js('document.body.classList.add("talking")')
+    check("#action-menu", "actions during a video call")
+    js('document.body.classList.remove("talking"); $("#actions-toggle").click()')
+    js("""() => {
+       life.travel("",-.85,13.8);
+       addGuest({name:"Lily in the hills",mamma:true,id:"lily"});
+       addGuest({name:"Sunny Sweet Potato",mamma:false,id:"sky"});
+       for(const [id,x] of [["lily",-.3],["sky",1]])
+         onPacket(id,{x,z:13.8,s:0,time:cycle(),r:0,h:life.packet()});
+       frame(last+42);$("#actions-toggle").click();
+    }""")
+    assert js('!$("#choose-friend").hidden && !$("#friend-actions").hidden')
+    check("#action-menu", "choose a friend")
+    js('onPacket("lily",{kind:"gesture",to:peer.id,action:"ask",gesture:"kiss"});frame(last+42)')
+    assert js('!$("#invitation").hidden')
+    check("#action-menu", "respond to an invitation")
+    js('$("#decline-invite").click()')
     js('life.goto("ballet")')
     check("#ballet", "ballet steps")
     js('document.body.classList.add("talking")')

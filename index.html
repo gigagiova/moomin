@@ -379,63 +379,225 @@
       </nav>
       <div id="daypack">
         <button
-          id="open-book"
+          id="actions-toggle"
           type="button"
-          aria-label="Valley book"
-          title="Valley book (B)"
+          aria-label="Actions"
+          aria-expanded="false"
+          aria-controls="action-menu"
+          aria-describedby="action-hint"
         >
-          <svg viewBox="0 0 42 38" aria-hidden="true">
+          <svg viewBox="0 0 46 46" aria-hidden="true">
             <path
-              fill="#d78a56"
-              stroke="#925840"
+              d="M15 13V9C15 2 31 2 31 9V13"
+              fill="none"
+              stroke="#f8d59b"
+              stroke-width="4"
+            />
+            <rect
+              x="4"
+              y="12"
+              width="38"
+              height="30"
+              rx="9"
+              fill="#d58954"
+              stroke="#794936"
               stroke-width="2"
-              d="M2 7Q13 3 21 9Q29 3 40 7V33Q29 29 21 35Q13 29 2 33Z"
+            />
+            <rect x="6" y="11" width="34" height="28" rx="8" fill="#ffce82" />
+            <path
+              fill="#fff1c5"
+              stroke="#c88451"
+              stroke-width="1.7"
+              d="M4 17Q4 10 12 10H34Q42 10 42 17V21Q42 28 23 29Q4 28 4 21Z"
             />
             <path
-              fill="#ffefc2"
-              stroke="#d7a262"
-              stroke-width="1.5"
-              d="M4 3Q13 0 21 6Q30 0 38 3V29Q29 26 21 31Q13 26 4 29ZM21 6V30"
+              d="M9 18Q9 24 23 24Q37 24 37 18"
+              fill="none"
+              stroke="#d69f66"
+              stroke-linecap="round"
+              stroke-dasharray="2 4"
+              stroke-width="1.7"
             />
             <path
-              fill="#d86c69"
-              transform="translate(9 7)"
-              d="M12 17C-2 8 8 2 12 7C16 2 26 8 12 17Z"
-            /></svg
-          ><span id="post-count" hidden></span>
+              fill="#ef7874"
+              stroke="#b94d48"
+              stroke-width="1.6"
+              d="M23 35C5 23 19 17 23 24C27 17 41 23 23 35Z"
+            />
+          </svg>
+          <span class="action-caption"
+            >Actions<small id="action-hint" hidden></small
+          ></span>
+          <svg class="action-caret" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="m3 10 5-5 5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span id="action-count" hidden></span>
         </button>
-        <button id="interact" type="button" hidden></button>
-        <button id="steam" type="button" hidden>Pour water</button>
+        <div id="action-menu" role="group" aria-label="Actions" hidden>
+          <div id="action-list">
+            <div id="invitation" hidden>
+              <span id="invite-from" dir="auto"></span>
+              <button
+                id="accept-invite"
+                type="button"
+                aria-describedby="invite-from"
+              ></button>
+              <button
+                id="decline-invite"
+                type="button"
+                aria-label="Decline invitation"
+                aria-describedby="invite-from"
+              >
+                ×
+              </button>
+            </div>
+            <div id="friend-choice" hidden>
+              <img alt="" width="34" height="34" />
+              <span id="friend-name" dir="auto"></span>
+              <select
+                id="choose-friend"
+                aria-label="Choose a nearby friend"
+                hidden
+              ></select>
+            </div>
+            <div class="quick-actions" id="friend-actions" hidden>
+              <button type="button" id="kiss">
+                <svg viewBox="0 0 40 34" aria-hidden="true">
+                  <path
+                    fill="#fc888c"
+                    stroke="#c75061"
+                    stroke-width="2"
+                    d="M16 31C13 30 1 21 2 14C3 6 12 6 16 12C20 6 30 7 30 15C30 22 19 31 16 31Z"
+                  />
+                  <path
+                    fill="#ffbdaf"
+                    stroke="#ce675f"
+                    stroke-width="1.7"
+                    d="M31 16C17 8 26-2 31 5C37-2 44 8 31 16Z"
+                  />
+                  <path
+                    d="M7 16Q7 13 10 13"
+                    fill="none"
+                    stroke="#fff4e8"
+                    stroke-linecap="round"
+                    stroke-width="3"
+                  />
+                </svg>
+                <span>Kiss</span>
+              </button>
+              <button type="button" id="hug">
+                <svg viewBox="0 0 40 34" aria-hidden="true">
+                  <g stroke="#b4723f" fill="#f2bc77" stroke-width="1.8">
+                    <circle cx="8" cy="8" r="6" />
+                    <circle cx="32" cy="8" r="6" />
+                    <rect x="5" y="4" width="30" height="26" rx="13" />
+                  </g>
+                  <ellipse cx="20" cy="20" rx="7" ry="5.5" fill="#fff0ca" />
+                  <g
+                    stroke="#6c3e30"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    fill="none"
+                  >
+                    <path d="M11 14q2 3 4 0m10 0q2 3 4 0M19 18h2" />
+                  </g>
+                  <path
+                    fill="#f8c580"
+                    stroke="#b4723f"
+                    stroke-width="1.8"
+                    d="M5 19C-1 25 7 33 14 32C22 30 17 23 12 24Q8 23 5 19ZM35 19C41 25 33 33 26 32C18 30 23 23 28 24Q32 23 35 19Z"
+                  />
+                </svg>
+                Hug
+              </button>
+              <button type="button" id="more-together">
+                <svg viewBox="0 0 40 34" aria-hidden="true" fill="#52816a">
+                  <circle cx="8" cy="17" r="3.5" />
+                  <circle cx="20" cy="17" r="3.5" />
+                  <circle cx="32" cy="17" r="3.5" />
+                </svg>
+                More
+              </button>
+            </div>
+            <div class="quick-actions" id="solo-actions" hidden>
+              <button type="button" id="quick-wave">
+                <span aria-hidden="true">👋</span>Wave
+              </button>
+              <button type="button" id="quick-dance">
+                <span aria-hidden="true">🩰</span>Dance
+              </button>
+              <button type="button" id="quick-photo">
+                <span aria-hidden="true">📷</span>Photo
+              </button>
+            </div>
+            <div id="local-actions">
+              <button id="interact" type="button" hidden></button>
+              <button
+                id="steam"
+                type="button"
+                data-icon="🪣"
+                aria-label="Pour water"
+                hidden
+              >
+                Pour water
+              </button>
+              <button
+                id="hop"
+                type="button"
+                data-icon="🪷"
+                aria-label="Hop"
+                hidden
+                aria-keyshortcuts="Space"
+              >
+                Hop
+              </button>
+              <button
+                id="floor-label"
+                type="button"
+                data-icon="🏡"
+                hidden
+              ></button>
+            </div>
+            <button
+              id="open-book"
+              type="button"
+              aria-label="Valley book"
+              title="Valley book (B)"
+            >
+              <svg viewBox="0 0 42 38" aria-hidden="true">
+                <path
+                  fill="#d78a56"
+                  stroke="#925840"
+                  stroke-width="2"
+                  d="M2 7Q13 3 21 9Q29 3 40 7V33Q29 29 21 35Q13 29 2 33Z"
+                />
+                <path
+                  fill="#ffefc2"
+                  stroke="#d7a262"
+                  stroke-width="1.5"
+                  d="M4 3Q13 0 21 6Q30 0 38 3V29Q29 26 21 31Q13 26 4 29ZM21 6V30"
+                />
+                <path
+                  fill="#d86c69"
+                  transform="translate(9 7)"
+                  d="M12 17C-2 8 8 2 12 7C16 2 26 8 12 17Z"
+                /></svg
+              >Valley book<span id="post-count" hidden></span>
+            </button>
+          </div>
+        </div>
       </div>
-      <button id="floor-label" hidden></button>
       <div id="ballet" role="group" aria-label="Ballet moves" hidden>
         <div id="ballet-steps"></div>
         <span role="status" id="ballet-status"></span>
       </div>
-      <button id="hop" hidden aria-keyshortcuts="Space">
-        <svg viewBox="0 0 42 36" aria-hidden="true">
-          <path
-            fill="#80b95a"
-            stroke="#468262"
-            stroke-width="1.5"
-            d="M22 30C1 39-9 17 20 17c28 0 24 19 9 15l-7-6Z"
-          />
-          <path
-            fill="#ffb5ce"
-            stroke="#c26b88"
-            stroke-width="1.4"
-            d="M21 25Q6 28 4 11Q16 10 21 21Q26 10 38 11Q36 28 21 25Z"
-          />
-          <path
-            fill="#fff1ea"
-            stroke="#d9789a"
-            stroke-width="1.6"
-            d="M21 25Q7 17 21 2Q35 17 21 25Z"
-          />
-          <circle cx="21" cy="21" r="4.3" fill="#ffbd51" />
-        </svg>
-        Hop <kbd class="key-hints">Space</kbd>
-      </button>
       <div
         id="stick"
         class="touch-only"
@@ -457,7 +619,7 @@
       </div>
       <footer class="touch-only">
         <strong>Drag the flower to walk</strong>
-        Swipe to look · Tap the book to explore
+        Swipe to look · Tap Actions to explore
       </footer>
       <footer class="key-hints">
         <span><kbd>W A S D</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
@@ -492,7 +654,8 @@
         >
         <small class="touch-only"
           >Drag the flower to walk. Push farther to run. Swipe the scenery to
-          look around or pinch to zoom. Tap the book to go home or fly.</small
+          look around or pinch to zoom. Open Actions for your valley
+          book.</small
         >
       </dialog>
     </div>

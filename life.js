@@ -113,6 +113,8 @@ const life = (() => {
     camZ = 0,
     request,
     relation,
+    kiss,
+    kissHeart,
     blueberries = 0,
     berryGiver,
     contextAction,
@@ -326,6 +328,7 @@ const life = (() => {
     sittingOutside = null;
     photo = null;
     contextAction = relation = request = snap = null;
+    clearKiss();
     blueberries = 0;
     berryGiver = null;
     landing = false;
@@ -378,8 +381,15 @@ const life = (() => {
       localStorage.setItem("moomin-space.wardrobe", JSON.stringify(costume));
     } catch {}
   }
-  function sendGesture(action, to, kind) {
-    if (peer && to) broadcast({ kind: "gesture", to, action, gesture: kind });
+  function sendGesture(action, to, kind, inPlace = false) {
+    if (peer && to)
+      broadcast({
+        kind: "gesture",
+        to,
+        action,
+        gesture: kind,
+        ...(inPlace && { inPlace: true }),
+      });
   }
   function stop(tell = true) {
     if (pose === "dance") ballet.close();
@@ -436,6 +446,7 @@ const life = (() => {
     stop();
     mode = "";
     request = null;
+    clearKiss();
     landing = false;
     resetInput();
     homeKey = "";
@@ -504,7 +515,29 @@ const life = (() => {
     here().fromArray(model.seats[seat]);
     me.root.rotation.y = model.seatAngles[seat] + (id === "bed" ? 0 : PI);
   }
-  function eligible(g) {
+  // The friend picker and invitation checks use the same positions, even
+  // while the rendered guest is still interpolating towards their last packet.
+  function inReach(g, range = 3.6) {
+    if (!g?.state || guests.get(g.id) !== g || !g.model.root.visible)
+      return false;
+    const s = g.state,
+      h = s.h;
+    if (roomPlan.level(h?.room) !== level()) return false;
+    const y = h?.y ?? g.model.root.position.y;
+    if (
+      !room &&
+      saunaSite.inside(here()) !== saunaSite.inside({ x: s.x, y, z: s.z })
+    )
+      return false;
+    return hypot(s.x - here().x, y - here().y, s.z - here().z) <= range;
+  }
+  function nearbyFriends() {
+    return [...guests.values()]
+      .filter((g) => inReach(g))
+      .sort((a, b) => distance(a.state) - distance(b.state));
+  }
+  function eligible(g, kind) {
+    if (kind === "kiss") return inReach(g, 4);
     return (
       g?.state &&
       g.model.root.visible &&
@@ -528,23 +561,65 @@ const life = (() => {
     hug: "hug",
     blueberries: "give blueberries",
   };
+  // A kiss is also possible when standing up or moving the other player
+  // would interrupt a seat, a handhold, a boat ride or another activity.
+  function stayPut(g) {
+    return !!(relation || !eligible(g) || pose || g.state.h?.pose);
+  }
+  function clearKiss() {
+    kissHeart?.removeFromParent();
+    kiss = null;
+  }
+  function moveKiss(t) {
+    if (!kiss) return;
+    const a = (t - kiss.start) / 2.35;
+    const g = kiss.friend;
+    if (a >= 1 || !inReach(g, 4)) return clearKiss();
+    const heart = (kissHeart ??= tailor("berry-heart"));
+    const other = g.model.root.position;
+    if (!heart.parent) {
+      heart.name = "kiss-heart";
+      me.root.parent.add(heart);
+    }
+    const u = smooth((a - 0.08) / 0.72);
+    const travel = kiss.inPlace ? 0.16 + 0.68 * u : 0.5;
+    heart.position.lerpVectors(
+      here(),
+      other,
+      kiss.received ? 1 - travel : travel,
+    );
+    heart.position.y += 0.72 + 0.43 * sin(PI * u) + 0.36 * smooth(a);
+    heart.quaternion.copy(camera.quaternion);
+    heart.rotateZ(0.14 * sin(2 * PI * a));
+    heart.scale.setScalar(0.76 * smooth(a * 5) * smooth((1 - a) * 4));
+  }
   function ask(g, kind) {
     if (!Object.hasOwn(gestures, kind)) return;
-    if (!eligible(g) || guests.get(g.id) !== g || distance(g.state) > 3.6)
-      return notify("Stand close to your friend first.");
-    if (relation) return notify("Finish your gesture first.");
-    sendGesture("ask", g.id, kind);
+    if (!inReach(g) || !eligible(g, kind))
+      return notify("Move close to your friend first.");
+    if (relation && kind !== "kiss")
+      return notify("Finish your gesture first.");
+    const inPlace = kind === "kiss" && stayPut(g);
+    sendGesture("ask", g.id, kind, inPlace);
     request = {
       id: g.id,
       kind,
+      inPlace,
       waiting: true,
       until: performance.now() + 16000,
     };
+    nearTimer = 0;
     notify(
       kind === "blueberries"
         ? "You offered @" + g.name + " blueberries."
         : "Asked @" + g.name + " to " + gestures[kind] + ".",
     );
+  }
+  function decline(invite) {
+    if (!invite || invite !== request || invite.waiting) return;
+    sendGesture("decline", invite.id, invite.kind);
+    request = null;
+    nearTimer = 0;
   }
   function receive(id, d) {
     if (
@@ -564,11 +639,12 @@ const life = (() => {
       stop(false);
       return;
     }
-    if (!eligible(friend) || distance(friend.state) > 4) return;
-    if (d.action === "ask" && !relation) {
+    if (!eligible(friend, d.gesture) || distance(friend.state) > 4) return;
+    if (d.action === "ask" && (!relation || d.gesture === "kiss")) {
       request = {
         id,
         kind: d.gesture,
+        inPlace: d.inPlace === true,
         waiting: false,
         until: performance.now() + 16000,
       };
@@ -581,24 +657,39 @@ const life = (() => {
       );
       nearTimer = 0;
     }
-    if (
-      d.action === "accept" &&
-      request?.waiting &&
-      request.id === id &&
-      request.kind === d.gesture
-    )
-      pair(id, d.gesture, false);
+    if (request?.waiting && request.id === id && request.kind === d.gesture) {
+      if (d.action === "accept") pair(id, d.gesture, false, d.inPlace === true);
+      if (d.action === "decline") {
+        request = null;
+        nearTimer = 0;
+      }
+    }
   }
-  function pair(id, kind, following) {
+  function pair(id, kind, following, keepPose = false) {
     const g = guests.get(id);
     if (
       !request ||
       request.until <= performance.now() ||
-      !eligible(g) ||
+      !eligible(g, kind) ||
       distance(g.state) > 4 ||
-      relation
+      (relation && kind !== "kiss")
     )
       return;
+    if (kind === "kiss") {
+      const inPlace = keepPose || request.inPlace || stayPut(g);
+      kiss = {
+        friend: g,
+        start: clockTime.value,
+        received: following,
+        inPlace,
+      };
+      if (inPlace) {
+        request = null;
+        nearTimer = 0;
+        if (following) sendGesture("accept", id, kind, true);
+        return;
+      }
+    }
     if (kind === "blueberries") {
       // An accepted gift belongs to the recipient for this walk. Movement
       // can interrupt the animation without moving either player or losing it.
@@ -856,7 +947,7 @@ const life = (() => {
       const friend = guests.get(request.id);
       if (
         request.until <= performance.now() ||
-        !eligible(friend) ||
+        !eligible(friend, request.kind) ||
         distance(friend.state) > 4
       ) {
         request = null;
@@ -1119,6 +1210,7 @@ const life = (() => {
     }
     christmas.light(night);
     refreshRoots();
+    moveKiss(t);
     for (const [player, asset] of accessories)
       if (!player.root.visible) {
         asset.dispose();
@@ -1373,7 +1465,20 @@ const life = (() => {
       }
     }
   }
-  function nearest(t = performance.now() / 1000) {
+  function nearest(t) {
+    if (request && !request.waiting) {
+      const label =
+        request.kind === "blueberries"
+          ? "Take blueberries"
+          : "Accept " +
+            { hold: "hand", dance: "dance", hug: "hug", kiss: "kiss" }[
+              request.kind
+            ];
+      return { id: "pair", subject: request, label };
+    }
+    return localAction(t);
+  }
+  function localAction(t = performance.now() / 1000) {
     function action(id, subject, label = labels[id]) {
       return { id, subject, label };
     }
@@ -1387,19 +1492,8 @@ const life = (() => {
         autoClimb ? "Pause climb" : "Climb to the top",
       );
     }
-    if (request && !request.waiting && request.kind === "blueberries")
-      return action("pair", request, "Take blueberries");
     if (!room && !mode && distance(beaconSite.point(3.2)) < 1.38)
       return action("tower");
-    if (request && !request.waiting)
-      return action(
-        "pair",
-        request,
-        "Accept " +
-          { hold: "hand", dance: "dance", hug: "hug", kiss: "kiss" }[
-            request.kind
-          ],
-      );
     if (relation) return action("untie");
     if (pose === "dance") return null;
     if (mode === "fly")
@@ -1459,12 +1553,12 @@ const life = (() => {
       const animal = wildlife.nearby();
       if (animal) consider("feed", animal, 2.42, animal);
     }
-    for (const g of guests.values())
-      if (eligible(g)) consider("greet", g.state, 1.45, g);
     if (option) return option;
     if (!room && p.y === 0 && !me.water.pad) return action("water");
     if (!room && !me.water.hop && nearWater()) return action("cast");
-    return null;
+    for (const g of guests.values())
+      if (eligible(g) && inReach(g)) consider("greet", g.state, 1.45, g);
+    return option || null;
   }
   function nearWater() {
     const p = here();
@@ -1718,6 +1812,14 @@ const life = (() => {
     fly,
     row,
     ask,
+    decline,
+    nearbyFriends,
+    canPair(g) {
+      return !relation && pose !== "dance" && eligible(g);
+    },
+    get invitation() {
+      return request;
+    },
     eatBlueberries,
     get blueberries() {
       return blueberries;
@@ -1758,6 +1860,7 @@ const life = (() => {
     },
     use,
     nearest,
+    localAction,
     face,
     fish,
     goto,

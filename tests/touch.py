@@ -108,6 +108,11 @@ with sync_playwright() as pw:
             assert page.evaluate("renderer.getContext().getError()") == 0
         page.screenshot(path=Path(captures) / f"{name}.png", timeout=120000)
 
+    def actions():
+        assert page.is_hidden("#action-menu")
+        page.get_by_role("button", name="Actions", exact=True).tap()
+        assert page.is_visible("#action-menu")
+
     def centre():
         rect = page.locator("#stick").bounding_box()
         x, y, r = rect["x"], rect["y"], rect["width"] / 2
@@ -153,6 +158,7 @@ with sync_playwright() as pw:
         "!steering && !pointers.size"
     )
     print("portrait walk, run, simultaneous steering and look, release passed")
+    actions()
     page.locator("#open-book").tap()
     page.locator("#book-body").get_by_role("button", name="Adventures", exact=True).tap()
     page.locator("#book-body").get_by_role("button", name="Ice skating", exact=True).tap()
@@ -165,22 +171,28 @@ with sync_playwright() as pw:
     assert pushed[2] < start[2] - 0.8
     gesture("End")
     assert page.evaluate("step(4)")[2] < pushed[2] - 0.2
+    actions()
     page.get_by_role("button", name="Twirl", exact=True).tap()
     assert page.evaluate("life.pose==='spin'")
     assert page.evaluate("step(50)") == page.evaluate("step(4)")
     page.evaluate("life.travel('',-.85,13.8);step(2)")
     assert not page.evaluate("me.skating")
     print("portrait skating, joystick glide, twirl and walk-off passed")
+    actions()
     page.locator("#open-book").tap()
     page.locator("#book-body").get_by_role("button", name="Adventures", exact=True).tap()
     page.locator("#book-body").get_by_role("button", name="Sauna house", exact=True).tap()
     page.evaluate("step(6)")
+    actions()
     page.get_by_role("button", name="Enter sauna", exact=True).tap()
     page.evaluate("step(6)")
+    actions()
     page.get_by_role("button", name="Sit down", exact=True).tap()
     page.evaluate("step(26)")
     assert page.evaluate("me.root.getObjectByName('sauna-rose').visible")
-    boxes = [page.locator(s).bounding_box() for s in ("#open-book","#interact","#steam")]
+    assert page.locator("#daypack button:visible").count() == 1
+    actions()
+    boxes = [page.locator(s).bounding_box() for s in ("#actions-toggle","#open-book","#steam","#interact")]
     assert all(b["y"] > portrait["top"] and b["y"] + b["height"] <= 844-portrait["bottom"] for b in boxes)
     assert all(b["x"] + b["width"] < page.locator("#stick").bounding_box()["x"] for b in boxes)
     assert all(b["y"] + b["height"] < a["y"] for a,b in zip(boxes, boxes[1:]))
@@ -188,6 +200,7 @@ with sync_playwright() as pw:
     page.get_by_role("button", name="Pour water", exact=True).tap()
     page.evaluate("step(28)")
     capture("sauna-steam")
+    actions()
     page.get_by_role("button", name="Get up", exact=True).tap()
     gesture("Start", (x, y))
     gesture("Move", (x, y + 35))

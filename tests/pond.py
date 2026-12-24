@@ -39,10 +39,12 @@ with sync_playwright() as pw:
     assert not page.locator("#visit-pond").count()
     assert page.evaluate("abs(me.root.position.z-13.8)<.01 && abs(yaw+PI/2)<.01")
     page.evaluate("step(20)")
+    page.locator("#actions-toggle").tap()
     hop = page.locator("#hop").bounding_box()
     stick = page.locator("#stick").bounding_box()
-    assert hop and hop["x"] + hop["width"] < 196 < stick["x"]
+    assert hop and hop["x"] + hop["width"] < stick["x"]
     assert hop["y"] + hop["height"] < 818
+    page.locator("#actions-toggle").tap()
     # Aim a real tap at the first pad. Continue by button or keyboard.
     point = page.evaluate("""()=>{
         camera.updateMatrixWorld()
@@ -52,6 +54,7 @@ with sync_playwright() as pw:
     page.touchscreen.tap(*point)
     for i in range(6):
         if i == 1:
+            page.locator("#actions-toggle").tap()
             page.locator("#hop").tap()
         elif i > 1:
             page.keyboard.press("Space")
@@ -77,6 +80,7 @@ with sync_playwright() as pw:
     print(
         "Both shores, tap targeting, Hop, Space, six landings and phone control spacing passed"
     )
+    page.keyboard.press("Escape")
 
     # Hop off a leaf, then swim into clear water. Test the stroke with both
     # character rigs and verify the tuft changes sides and pushes in pulses.
@@ -155,12 +159,14 @@ with sync_playwright() as pw:
         place(7.5,14.4);step(3);
         if(!me.water.swim)throw Error("Expected to be afloat")
     }""")
+    page.locator("#actions-toggle").tap()
     page.locator("#hop").tap()
     page.evaluate("step(32)")
     assert page.evaluate("me.water.pad===pond.pads[1] && !me.water.swim")
     print("Tail steering, walking ashore and hopping from water onto a leaf passed")
     if not os.getenv("WEBKIT"):
         page.evaluate("yaw=me.root.rotation.y=-PI/2; step(3)")
+        hop = page.locator("#hop").bounding_box()
         finger("Start", x, y - 38)
         touch.send(
             "Input.dispatchTouchEvent",

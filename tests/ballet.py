@@ -28,6 +28,7 @@ with sync_playwright() as pw:
     def tap(name):
         page.get_by_role("button", name=name, exact=True).tap(timeout=6000)
 
+    tap("Actions")
     page.locator("#open-book").tap()
     tap("Adventures")
     tap("Ballet pavilion")

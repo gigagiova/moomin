@@ -12,8 +12,12 @@ function showHints() {
 }
 onkeydown = (e) => {
   if (entrance.hidden && !valleyEditor.active && !$("dialog[open]")) {
+    if (e.defaultPrevented) return;
     if (life.pose === "dance") {
-      if (e.code === "Escape" || e.code === "KeyE") {
+      if (
+        e.code === "Escape" ||
+        (e.code === "KeyE" && life.context?.id !== "pair")
+      ) {
         e.preventDefault();
         if (!e.repeat) life.stop();
         return;
@@ -28,6 +32,7 @@ onkeydown = (e) => {
       return;
     }
     if (!e.repeat && e.code === "KeyE") {
+      activities.hideActions();
       life.use();
       return;
     }

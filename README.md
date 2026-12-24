@@ -27,7 +27,7 @@ The list belongs to that browser or app installation. A random key is saved on t
 
 ## The valley book
 
-Tap the little heart book on the left, or press **B**. A nearby action appears beside it as you walk. Tap the action or press **E** to use it.
+Tap **Actions** at the bottom left. The top of the menu shows actions with nearby friends or shortcuts for walking alone. Below that, you can use nearby objects, hop on a lily or open the **Valley book**. Press **B** for the book or **E** to accept an invitation or use the nearest object.
 
 - **Shape the valley** opens the outdoor editor. Move a building or tree, plant an orchard, paint a trail or make a place to sit together.
 - **Visit home** brings you through the blue house’s front porch. You can also walk to the porch and choose **Go inside**. The kitchen is on the left and the living room is on the right. Pinch inward or scroll down to see the entire curved floor. The stairs opposite the front door lead up to the library and bedroom. Take the next flight to the attic and balcony. Tap a room name to jump there, or choose **Step outside** to return to the porch. Use **… → Find my friends** to meet up again.
@@ -46,8 +46,9 @@ Tap the little heart book on the left, or press **B**. A nearby action appears b
 - **Decorate** inside the house to name it, change colors and fabrics, or hang anniversary hearts. Light the fire, play a record, share the sofa, serve breakfast, bake cake or curl up in bed. Your **Wardrobe** choices stay on this device.
 - **Mailbox** lets you send letters, leave bouquets, float a bottle or send a firefly. Try a sticky note by the front door, a tree or a piece of furniture. A red badge and the mailbox flag tell you there’s post. Messages appear in the game. Phone alerts are for starting a walk.
 - **Scrapbook** holds letters, photos, souvenirs and journal pages. **Take a photo** captures the 3D game only. Neither player’s camera, microphone nor video overlay is included. Select **Hang photo** to put one up in the house. Find the shared easel and journal in the library.
-- **Together** lets you invite a nearby friend to dance, hug, kiss or hold hands. The other player accepts beside their book. While holding hands the person who asked steers. Move away or choose **Let go** to stop.
-- To share a snack, stand close, open **Together**, pick your friend’s name if several people are nearby and choose **Give blueberries**. Your friend taps **Take blueberries** beside their book. They can choose **Together → Eat blueberries** any time during that walk on dry land. No picking required.
+- Tap **Actions → Kiss** when you're close together. If several friends are nearby, tap the name to choose who gets the invitation. Your friend can accept or dismiss it in **Actions**. If you're seated or holding hands, a heart floats between you and you can stay where you are.
+- **Actions → More** opens **Together** for dancing, holding hands or giving blueberries. While holding hands the person who asked steers. Move away or choose **Let go** to stop.
+- To share a snack, choose **Give blueberries**. Your friend taps **Actions → Take blueberries**. They can choose **Together → Eat blueberries** any time during that walk on dry land. No picking required.
 - **Adventures → Lighthouse beach** faces the island. Swim straight ahead, keep going up the beach and tap **Enter lighthouse**. Walk forward up the spiral or tap **Climb to the top** once on the stairs. Walk left or right around the gallery. Look out over the coast, take flight, or walk down to retrace your steps.
 - **Adventures → Dandelion flight** takes you above the trees. Steer as usual, then tap **Land** over a clearing. You can also launch from the balcony. Try the rowboat, fish until the **Reel in** prompt, feed the animals or lay out a picnic. Visit **Garden** to plant flowers or carrots. Water three times or return in half an hour to pick them.
 
@@ -104,7 +105,7 @@ Each username still follows its character. Turn to face a friend and their voice
 
 ## Ride a lily pad
 
-Follow the green arrow with the pink lily to the right of the starting path. The fork leads down to the pond. Tap a giant leaf, tap **Hop** or press **Space** to jump aboard. The path on the far bank continues to the coast.
+Follow the green arrow with the pink lily to the right of the starting path. The fork leads down to the pond. Tap a giant leaf, tap **Actions → Hop** or press **Space** to jump aboard. The menu stays open for repeated hops. The path on the far bank continues to the coast.
 
 **Drag the right-hand flower or use WASD to steer the whole leaf.** Push farther or hold Shift to go faster. Let go to coast to a stop. A friend can hop onto the same leaf and steer too. If you both steer, the leaf follows your combined direction. Leaves stay where you park them for the duration of the room.
 

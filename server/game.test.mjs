@@ -208,6 +208,40 @@ test("walk, open the book, visit each room, use furniture, return and take fligh
   step('life.travel("attic");end()');
   assert.equal(run("life.room"), "");
 });
+test("Actions keeps the chosen partner when friends cross and never redirects a kiss", (t) => {
+  const { run, step, $ } = game(t);
+  step(`life.travel("",-.85,13.8);
+    addGuest({name:"Lily",mamma:true,id:"lily"});
+    addGuest({name:"Sky",mamma:false,id:"sky"});
+    const visit = (id,x) => onPacket(id,{x,z:13.8,s:0,time:cycle(),r:0,h:life.packet()});
+    visit("lily",-.3);visit("sky",1);`);
+  const toggle = $("#actions-toggle");
+  toggle.click();
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal($("#choose-friend").value, "lily");
+  assert.equal($("#kiss").hidden, false);
+  step('visit("lily",1.5);visit("sky",-.25);activities.show(life.nearest())');
+  assert.equal($("#choose-friend").value, "lily");
+  step('visit("lily",10);activities.show(life.nearest())');
+  assert.equal($("#action-menu").hidden, true);
+  $("#kiss").click();
+  assert.ok(!run("life.invitation"));
+  toggle.click();
+  assert.equal($("#friend-name").textContent, "@Sky");
+  assert.ok($("#choose-friend").hidden);
+  run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))');
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  step('onPacket("sky",{kind:"gesture",to:peer.id,action:"ask",gesture:"kiss"})');
+  assert.equal($("#action-count").textContent, "♥");
+  toggle.click();
+  assert.ok($("#friend-actions").hidden);
+  assert.equal($("#accept-invite").textContent, "Accept kiss");
+  $("#decline-invite").click();
+  step();
+  assert.ok(!run("life.invitation || scene.getObjectByName('kiss-heart')"));
+  assert.ok($("#action-count").hidden);
+  assert.ok($("#action-menu").hidden);
+});
 test("blueberries are a targeted, one-tap gift that lasts for this walk", (t) => {
   const { run, step, $, click } = game(t);
   step(`life.travel("lounge");
@@ -216,12 +250,13 @@ test("blueberries are a targeted, one-tap gift that lasts for this walk", (t) =>
     onPacket("friend",lilyState);
     const berryOffer={kind:"gesture",to:peer.id,gesture:"blueberries",action:"ask"};
     onPacket("friend",{...berryOffer,to:"another-player"})`);
-  assert.notEqual($("#interact").textContent, "Take blueberries");
+  assert.ok($("#invitation").hidden);
   step('onPacket("friend",berryOffer)');
-  assert.equal($("#interact").textContent, "Take blueberries");
+  assert.equal($("#accept-invite").textContent, "Take blueberries");
   assert.equal(run("life.blueberries"), 0);
   run("const berryInvite=life.nearest()");
-  $("#interact").click();
+  $("#actions-toggle").click();
+  $("#accept-invite").click();
   assert.equal(run("life.pose"), "takeBerries");
   assert.equal(run("life.packet().berryGiver"), "friend");
   assert.equal(run("life.validPacket(life.packet())"), true);
@@ -266,8 +301,9 @@ test("the other walker can steer a lily while the host is inside, visit together
     'onPacket("friend",{kind:"gesture",to:peer.id,gesture:"hug",action:"ask"})',
   );
   assert.equal(run("life.pose"), "");
-  assert.equal($("#interact").textContent, "Accept hug");
-  $("#interact").click();
+  assert.equal($("#accept-invite").textContent, "Accept hug");
+  $("#actions-toggle").click();
+  $("#accept-invite").click();
   assert.equal(run("life.pose"), "hug");
   step(
     'onPacket("friend",{kind:"gesture",to:peer.id,gesture:"hug",action:"stop"})',

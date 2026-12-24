@@ -1,12 +1,10 @@
-// A single book keeps the walk clear of menus. The second button comes and
-// goes as the walker approaches a mailbox, a friend, or a piece of furniture.
+// The thumb menu holds immediate actions. Longer activities live in the book.
 const activities = (() => {
   const dialog = $("#daybook"),
     body = $("#book-body"),
     err = $("#book-error");
   let page = 0,
     painting = false,
-    previous,
     inboxOpen = false,
     photoPending = false;
   const roomIcons = {
@@ -80,6 +78,7 @@ const activities = (() => {
     }
   }
   function open(title, back = main) {
+    hideActions();
     resetInput();
     release();
     page++;
@@ -112,17 +111,152 @@ const activities = (() => {
   $("#book-close").onclick = close;
   $("#open-book").onclick = () => main();
   $("#floor-label").onclick = () => house();
-  $("#interact").onclick = () => life.use();
+  const bag = $("#daypack"),
+    toggle = $("#actions-toggle"),
+    menu = $("#action-menu"),
+    interact = $("#interact"),
+    picker = $("#choose-friend");
+  let chosen,
+    people = [],
+    shown,
+    incoming,
+    unread = 0;
+  const marks = {
+    untie: "🤝",
+    steamBench: "🪵",
+    stand: "🌿",
+    sauna: "🧖",
+    leaveSauna: "🚪",
+    home: "🏡",
+    out: "🚪",
+    spin: "⛸️",
+    ballet: "🩰",
+    feed: "🥕",
+    tower: "🗼",
+    climb: "🪜",
+    launch: "🪶",
+    piano: "🎹",
+    puzzles: "🧩",
+    water: "🛶",
+    beach: "🏝️",
+    cast: "🎣",
+    fish: "🎣",
+    reel: "🐟",
+    post: "💌",
+    patch: "🌷",
+    read: "💌",
+    bed: "🌙",
+    sofa: "🛋️",
+    stove: "🍲",
+    table: "🫖",
+    wardrobe: "🎀",
+    album: "📖",
+    charm: "✨",
+  };
+  function hideActions(focus = false) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    if (focus) toggle.focus({ preventScroll: true });
+  }
+  function toggleActions() {
+    if (!menu.hidden) return hideActions(true);
+    if (chosen && !life.nearbyFriends().includes(chosen)) chosen = null;
+    menu.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+    show(life.nearest());
+    $("#action-list").scrollTop = 0;
+  }
+  toggle.onclick = toggleActions;
+  toggle.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch" && !e.isPrimary) {
+      e.preventDefault();
+      toggleActions();
+    }
+  });
+  // Keep the stick live for steering and hopping with the other thumb.
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (menu.hidden || bag.contains(e.target) || stick.contains(e.target))
+        return;
+      hideActions();
+    },
+    true,
+  );
+  document.addEventListener("focusin", (e) => {
+    if (!bag.contains(e.target)) hideActions();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (menu.hidden || e.key !== "Escape") return;
+    e.preventDefault();
+    hideActions(true);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hideActions();
+  });
+  // Capture before the action opens a dialog or moves the player. Repeated
+  // hops are the exception so the button can stay under the same thumb.
+  menu.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target.closest("button");
+      if (b && b.id !== "hop") hideActions(true);
+    },
+    true,
+  );
+  interact.onclick = () => {
+    const current = life.localAction();
+    if (!current || current.id !== shown?.id || current.label !== shown.label)
+      return;
+    life.use(current);
+  };
+  $("#accept-invite").onclick = () => {
+    if (incoming) life.use(incoming);
+  };
+  $("#decline-invite").onclick = () => life.decline(incoming?.subject);
+  $("#quick-wave").onclick = () => life.act("wave", 2.5);
+  $("#quick-dance").onclick = () => life.act("dance");
+  $("#quick-photo").onclick = cameraShot;
+  $("#kiss").onclick = () => life.ask(chosen, "kiss");
+  $("#hug").onclick = () => life.ask(chosen, "hug");
+  $("#more-together").onclick = () => together(chosen);
+  picker.onchange = () => {
+    chosen = guests.get(picker.value);
+    show(life.nearest());
+  };
+  function badge() {
+    const el = $("#action-count");
+    const message =
+      life.invitation && !life.invitation.waiting
+        ? "♥"
+        : unread
+          ? unread > 9
+            ? "9+"
+            : String(unread)
+          : "";
+    if (el.textContent !== message) el.textContent = message;
+    if (el.hidden === !!message) el.hidden = !message;
+  }
   function reset() {
+    hideActions();
     if (dialog.open) close();
     $("#interact").hidden = $("#floor-label").hidden = true;
-    previous = null;
+    people = [];
+    chosen = shown = incoming = null;
+    interact.textContent = "";
+    $("#invitation").hidden = true;
+    bag.classList.remove("has-partner");
+    picker.replaceChildren();
+    $("#action-hint").hidden = true;
     photoPending = false;
     mail();
   }
   function mail() {
     studio.refreshPhotos(diary.items);
     const n = diary.unread();
+    unread = n;
+    badge();
     if (inboxOpen && n) return mailbox();
     const label = body.querySelector(".mailbox-label");
     if (label) label.textContent = "Mailbox" + (n ? " · " + n : "");
@@ -134,17 +268,111 @@ const activities = (() => {
     );
   }
   function location() {
+    hideActions();
     const room = life.rooms[life.room];
     $("#floor-label").hidden = !room;
     $("#floor-label").textContent = room || "";
     document.body.classList.add("walking");
   }
+  function visible(element, show) {
+    if (element.hidden === !!show) element.hidden = !show;
+  }
   function show(option) {
-    const label = option?.label || "";
-    if (previous === label) return;
-    previous = label;
-    $("#interact").hidden = !label;
-    $("#interact").textContent = label;
+    // Replying to a friend and using the surroundings are independent.
+    // Keep the original request for the identity check at the moment of acceptance.
+    const invite = option?.id === "pair" ? option : null;
+    if (invite?.subject !== incoming?.subject) {
+      incoming = invite;
+      $("#invitation").hidden = !invite;
+      if (invite) {
+        $("#accept-invite").textContent = invite.label;
+        $("#invite-from").textContent =
+          "From @" + guests.get(invite.subject.id)?.name;
+        $("#action-list").scrollTop = 0;
+      }
+    }
+    shown = invite ? life.localAction() : option;
+    const label = shown?.id === "greet" ? "" : shown?.label || "";
+    if (interact.textContent !== label) {
+      interact.hidden = !label;
+      interact.textContent = label;
+      interact.setAttribute("aria-label", label);
+      interact.dataset.icon = marks[shown?.id] || "🌼";
+    }
+    const hint = $("#action-hint");
+    const caption = invite
+      ? invite.subject.kind === "blueberries"
+        ? "Blueberries"
+        : invite.label
+      : !$("#hop").hidden
+        ? "Hop"
+        : shown?.label || "";
+    if (hint.textContent !== caption) hint.textContent = caption;
+    visible(hint, caption.length > 0 && caption.length <= 12);
+    badge();
+    const dancing = life.pose === "dance";
+    if (menu.hidden && !dancing) return;
+    const nearby = life.nearbyFriends();
+    if (dancing)
+      bag.classList.toggle("has-partner", !!(nearby.length || invite));
+    if (menu.hidden) return;
+    if (chosen && !nearby.includes(chosen)) {
+      // Never redirect a kiss to the next person as someone walks away.
+      chosen = null;
+      hideActions(true);
+      return;
+    }
+    chosen ??= nearby[0];
+    if (
+      nearby.length !== people.length ||
+      nearby.some((g) => !people.includes(g))
+    ) {
+      people = nearby;
+      picker.replaceChildren();
+      for (const g of people)
+        node("option", "@" + g.name, "", picker).value = g.id;
+      picker.hidden = people.length < 2;
+    }
+    if (chosen) {
+      const name = $("#friend-name");
+      if (
+        name.textContent !== "@" + chosen.name ||
+        picker.value !== chosen.id
+      ) {
+        name.textContent = "@" + chosen.name;
+        $("#friend-choice img").src = chosen.mamma
+          ? "art/mamma.webp"
+          : "art/pappa.webp";
+        picker.value = chosen.id;
+      }
+      const sent =
+        life.invitation?.waiting &&
+        life.invitation.kind === "kiss" &&
+        life.invitation.id === chosen.id;
+      if ($("#kiss").disabled !== !!sent) $("#kiss").disabled = !!sent;
+      const title = sent ? "Sent" : "Kiss";
+      if ($("#kiss span").textContent !== title)
+        $("#kiss span").textContent = title;
+      const paired = life.canPair(chosen);
+      visible($("#hug"), paired);
+      visible($("#more-together"), paired);
+    }
+    const replying =
+      chosen &&
+      invite?.subject.kind === "kiss" &&
+      invite.subject.id === chosen.id;
+    visible($("#friend-choice"), chosen && (!replying || people.length > 1));
+    visible($("#friend-actions"), chosen && !replying);
+    visible(
+      $("#solo-actions"),
+      !chosen &&
+        !life.mode &&
+        !life.pose &&
+        !me.water.swim &&
+        !me.water.ride &&
+        !me.water.hop,
+    );
+    visible($("#quick-dance"), shown?.id !== "ballet");
   }
   function main() {
     open(diary.decor.houseName || "Valley book", null);
@@ -614,15 +842,12 @@ const activities = (() => {
   }
   function together(g) {
     open("Together");
-    const nearby = [...guests.values()].filter(
-      (x) =>
-        x.state &&
-        x.model.root.visible &&
-        x.model.root.position.distanceTo(me.root.position) < 3.6,
-    );
-    if (!g) g = nearby[0];
+    const nearby = life.nearbyFriends();
+    if (g && !nearby.includes(g))
+      return hint("Move close to your friend first.");
+    g ??= nearby[0];
     if (g) {
-      hint("With @" + g.name + " · They can accept beside their book.");
+      hint("With @" + g.name + " · They can accept in Actions.");
       if (nearby.length > 1) {
         const friends = grid();
         for (const friend of nearby)
@@ -641,13 +866,15 @@ const activities = (() => {
         ["kiss", "Kiss", "💗"],
         ["dance", "Dance together", "🩰"],
         ["blueberries", "Give blueberries", "🫐"],
-      ])
+      ]) {
+        if (id !== "kiss" && !life.canPair(g)) continue;
         button(
           menu,
           label,
           icon,
           go(() => life.ask(g, id)),
         );
+      }
     } else
       hint(
         "Stand near a friend to give blueberries, hug, kiss, dance or hold hands.",
@@ -905,6 +1132,7 @@ const activities = (() => {
   }
   return {
     main,
+    hideActions,
     tapAlbum,
     choosePhoto,
     photoFields,
