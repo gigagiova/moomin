@@ -13,7 +13,8 @@ const worldPlan = (() => {
     step = 0.5;
   const chunk = (x, z) => Math.floor(x / size) + "," + Math.floor(z / size);
   const slot = (x, z) => (x & 15) + (z & 15) * size;
-  const within = (x, z) => x * x + z * z < 124 * 124;
+  const radius = 150;
+  const within = (x, z) => x * x + z * z < radius * radius;
   // One catalogue supplies the menu, footprint, picking, walking shape and
   // save validation. Posts can outline a gate with a clear passage between.
   const pieces = Object.freeze({
@@ -275,6 +276,8 @@ const worldPlan = (() => {
     return next;
   }
   return {
+    radius,
+    isleFlag: 1 << 20,
     format,
     size,
     step,

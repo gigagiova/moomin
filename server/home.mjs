@@ -147,6 +147,26 @@ function originalGround(board, items, cutoff = Infinity) {
   return [...places].sort((a, b) => a - b);
 }
 
+// The first shoreline used the low twenty bits. Tag the second
+// generation separately so new work on an island keeps its own grade.
+// A read never writes the board. The edit below freezes this union in
+// the same conditional write as the user's next change.
+function shoreline(stored, board, items, decor) {
+  if (stored?.atlas === 1) return stored.foundations;
+  const since = (name) =>
+    Number(decor.find((d) => d.name === name)?.value ?? Infinity);
+  const old = since("shoreSince"),
+    current = since("atlasSince");
+  const legacy =
+    stored?.foundations ?? originalGround(board, items, Math.min(old, current));
+  const recent = originalGround(
+    stored?.foundations ? board : null,
+    items.filter((item) => item.created >= old),
+    current,
+  );
+  return [...legacy, ...recent.map((code) => code + worldPlan.isleFlag)];
+}
+
 export async function homeAPI(
   action,
   b,
@@ -176,16 +196,14 @@ export async function homeAPI(
     ]);
     const settings = {};
     let foundations;
-    const cutoff = decor.results.find((s) => s.name === "shoreSince")?.value;
     for (const s of decor.results) {
-      if (s.name === "shoreSince") continue;
+      if (s.name === "shoreSince" || s.name === "atlasSince") continue;
       const value = JSON.parse(s.value);
       if (s.name === "world") {
         try {
           const world = worldPlan.unpack(value);
           if (b.isles === true)
-            foundations =
-              value.foundations ?? originalGround(world, notes.results, cutoff);
+            foundations = shoreline(value, world, notes.results, decor.results);
           // Only the active board goes over the wire, never the checkpoint.
           settings.world =
             b.worldFormat === worldPlan.format ? worldPlan.pack(world) : world;
@@ -198,7 +216,7 @@ export async function homeAPI(
       }
     }
     if (b.isles === true && b.worldRevision === undefined && !settings.world)
-      foundations = originalGround(null, notes.results, cutoff);
+      foundations = shoreline(null, null, notes.results, decor.results);
     return reply({
       ...(foundations && { foundations }),
       decor: settings,
@@ -266,19 +284,26 @@ export async function homeAPI(
         return fail("Reopen the game before editing these blocks.", 409);
       next = worldPlan.pack(worldPlan.merge(prev, b, b.revision));
       // Capture the footprint only once, at the same revision as the edit.
-      next.foundations =
-        stored?.foundations ??
-        originalGround(
+      next.atlas = 1;
+      if (stored?.atlas === 1) next.foundations = stored.foundations;
+      else {
+        const [notes, dates] = await db.batch([
+          sql(
+            "SELECT x,z,kind,created FROM keepsakes WHERE valley=? AND room='' AND kind IN ('note','flowers')",
+            v,
+          ),
+          sql(
+            "SELECT name,value FROM home_decor WHERE valley=? AND name IN ('shoreSince','atlasSince')",
+            v,
+          ),
+        ]);
+        next.foundations = shoreline(
+          stored,
           prev,
-          (
-            await sql(
-              `SELECT x,z,kind,created FROM keepsakes WHERE valley=? AND room='' AND kind IN ('note','flowers')
-         AND created < COALESCE((SELECT CAST(value AS INTEGER) FROM home_decor WHERE valley=? AND name='shoreSince'),9223372036854775807)`,
-              v,
-              v,
-            ).all()
-          ).results,
+          notes.results,
+          dates.results,
         );
+      }
       // The first successful edit atomically checkpoints the last flat
       // board. No batch rewrite, and no separate backup write to race.
       if (stored) next.legacy = stored.format ? stored.legacy : stored;
@@ -413,7 +438,7 @@ export async function homeAPI(
         new Date(memoryDate).toISOString().slice(0, 10) !== memoryDate)
     )
       return bad();
-    const r = room ? 6 : 126;
+    const r = room ? 6 : worldPlan.radius + 2;
     if (
       !author ||
       !kinds.includes(kind) ||
@@ -437,7 +462,7 @@ export async function homeAPI(
     // flower on a new island should never bring back the old seabed.
     if (!room && (kind === "flowers" || kind === "note"))
       await sql(
-        "INSERT OR IGNORE INTO home_decor(valley,name,value) VALUES(?,'shoreSince',?)",
+        "INSERT OR IGNORE INTO home_decor(valley,name,value) VALUES(?,'atlasSince',?)",
         v,
         JSON.stringify(now),
       ).run();

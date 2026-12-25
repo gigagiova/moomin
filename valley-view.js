@@ -129,9 +129,9 @@ const valleyView = (() => {
     centre.x -= dx * scale;
     centre.z -= (dy * scale) / 0.866;
     const r = hypot(centre.x, centre.z);
-    if (r > 122) {
-      centre.x *= 122 / r;
-      centre.z *= 122 / r;
+    if (r > valleyRadius - 2) {
+      centre.x *= (valleyRadius - 2) / r;
+      centre.z *= (valleyRadius - 2) / r;
     }
     frame();
   }

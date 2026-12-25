@@ -169,15 +169,15 @@
 // Draw a fresh chart only on request. Sample the edited surface, including
 // canals and filled-in beaches. No extra scene, camera or per-frame texture.
 function drawIslandChart(canvas) {
-  canvas.width = canvas.height = 576;
+  canvas.width = canvas.height = 672;
   const c = canvas.getContext("2d");
-  const paper = c.createImageData(576, 576);
-  for (let j = 0, k = 0; j < 576; j++) {
-    const z = (j - 288) / 2;
-    for (let i = 0; i < 576; i++, k += 4) {
-      const x = (i - 288) / 2;
+  const paper = c.createImageData(672, 672);
+  for (let j = 0, k = 0; j < 672; j++) {
+    const z = (j - 336) / 2;
+    for (let i = 0; i < 672; i++, k += 4) {
+      const x = (i - 336) / 2;
       const y = ground(x, z);
-      const rim = x * x + z * z >= 124 ** 2;
+      const rim = x * x + z * z >= valleyRadius ** 2;
       const col = rim
         ? 0x77c0c6
         : y < -0.78
@@ -205,7 +205,7 @@ function drawIslandChart(canvas) {
     }
   }
   c.putImageData(paper, 0, 0);
-  c.translate(288, 288);
+  c.translate(336, 336);
   c.scale(2, 2);
   c.lineCap = c.lineJoin = "round";
   function circle(x, z, r, color, width = 0) {
@@ -223,10 +223,10 @@ function drawIslandChart(canvas) {
   const ink = "#275455",
     cream = "#fff7d6";
   c.setLineDash([2, 4]);
-  circle(0, 0, 124, "#ecfff7b0", 0.9);
+  circle(0, 0, valleyRadius, "#ecfff7b0", 0.9);
   c.setLineDash([]);
-  for (let z = -134; z < 137; z += 11)
-    for (let x = -131 + ((z * 13) % 27); x < 135; x += 28) {
+  for (let z = -154; z < 156; z += 11)
+    for (let x = -153 + ((z * 13) % 27); x < 155; x += 28) {
       if (ground(x, z) > -0.69) continue;
       c.strokeStyle = "#e0fff558";
       c.lineWidth = 0.85;
@@ -236,6 +236,23 @@ function drawIslandChart(canvas) {
         c.quadraticCurveTo(x - 1.5 + 3 * i, z + 1.6, x + 3 * i, z);
       c.stroke();
     }
+  // Show the same winding paths on the chart. Stop the ink at canals.
+  for (const trail of atlas.trails) {
+    c.beginPath();
+    let down = false;
+    atlas.trace(trail, false, 0.8, (x, z) => {
+      if (ground(x, z) < 0.085) {
+        down = false;
+        return;
+      }
+      if (down) c.lineTo(x, z);
+      else c.moveTo(x, z);
+      down = true;
+    });
+    c.strokeStyle = "#f5da99";
+    c.lineWidth = 1.44;
+    c.stroke();
+  }
   // Tiny stands of trees, the three wooden bridges and the skating pond.
   for (const tree of obstacles)
     if (tree.treeId && tree[2] > 0.73) {
@@ -254,6 +271,58 @@ function drawIslandChart(canvas) {
     c.strokeStyle = "#ffe1a3";
     c.stroke();
   }
+  // Miniatures keep the tiny islands readable between labels.
+  function badge(x, z, draw) {
+    c.save();
+    c.translate(x, z);
+    circle(0, 0, 6.6, ink);
+    circle(0, 0, 5.6, cream);
+    draw();
+    c.restore();
+  }
+  for (const [x, z] of [...millSites, atlas.lots.mill]) {
+    if (x === atlas.lots.mill[0] && !atlas.lots.mill.active) continue;
+    badge(x, z, () => {
+      c.rotate(0.68);
+      for (let i = 0; i < 4; i++) {
+        c.rotate(PI / 2);
+        c.fillStyle = "#c84b35";
+        c.fillRect(1, -0.77, 3.54, 1.8);
+      }
+      circle(0, 0, 1.32, ink);
+    });
+  }
+  const { honey, press, basket, tent } = atlas.lots;
+  if (honey.active)
+    badge(honey[0], honey[1], () => {
+      for (let i = 0; i < 8; i++) {
+        c.rotate(PI / 4);
+        circle(0, 3.1, 1.53, "#efa322");
+      }
+      circle(0, 0, 2.4, "#804830");
+    });
+  if (press.active)
+    badge(press[0], press[1], () => {
+      for (const x of [-1.23, 1.23]) circle(x, 0.6, 2.83, "#d74646");
+      circle(1.09, -2.5, 1.55, ink);
+    });
+  if (basket.active)
+    badge(basket[0], basket[1], () => {
+      circle(0, -1.28, 3.52, "#db5648");
+      circle(-1.3, -2.45, 0.78, cream);
+      c.fillStyle = ink;
+      c.fillRect(-1.49, 2.31, 2.98, 2.12);
+    });
+  if (tent.active)
+    badge(tent[0], tent[1], () => {
+      c.beginPath();
+      c.moveTo(0, -4.7);
+      c.lineTo(-3.2, 0);
+      c.lineTo(0, 4.7);
+      c.lineTo(3.2, 0);
+      c.fillStyle = "#389396";
+      c.fill();
+    });
   c.font = "900 10px Nunito, sans-serif";
   c.textAlign = "center";
   c.textBaseline = "middle";
@@ -280,18 +349,21 @@ function drawIslandChart(canvas) {
       circle(p.x, p.z, 2.5, "#f1a22f");
       circle(p.x, p.z, 1.25, ink);
     }
-  function label({ x, z }, name, dx, dz) {
+  function label({ x, z }, name, dx, dz, illustrated = false) {
     const w = c.measureText(name).width + 11;
-    const u = clamp(x + dx, -140 + w / 2, 140 - w / 2),
-      v = clamp(z + dz, -132, 132);
+    const u = clamp(x + dx, -164 + w / 2, 164 - w / 2),
+      v = clamp(z + dz, -152, 152);
     c.lineWidth = 1.4;
     c.strokeStyle = ink;
     c.beginPath();
-    c.moveTo(x, z);
+    const start = illustrated ? 6.4 / hypot(u - x, v - z) : 0;
+    c.moveTo(x + (u - x) * start, z + (v - z) * start);
     c.lineTo(u, v);
     c.stroke();
-    circle(x, z, 3.1, ink);
-    circle(x, z, 2.1, cream);
+    if (!illustrated) {
+      circle(x, z, 3.1, ink);
+      circle(x, z, 2.1, cream);
+    }
     c.beginPath();
     c.roundRect(u - w / 2, v - 7.5, w, 15, 7.5);
     c.fillStyle = cream;
@@ -303,7 +375,15 @@ function drawIslandChart(canvas) {
   label(valleyPlots.get("house"), "Home", -19, -13);
   label(valleyPlots.get("lighthouse"), "Lighthouse", 23, -13);
   label(saunaSite, "Sauna", 29, -6);
-  if (coast.piers[0].active) label(coast.piers[0], "Harbour", 20, 24);
+  label({ x: -52, z: -19 }, "Observatory", -45, -23);
+  label({ x: -53, z: 54 }, "Herbarium", -18, 26);
+  if (basket.active)
+    label({ x: basket[0], z: basket[1] }, "Pine pass", 30, 18, true);
+  if (press.active)
+    label({ x: press[0], z: press[1] }, "Orchard", 30, 13, true);
+  if (honey.active)
+    label({ x: honey[0], z: honey[1] }, "Honey fields", 32, 26, true);
+  if (coast.piers[0].active) label(coast.piers[0], "Harbour", -38, 21);
   for (const { state: g } of guests.values()) {
     if (!g || g.h?.room) continue;
     circle(g.x, g.z, 5.6, cream);

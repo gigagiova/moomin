@@ -85,6 +85,9 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // through the three arches. Leave the meandering swim route open too.
   if (
     // Keep broad landing lanes open on both shores of the crossing.
+    ground(x, z) < -0.15 ||
+    atlas.distance(x, z) < 1.6 + r ||
+    atlas.covers(x, z, r) ||
     coast.pier(x, z, 1.8 + r) ||
     (softGround.natural(x, z) < 0.04 && softGround.heritage(x, z) > 0) ||
     beaconPath(x, z) < 2.1 + 1.33 * r ||
@@ -113,7 +116,10 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // rise above the riverbed but stay completely below the planks.
   if (r * h > 0.35 && y + r * h > floor(x, z) + 0.3)
     lowObstacles.push(
-      Object.assign([x, z, r * 1.12, y + r * h], { rooted: true }),
+      Object.assign([x, z, r * 1.12, y + r * h], {
+        rooted: true,
+        seaside: true,
+      }),
     );
   stamp(
     stone,
@@ -219,7 +225,7 @@ function gravel(x, z, r) {
   if (
     y < 0.12 ||
     lawnEdge(x, z) < 0 ||
-    trailWidth(x, z) > 1.71 ||
+    min(atlas.distance(x, z), trailWidth(x, z)) > 1.71 ||
     abs(z) < 5.53 ||
     hypot(x - 11, z + 22) < 3.54
   )
@@ -286,4 +292,40 @@ for (let i = 0; i < 210; i++) {
     z = river(x) + (i % 2 ? 1 : -1) * (2.5 + rand() * 0.88);
   if (abs(across(x, z)) < 2.69) continue;
   boulder(x, ground(x, z) - 0.02, z, 0.32 + rand() * 0.72);
+}
+
+// Pebbles follow the new contours instead of tracing the vanished coast.
+{
+  const previous = seed;
+  seed = 725639;
+  for (const trail of atlas.trails)
+    atlas.trace(trail, false, 0.73, (x, z) => {
+      gravel(
+        x + 2.6 * rand() - 1.3,
+        z + 2.6 * rand() - 1.3,
+        0.04 + rand() * 0.095,
+      );
+    });
+  for (let i = 0; i < 10500; i++) {
+    const x = rand() * 288 - 144,
+      z = rand() * 288 - 144,
+      y = ground(x, z);
+    if (
+      y < 0.045 ||
+      y > 0.34 ||
+      abs(z) < 7 ||
+      (abs(x) < 26 && abs(z) < 35) ||
+      atlas.distance(x, z) < 2 ||
+      noise(x * 0.16, z * 0.16) > 0.5
+    )
+      continue;
+    for (let j = 0; j < 4; j++) {
+      const u = x + rand() * 2 - 1,
+        v = z + rand() * 2 - 1,
+        r = (0.36 + 0.56 * rand()) / (1 + j * 0.73);
+      const h = ground(u, v);
+      if (h > 0.025) boulder(u, h - 0.05, v, r, 0.54);
+    }
+  }
+  seed = previous;
 }

@@ -631,6 +631,67 @@ test("island foundations preserve pre-existing builds and outdoor memories only"
   );
 });
 
+test("the larger chart preserves a previous island board and its newer notes only once", async () => {
+  const { request, env, id, a, b } = await pair();
+  const old = 128 + 10 + 256 * (128 - 22) + 65536 * 10;
+  const board = { revision: 3, cells: { "79,5": [0, 2] }, objects: {} };
+  const saved = { ...worldPlan.pack(board), foundations: [old] };
+  await env.DB.prepare(
+    "INSERT INTO home_decor(valley,name,value) VALUES(?,'world',?), (?,'shoreSince','1')",
+  )
+    .bind(id, JSON.stringify(saved), id)
+    .run();
+  const note = {
+    id,
+    room: "",
+    kind: "note",
+    anchor: "Tree",
+    text: "From the harbour",
+    author: "Moss",
+    x: 36,
+    z: -12,
+  };
+  const { id: pin } = await request(a, "write", note);
+  await env.DB.prepare("UPDATE keepsakes SET created=2 WHERE id=?")
+    .bind(pin)
+    .run();
+  const get = { id, isles: true, worldFormat: 2 };
+  const expected = [
+    old,
+    ...[
+      [36, -12, 3],
+      [79, 5, 4],
+    ].map(
+      ([x, z, r]) => worldPlan.isleFlag + 128 + x + 256 * (128 + z) + 65536 * r,
+    ),
+  ];
+  const read = await request(b, "home", get);
+  assert.deepEqual(read.foundations, expected);
+  assert.deepEqual(read.decor.world, worldPlan.pack(board));
+  await request(b, "write", { ...note, x: 133, z: -8, kind: "flowers" });
+  const cells = { "132,0": [0, 3, 1] };
+  await request(a, "world", {
+    ...get,
+    revision: 3,
+    cells,
+    foundations: [],
+    atlas: 1,
+  });
+  await request(b, "world", {
+    ...get,
+    revision: 4,
+    cells: { "132,1": [0, 0, 1] },
+  });
+  const result = await request(a, "home", get);
+  assert.deepEqual(result.foundations, expected);
+  assert.ok(result.items.some((p) => p.id === pin && p.text === note.text));
+  assert.deepEqual(worldPlan.unpack(result.decor.world).cells, {
+    ...board.cells,
+    ...cells,
+    "132,1": [0, 0, 1],
+  });
+});
+
 test("block layers and total block count are bounded", () => {
   const world = worldPlan.empty();
   for (const v of [
@@ -772,8 +833,8 @@ test("malformed terrain and unknown or mis-keyed items never enter a save", asyn
       { kind: "house" },
       { kind: "unknown" },
       { x: 59.5 },
-      { x: 124 },
-      { z: -124 },
+      { x: 150 },
+      { z: -150 },
       { turn: 4 },
       { foo: 1 },
     ].map((s) => ({ [item]: { ...object, ...s } })),
@@ -793,7 +854,7 @@ test("malformed terrain and unknown or mis-keyed items never enter a save", asyn
     { "-0,1": null },
     { "0,01": null },
     { "123,124": [1, 0] },
-    { "124,0": [1, 0] },
+    { "150,0": [1, 0] },
     { ["__proto__"]: [1, 0] },
     ...[[6, 0], [-4, 0], [0, 5], [1, 1.3], [1, "1"], {}, [1], true].map(
       (v) => ({ "0,0": v }),

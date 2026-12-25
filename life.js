@@ -59,10 +59,20 @@ const life = (() => {
       ["Sunlit acorn", -2.2, 9.5],
       ["Pearl from the pond", 11.1, 23.8],
       ["Cottage key", 13.65, -13],
-      ["Silver seashell", 27, -3],
+      ["Silver seashell", 27, -10],
       ["Bluebell bell", -48, 8],
       ["Wild honey", -22, 10],
       ["North star", -7, -34],
+      ["Fisherman's button", 31, -15],
+      ["A windmill feather", 55, -14],
+      ["Orchard blossom", 80, 9],
+      ["Sunflower seed", 51, 54],
+      ["Cloud ribbon", 80, -47],
+      ["Kite tail", -88, 49],
+      ["Tea rose", 44, 94],
+      ["Amber bead", 106, 2],
+      ["Frosted pinecone", -16, 117],
+      ["Copper spoon", -116, -32],
     ];
   const stage = new T.Scene(),
     skyLight = new T.HemisphereLight(0xffefd6, 0xffc7b9, 1.48),
@@ -1473,7 +1483,13 @@ const life = (() => {
         bed.scale.setScalar(landmarks.scale.garden);
       }
       for (const [name, x, z] of charms) {
-        if (hypot(p.x - x, p.z - z) > 21 || treasures.has(name)) continue;
+        if (
+          hypot(p.x - x, p.z - z) > 21 ||
+          treasures.has(name) ||
+          ground(x, z) < 0.06 ||
+          !valid(x, z)
+        )
+          continue;
         put(name, "charm", x, z, floor(x, z));
       }
     }

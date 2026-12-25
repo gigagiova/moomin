@@ -259,7 +259,7 @@ function wetEdges() {
     for (let i = 0; i < size; i++) {
       const x = (i + 0.5) * step - 160,
         z = (j + 0.5) * step - 160;
-      if (x * x + z * z > 130 * 130) continue;
+      if (x * x + z * z > 156 * 156) continue;
       const h = ground(x, z);
       data[i + j * size] = 255 * clamp(h * 0.5 + 0.71, 0, 1);
     }
@@ -464,6 +464,12 @@ const waterMat = new T.ShaderMaterial({
     c=mix(c,mix(vec3(1.02,1.33,1.23),vec3(.202,.28,.574),night),min(1.,foam));
     vec3 mist=fog+mix(vec3(.17,.18,.09),vec3(.032,.009,.014),night);
     mist=mix(mist,vec3(1.,.51,.34),.75*dusk);
+    // A ribbon of translucent shallows follows the actual height field.
+    // Keep a soft highlight where the wave reaches the wet sand.
+    float lagoon=smoothstep(.38,.66,level+.1*(a.r-.5))*(1.-river*.72);
+    float strand=smoothstep(.633,.724,depth);
+    c=mix(c,vec3(.17,.878,.732)*(.65+.45*wave),lagoon*.42*(1.-night));
+    c=mix(c,mix(vec3(1.,1.24,1.1),vec3(.176,.28,.48),night),strand*.58);
     c*=.48+.52*smoothstep(-.03,.31,d);
     c=mix(c,pool,shelter)*occlusionAt(point);
     gl_FragColor=vec4(mix(c,mist,smoothstep(48.,189.,dist)),1.);

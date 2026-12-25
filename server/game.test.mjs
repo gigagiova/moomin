@@ -181,6 +181,54 @@ test("the five landings, all three bridges, tower and outlying shores share a na
   }
 });
 
+test("deep-water margin, safe roots, walkable trails and island gardens survive a chart change", (t) => {
+  const { run, step } = game(t);
+  step();
+  const checks = run(`(()=>{
+    const radius=worldPlan.radius;
+    const ring=[];for(let i=0;i<720;i++)ring.push(ground((radius-1)*cos(i*PI/360),(radius-1)*sin(i*PI/360)));
+    const trees=obstacles.filter(o=>o.pin);
+    const dry=trees.every(([x,z])=>ground(x,z)>.13 && hypot(x,z)<radius);
+    let land=0,old=0;
+    for(let x=-radius;x<=radius;x++)for(let z=-radius;z<=radius;z++){
+      if(ground(x,z)>.1)land++;
+      if(softGround.former(x,z)>.1)old++;
+    }
+    const trails=atlas.trails.map(line=>{
+      let n=0,shore=0;
+      atlas.trace(line,false,.5,(x,z)=>{
+        n++;if(ground(x,z)>.06)shore++;
+      });
+      return shore/n;
+    });
+    const good=Object.values(atlas.lots).every(plot=>plot===atlas.lots.pier || ground(plot[0],plot[1])>.1);
+    // A previous board with paint and a path on the site of a new shop.
+    const code=(x,z,r)=>128+x+(128+z)*256+r*65536;
+    const sites=[code(-35,40,4),worldPlan.isleFlag+code(79,5,5)];
+    const cell={"79,5":[0,3]};
+    softGround.apply(cell,sites);
+    const press=atlas.lots.press;
+    const restored=softGround.base(79,5)===softGround.former(79,5)&&
+      softGround.base(-35,40)===softGround.heritage(-35,40)&&
+      softGround.paint(79,5)===3 && !press.active&&
+      press.blocks.every(o=>!lowObstacles.includes(o));
+    softGround.apply({"132,0":[0,3,1],"-124,1":[0,2,1]});
+    const extended=softGround.paint(132,0)===3&&softGround.paint(-124,1)===2;
+    softGround.apply({});
+    const fresh=press.active&&press.blocks.every(o=>lowObstacles.filter(t=>o===t).length===1);
+    return {dry,trees:trees.length,land,old,maxRim:max(...ring),trails,good,restored,fresh,extended};
+  })()`);
+  assert.ok(checks.dry && checks.trees > 560);
+  assert.ok(checks.land > 1.55 * checks.old);
+  assert.ok(checks.maxRim < -0.28);
+  assert.ok(
+    checks.trails.every((n) => n > 0.88),
+    JSON.stringify(checks.trails),
+  );
+  for (const key of ["good", "restored", "fresh", "extended"])
+    assert.ok(checks[key], key);
+});
+
 test("an older valley keeps its dry path, moved home, water and voxel stack when the new map loads", (t) => {
   const { run, step } = game(t);
   step();

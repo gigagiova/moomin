@@ -218,6 +218,7 @@ const story = (() => {
       const visibleFrom = valleyEditor.active ? valleyView.centre : p;
       s.root.visible =
         (!s.pier || s.pier.active) &&
+        (!s.plot || s.plot.active) &&
         (visibleFrom.x - s.x) ** 2 + (visibleFrom.z - s.z) ** 2 <
           s.range * s.range;
       if (!s.root.visible) continue;

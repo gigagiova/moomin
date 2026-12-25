@@ -1,6 +1,6 @@
 const shore = (z) =>
   24 + 1.48 * sin(0.205 * z) + 0.61 * cos(0.36 * z) - 1.9 * smooth(-z / 16);
-const valleyRadius = 124;
+const valleyRadius = worldPlan.radius;
 // All doors, stairs, landings and navigation use this one local frame.
 // Positive distance points out of the tower towards the mainland.
 const towerStretch = 1.11;
@@ -423,9 +423,9 @@ function hills() {
   copse.computeVertexNormals();
   copse.spray = new T.MeshLambertMaterial();
   for (const [radius, rise, width, foot, crown] of [
-    [149, 27, 24, 0x367450, 0x9cc661],
-    [170, 35, 29, 0x286463, 0x6ab492],
-    [202, 49, 40, 0x346386, 0x95c6d5],
+    [179, 27, 24, 0x367450, 0x9cc661],
+    [202, 35, 29, 0x286463, 0x6ab492],
+    [230, 49, 40, 0x346386, 0x95c6d5],
   ]) {
     for (let i = 0; i <= columns; i++) {
       const a = (i * tau) / columns;
@@ -446,7 +446,7 @@ function hills() {
         const cushion = 1 - smooth(abs(t));
         const y = -3 + (3 + h * saddle) * end * cushion * (0.92 + 0.19 * fold);
         if (
-          radius === 149 &&
+          radius === 179 &&
           i < columns &&
           j >= 7 &&
           j <= 10 &&
@@ -589,8 +589,8 @@ const buildingShade = {
 function soil() {
   // One texel per square. Its four channels represent grass, sand, dirt
   // and cobbles. Linear filtering gives a rounded border between strokes.
-  const surfaces = new Uint8Array(256 * 256 * 4);
-  const surfaceMap = new T.DataTexture(surfaces, 256, 256);
+  const surfaces = new Uint8Array(320 * 320 * 4);
+  const surfaceMap = new T.DataTexture(surfaces, 320, 320);
   surfaceMap.magFilter = surfaceMap.minFilter = T.LinearFilter;
   surfaceMap.needsUpdate = true;
   const hasPaint = { value: false };
@@ -603,8 +603,14 @@ function soil() {
     z0 = p.getZ(0),
     step = p.getX(1) - x0;
   const original = grades(width, height, x0, z0, step);
-  const chart = smoothGrades(
+  const previous = smoothGrades(
     coast.sculpt(original, width, height, x0, z0, step),
+    width,
+    height,
+    step,
+  );
+  const chart = smoothGrades(
+    atlas.shape(original, previous, width, height, x0, z0, step),
     width,
     height,
     step,
@@ -614,8 +620,8 @@ function soil() {
     const x = p.getX(i),
       z = p.getZ(i),
       y = elevations[i];
-    p.setY(i, y - 16 * smooth((hypot(x, z) - 139) / 19));
-    cols[i * 3] = x > 26 ? 3 : trailWidth(x, z);
+    p.setY(i, y - 16 * smooth((hypot(x, z) - 156) / 4));
+    cols[i * 3] = min(atlas.distance(x, z), x > 26 ? 3 : trailWidth(x, z));
     cols[i * 3 + 1] = noise(x * 0.17, z * 0.17);
     cols[i * 3 + 2] = smooth((y + 0.019) / 0.163);
   }
@@ -685,8 +691,8 @@ function soil() {
       float fleck=.67*nap.g+.33*fuzz.g;
       float value=.735+.182*nap.r+.131*fleck+.108*fuzz.b+.089*broad.g;
       // Wet umber at the water, pale moss at the high tide mark.
-      vec3 mud=mix(vec3(.126,.071,.061),vec3(.366,.302,.173),broad.r);
-      float beach=smoothstep(.04,.31,location.y+.12*(broad.b-.5));
+      vec3 mud=mix(vec3(.317,.244,.157),vec3(.618,.473,.284),broad.r);
+      float beach=smoothstep(.072,.299,location.y+.165*(broad.b-.5)+.043*(nap.g-.5));
       vec3 strand=mix(vec3(.94,.655,.387),vec3(1.,.876,.617),.45*nap.b+.55*broad.r);
       diffuseColor.rgb=mix(mud,mix(strand,mix(sand,grass,turf),beach),vColor.b);
       float rockFace=1.-smoothstep(.38,.64,slope+.23*(broad.r-.5));
@@ -695,7 +701,7 @@ function soil() {
       diffuseColor.rgb*=value*(.15+.85*shade)*(1.-turf*.31);
       if (hasPaint) {
         vec2 at=location.xz+(broad.rg-.5)*.084+(nap.rg-.5)*.042;
-        vec4 weights=texture2D(surfaceMap,(at+128.5)/256.);
+        vec4 weights=texture2D(surfaceMap,(at+160.5)/320.);
         float cover=dot(weights,vec4(1.));
         if(cover>.18){
           vec3 moss=mix(vec3(.096,.26,.048),vec3(.39,.61,.124),tuft)*.76;
@@ -750,6 +756,7 @@ function soil() {
     };
   }
   const heritage = sample(original),
+    former = sample(previous),
     natural = sample(chart),
     base = sample(elevations),
     surface = sample(p.array, 3, 1);
@@ -767,14 +774,15 @@ function soil() {
   const sculptable = (x, z) =>
     inValley(x, z) &&
     !coast.pier(x, z, 0.6) &&
+    !atlas.covers(x, z, 0.65) &&
     !balletSite.covers(x, z, 0.71) &&
     !icePond.covers(x, z, 2) &&
     !saunaSite.covers(x, z, 1) &&
     open(x, z, 1);
   const editable = (x, z) => sculptable(x, z) && base(x, z) >= 0.115;
-  const key = (x, z) => x + 128 + (z + 128) * 256;
-  const X = (k) => (k & 255) - 128,
-    Z = (k) => (k >> 8) - 128;
+  const key = (x, z) => x + 160 + (z + 160) * 320;
+  const X = (k) => (k % 320) - 160,
+    Z = (k) => Math.floor(k / 320) - 160;
 
   // Brush kernels share their shoulders between neighboring squares. The
   // center flattens at half a diagonal, so a filled plateau has no dimples.
@@ -1101,7 +1109,7 @@ function soil() {
       const z = z0 + row * step;
       for (let i = l; i <= r; i++) {
         const k = row * stride + i;
-        if (p.getY(k) === graded[k] || (x0 + i * step) ** 2 + z * z > 130 * 130)
+        if (p.getY(k) === graded[k] || (x0 + i * step) ** 2 + z * z > 156 * 156)
           continue;
         p.setY(k, graded[k]);
         cols[k * 3 + 2] = smooth((graded[k] + 0.019) / 0.163);
@@ -1165,18 +1173,22 @@ function soil() {
     const reset = keySet !== protectedSites;
     if (reset) {
       protectedSites = keySet;
-      coast.protect(foundations);
+      const legacy = foundations.filter((c) => c < worldPlan.isleFlag);
+      const recent = foundations
+        .filter((c) => c >= worldPlan.isleFlag)
+        .map((c) => c - worldPlan.isleFlag);
+      atlas.protect(foundations);
+      coast.protect(legacy);
       elevations.set(chart);
-      coast.preserve(
-        elevations,
-        original,
-        foundations,
-        stride,
-        x0,
-        z0,
-        step,
-        grade,
-      );
+      const preserve = (target, source, sites) =>
+        coast.preserve(target, source, sites, stride, x0, z0, step, grade);
+      preserve(elevations, original, legacy);
+      if (recent.length) {
+        // A garden could already span the two older maps.
+        const source = legacy.length ? previous.slice() : previous;
+        if (legacy.length) preserve(source, original, legacy);
+        preserve(elevations, source, recent);
+      }
       prepareGround();
       pending = emptyBounds();
     }
@@ -1205,6 +1217,7 @@ function soil() {
     surface,
     changed,
     heritage,
+    former,
     natural,
     base,
     editable,
@@ -1215,7 +1228,7 @@ function soil() {
     // requesting the next stroke or applying the committed valley state.
     preview: (cells) => predict(decode(cells)),
     paint: (x, z) =>
-      abs(x) > 125 || abs(z) > 125
+      abs(x) > valleyRadius + 1 || abs(z) > valleyRadius + 1
         ? 0
         : committed.get(key(Math.round(x), Math.round(z))) & 7,
   };

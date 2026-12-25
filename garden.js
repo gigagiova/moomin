@@ -24,7 +24,13 @@ story.bake();
       if ((u - x) ** 2 + (v - z) ** 2 < r * r) return true;
     return false;
   }
-  for (const geo of new Set([grass, foliagePlant, ...palette, mushroom])) {
+  for (const geo of new Set([
+    grass,
+    foliagePlant,
+    ...palette,
+    sunHead,
+    mushroom,
+  ])) {
     const plants = batches.get(geo);
     if (plants)
       batches.set(
@@ -72,7 +78,7 @@ function gardenBatch(geo, material, items) {
   });
   obj.castShadow = !geo.spray && geo !== rock && geo !== stone;
   obj.receiveShadow = true;
-  if (geo.distant || geo === mushroom) {
+  if (geo.distant || geo === mushroom || geo.cullRange) {
     obj.computeBoundingSphere();
     obj.full = geo;
     nearby.push(obj);
@@ -93,15 +99,22 @@ function cullMeadow(eye) {
     const bounds = item.boundingSphere;
     const d = bounds.center.distanceTo(eye);
     const range =
-      item.full.blades || item.full === mushroom
+      item.full.cullRange ??
+      (item.full.blades || item.full === mushroom
         ? phoneGraphics
           ? 24
           : 34
         : item.full === stone
           ? 57
-          : 116;
+          : 116);
     item.visible = d < bounds.radius + range;
     if (!item.visible || !item.full.distant) continue;
+    // Keep silhouettes in the mist without paying for every leaf and
+    // ring of bark. Use the closest edge of the batch to hide LOD changes.
+    if (item.full.horizon && d > bounds.radius + (phoneGraphics ? 34 : 49)) {
+      item.geometry = item.full.horizon;
+      continue;
+    }
     item.geometry =
       d <
       (phoneGraphics ? 0.77 : 1) *

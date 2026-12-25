@@ -1300,11 +1300,17 @@ function buildVillage() {
   }
   // Painted windmills mark the three outer pastures. Keep the moving
   // sails in local space so the hub, cloth and ribs share a single pivot.
-  function windmill(x, z, yaw, roof, plaster) {
+  function windmill(x, z, yaw, roof, plaster, plot) {
+    const first = scene.children.length;
     const y = ground(x, z);
     const m = at(plain, x, y, z, yaw);
-    obstacles.push([x, z, 2.77]);
-    pool(x, z, 4.35, 0.8);
+    if (plot) {
+      plot.blocks = [[x, z, 2.77, y + 10]];
+      lowObstacles.push(...plot.blocks);
+    } else {
+      obstacles.push([x, z, 2.77]);
+      pool(x, z, 4.35, 0.8);
+    }
     turned(
       m,
       plaster,
@@ -1452,6 +1458,11 @@ function buildVillage() {
     hub.rotation.y = yaw;
     hub.add(...parts);
     rotors.push(hub);
+    if (plot) {
+      const parts = scene.children.slice(first);
+      plot.shell = group();
+      plot.shell.add(...parts);
+    }
   }
 
   const firstBridge = scene.children.length;
@@ -1469,5 +1480,7 @@ function buildVillage() {
   windmill(...millSites[0], 0.77, 0x297e83, 0xffd692);
   windmill(...millSites[1], 1.16, 0xa14057, 0xffdbcd);
   windmill(...millSites[2], 0.24, 0xcb5540, 0xa6d7dc);
+  const mill = atlas.lots.mill;
+  windmill(mill[0], mill[1], -0.32, 0xc63849, 0xffd786, mill);
   return beam;
 }

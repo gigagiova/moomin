@@ -12,12 +12,28 @@ const nativeGrove = (() => {
   }
   // A tree's address comes from its original root. Inserting a new
   // specimen elsewhere in the forest won't invalidate saved gardens.
-  function register(obstacle, y, pine, shade) {
+  function onLand(x, z) {
+    // Leave room for the flare of the trunk, including at high tide.
+    return (
+      !(x > 45 && x < 52 && z > -14.45 && z < -8) &&
+      ground(x, z) > 0.14 &&
+      softGround.base(x, z) > 0.14 &&
+      !atlas.covers(x, z, 1.55) &&
+      !coast.pier(x, z, 1.25) &&
+      atlas.distance(x, z) > 1.9
+    );
+  }
+  function register(obstacle, y, pine, shade, coastal) {
     const [x, z, radius] = obstacle;
     if (!inValley(x, z) || !inValley(Math.round(x), Math.round(z))) return;
     const id =
       "tree" +
-      ((Math.round(z * 100) + 12500) * 25000 + Math.round(x * 100) + 12500);
+      (hypot(x, z) < 124
+        ? (Math.round(z * 100) + 12500) * 25000 + Math.round(x * 100) + 12500
+        : 630000000 +
+          (Math.round(z * 10) + 1550) * 3200 +
+          Math.round(x * 10) +
+          1550);
     obstacle.treeId = id;
     defaults[id] = { kind: "tree", x, z, turn: 0 };
     Object.defineProperties(defaults[id], {
@@ -34,6 +50,7 @@ const nativeGrove = (() => {
       radius,
       shade,
       parts: [],
+      coastal,
       height: y,
     };
     trees.set(id, tree);
@@ -130,7 +147,10 @@ const nativeGrove = (() => {
         // clear for its builder. Moved trees have their own saved roots.
         hidden =
           kind === "stump" ||
-          (!objects[id] && (y <= 0 || softGround.base(x, z) <= 0));
+          (!objects[id] &&
+            (!onLand(x, z) ||
+              (atlas.retained(x, z) &&
+                (tree.coastal || softGround.former(x, z) <= 0))));
       const old = tree.placement || defaults[id];
       const shifted = x !== old.x || z !== old.z || hidden !== !!tree.hidden;
       if (!shifted && turn === old.turn && tree.height === y) continue;
@@ -180,6 +200,7 @@ const nativeGrove = (() => {
   }
   return {
     register,
+    onLand,
     bind,
     apply,
     preview,
@@ -323,6 +344,7 @@ function woodland() {
     const g = loft(n, k, fn);
     g.finish = felt;
     g.distant = loft(Math.ceil(n * 0.43), 7, fn);
+    g.horizon = loft(Math.ceil(n * 0.28), 5, fn);
     return g;
   }
 
@@ -391,6 +413,8 @@ function woodland() {
     branch = woodShape(12, 10, true);
   trunk.distant = woodShape(10, 9, false);
   branch.distant = woodShape(7, 6, true);
+  trunk.horizon = woodShape(6, 5, false);
+  branch.horizon = woodShape(5, 4, true);
   trunk.finish = branch.finish = barkCloth();
 
   // A spruce is made of plump, overlapping mantles. Both the hem height
@@ -438,6 +462,7 @@ function woodland() {
       rgb(0xfff7f1).multiplyScalar(0.42 + 1.01 * t),
     ];
   });
+  bud.cullRange = 27;
   bud.spray = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.67,
@@ -472,6 +497,7 @@ function woodland() {
     leaves.distant = leaves.clone();
     leaves.distant.setIndex(b.distant);
     leaves.lodRange = 15;
+    leaves.cullRange = 39;
     return leaves;
   }
   const spray = sprig();
@@ -489,6 +515,8 @@ function woodland() {
     const submerged =
       shrub &&
       (ground(x, z) < 0.14 ||
+        atlas.covers(x, z, r) ||
+        atlas.distance(x, z) < 1.2 + r ||
         icePond.covers(x, z, 1.9 + r) ||
         saunaSite.covers(x, z, 0.9 + r) ||
         bankDistance(x, z) < r * 0.62 ||
@@ -496,7 +524,7 @@ function woodland() {
     if (!submerged) {
       if (shrub && r > 0.41) {
         const entry = [x, z, r, y + r * sy];
-        entry.rooted = true;
+        entry.rooted = entry.shrub = true;
         lowObstacles.push(entry);
       }
       twig(mound, hue, x, y, z, r, r * sy, r, 0, spin);
@@ -570,6 +598,7 @@ function woodland() {
     return [sin(a) * r, top - r * (1 + cos(a)), 1.6 * t, c];
   });
   perchBranch.finish = new T.MeshLambertMaterial({ vertexColors: true });
+  let coastal = false;
   function tree(x, z, size, pine, squirrelAngle) {
     if (bankDistance(x, z) < 0.56) return;
     const y = ground(x, z),
@@ -601,14 +630,15 @@ function woodland() {
     const first = x === -5.22 && z === 10.45;
     const squirrel =
       first ||
-      (x < 26 &&
+      (!coastal &&
+        x < 26 &&
         !pine &&
         abs(z) > 6 &&
         road(x, z) < 6.6 &&
         abs(sin(x * 9 + z)) > 0.935);
     activeTree = squirrel
       ? null
-      : nativeGrove.register(obstacle, y, pine, shade);
+      : nativeGrove.register(obstacle, y, pine, shade, coastal);
     twig(trunk, wood, x, y, z, h * scale, height * scale, h * scale);
     if (squirrel) {
       const a =
@@ -667,8 +697,12 @@ function woodland() {
       activeTree = null;
       return;
     }
-    const blossom = z < -42 && x < -8;
-    const autumn = z > 45;
+    const blossom =
+      (z < -42 && x < -8) ||
+      (x > 25 &&
+        (z < -90 ||
+          (z > -32 && z < 22 && (x < 46 || sin(x * 0.23 + z * 0.44) > 0.24))));
+    const autumn = z > 45 && x < 82;
     const hue = rgb(
       pick(
         blossom
@@ -792,7 +826,7 @@ function woodland() {
       continue;
     const r = 0.41 + rand() * 0.69,
       hue = rgb(0x337f4d).lerp(rgb(0x99c549), rand() * 0.66);
-    if (bankDistance(x, z) > 0) pool(x, z, r * 1.52, 0.83);
+    if (y >= 0.14 && bankDistance(x, z) > 0) pool(x, z, r * 1.52, 0.83);
     crown(x, y + 0.21 * r, z, r, hue, true, true);
     for (const s of [-1, 1]) {
       const X = x + s * 0.76 * r,
@@ -859,7 +893,7 @@ function woodland() {
     )
       continue;
     const r = 0.42 + rand() * 0.84;
-    pool(x, z, r * 1.7, 0.7);
+    if (y >= 0.14) pool(x, z, r * 1.7, 0.7);
     crown(
       x,
       y + r * 0.24,
@@ -907,9 +941,9 @@ function woodland() {
       const u = x + b * cos(a),
         v = z + b * sin(a);
       if (
-        ground(u, v) < 0.2 ||
+        softGround.former(u, v) < 0.2 ||
         coast.pier(u, v, 2.4) ||
-        !inValley(u, v) ||
+        hypot(u, v) >= 124 ||
         hypot(u - 42, v - 19) < 5.35 ||
         hypot(u - 79, v - 4) < 6.65 ||
         hypot(u - 81, v + 40) < 7.0
@@ -923,5 +957,69 @@ function woodland() {
       );
     }
   }
+  // Group trees around ridges, leaving intervals of open hillside and
+  // sight lines along the approach from each boat. Use an independent
+  // seed so additions here can never displace a saved valley tree.
+  coastal = true;
+  seed = 2719322;
+  for (const [x, z, r, n, conifers] of [
+    [29, -12, 4, 10, 0.12],
+    [34, -25, 4, 7, 0.21],
+    [60, -16, 5, 11, 0.45],
+    [58, -32, 7, 18, 0.73],
+    [67, -37, 5, 11, 0.38],
+    [73, -53, 8, 19, 0.78],
+    [80, -71, 9, 20, 0.62],
+    [89, -87, 9, 17, 0.75],
+    [87, -94, 8, 13, 0.4],
+    [94, -55, 9, 16, 0.22],
+    [43, -114, 12, 24, 0.12],
+    [21, -117, 9, 19, 0.2],
+    [20, -100, 9, 12, 0.32],
+    [85, -13, 7, 11, 0.08],
+    [73, -11, 6, 9, 0.21],
+    [105, -10, 11, 26, 0.1],
+    [119, -35, 11, 17, 0.47],
+    [123, -13, 10, 19, 0.26],
+    [130, -9, 7, 14, 0.18],
+    [120, 11, 10, 21, 0.14],
+    [108, 27, 9, 14, 0.07],
+    [37, 17, 5, 7, 0.14],
+    [55, 17, 5, 7, 0.4],
+    [30, 53, 6, 9, 0.53],
+    [61, 54, 9, 13, 0.27],
+    [84, 50, 8, 13, 0.56],
+    [105, 60, 8, 17, 0.23],
+    [73, 69, 7, 10, 0.22],
+    [43, 75, 9, 15, 0.39],
+    [35, 96, 9, 17, 0.47],
+    [48, 108, 8, 14, 0.36],
+    [64, 100, 8, 12, 0.23],
+    [-9, 130, 7, 10, 0.87],
+    [13, 125, 9, 14, 0.88],
+    [19, 96, 7, 10, 0.88],
+    [-18, 94, 6, 8, 0.95],
+    [-40, 111, 8, 9, 0.7],
+    [-88, 56, 11, 9, 0.15],
+    [-81, 88, 10, 12, 0.07],
+    [-74, -98, 8, 8, 0.22],
+  ])
+    for (let i = 0; i < n; i++) {
+      const a = 2.4 * i + rand() * 0.65,
+        b = r * Math.sqrt(i / n),
+        u = x + b * sin(a),
+        v = z + b * cos(a);
+      if (
+        ground(u, v) < 0.26 ||
+        atlas.covers(u, v, 2.1) ||
+        atlas.distance(u, v) < 2.6 ||
+        icePond.covers(u, v, 3) ||
+        saunaSite.covers(u, v, 3) ||
+        coast.pier(u, v, 2.6) ||
+        (x < 24 && road(u, v) < 2.4)
+      )
+        continue;
+      tree(u, v, 3.8 + 3.1 * rand() + 2.55 * (1 - b / r), rand() < conifers);
+    }
 }
 woodland();

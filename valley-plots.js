@@ -70,6 +70,7 @@ const valleyPlots = (() => {
   const dry = (x, z) =>
     inValley(x, z) &&
     !coast.pier(x, z, 0.7) &&
+    !atlas.covers(x, z, 0.49) &&
     ground(x, z) > 0.07 &&
     !voxels.stack(x, z) &&
     !threshold(x, z) &&
@@ -191,6 +192,8 @@ const valleyPlots = (() => {
     return null;
   }
   function protectedCell(x, z, shore = false, block = false) {
+    if (atlas.covers(x, z, 0.65))
+      return "Leave space for the waterfront buildings and stalls.";
     if (saunaSite.covers(x, z, 1))
       return "Keep the sauna and its entrance clear.";
     if (icePond.covers(x, z, 2)) return "Keep the skating pond clear.";

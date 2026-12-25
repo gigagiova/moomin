@@ -14,15 +14,15 @@ with sync_playwright() as pw:
     page = browser.new_page()
     page.goto(url, timeout=60000)
     result = page.evaluate("""()=>{
-        const edge=501,area=edge*edge,visited=new Uint8Array(area)
-        const i=(x,z)=>Math.round(x*2+250)+edge*Math.round(z*2+250)
+        const edge=605,area=edge*edge,visited=new Uint8Array(area)
+        const i=(x,z)=>Math.round(x*2+302)+edge*Math.round(z*2+302)
         const queue=[i(-.85,13.8)]
         visited[queue[0]]=2
         for(let k=0;k<queue.length;k++){
           for(let offset of [-1,1,-edge,edge]){
             let u=queue[k]+offset
             if(visited[u])continue
-            const x=((u%edge)-250)/2,z=(Math.floor(u/edge)-250)/2
+            const x=((u%edge)-302)/2,z=(Math.floor(u/edge)-302)/2
             visited[u]=1
             if(valid(x,z)){queue.push(u);visited[u]=2}
           }

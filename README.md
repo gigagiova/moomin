@@ -29,9 +29,11 @@ The list belongs to that browser or app installation. A random key is saved on t
 
 Start at Bluebell Harbour, facing the lighthouse. Tap **Actions → Row a boat** and steer with the stick or your walking keys. You can row together in separate skiffs. Head straight ahead between the two islands for the lighthouse. Bear left to find the village and its three river crossings. There are five wooden landings and you can also pull up on the beaches.
 
+Look for the fishing quay to the left of the lighthouse and the red-roofed mill to the right. From Pine landing, follow the path uphill through the trees to a tethered balloon. Apple landing leads to the orchard. The southern trail from Bluebell Harbour curls around a lagoon to the sunflower fields and beehives. Watch for star charms along the paths and collect them for your valley.
+
 Open **Actions → Island chart** at the pier or on the water. North is up. The pink arrow shows your view, gold rings mark landings and purple dots show friends outdoors. The chart follows player-made islands and canals. **Leave boat** steps onto a nearby shore or puts you in the water to swim. Near the beach you can row again. **Valley book → Adventures → Harbour** returns you to a landing.
 
-The whole archipelago shares one editable grid. Older valleys keep the original land or water beneath their work. If an existing build occupies a new landing, that landing stays out of the way. Your house, lighthouse, furniture, photos and letters stay in the same valley.
+The whole archipelago shares one editable grid with a 150-square radius. Older valleys keep the original land or water beneath their work. If an existing build occupies a new landing, that landing stays out of the way. Your house, lighthouse, furniture, photos and letters stay in the same valley.
 
 ## The valley book
 
@@ -188,7 +190,7 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 
 - `home.js` loads and saves the device profile and handles installation. `manifest.webmanifest` launches the lobby. `service-worker.js` offers a retry page when the network is down.
 - `start.js` checks WebGL 2 availability before loading the game. `world.js` creates the renderer, shared textures and lights. If the frame rate stays low, the game reduces the drawing resolution and restores it when there is enough headroom.
-- `coast.js` shapes the archipelago on the original half-unit terrain grid. `harbour.js` builds the five landings and draws the island chart on demand. On the first world edit, `server/home.mjs` records which parts of the old terrain need to stay beneath existing work in the same revision as the edit.
+- `atlas.js` shapes the banks, tracks and building plots on the half-unit terrain grid. `settlements.js` draws the fishing village, stalls, balloon and other discoveries. `harbour.js` builds the five landings and draws the chart on demand. `coast.js` retains the previous terrain for existing work. On the first world edit, `server/home.mjs` stores the protected footprints alongside the new revision. Both older landscapes can coexist beneath the same garden.
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places rocks along the coast. `lighthouse.js` builds the lighthouse stairs and gallery on the same island the outdoor camera sees. `weather.js` draws the sky, drifting pollen and reflections on the water.
 - `pond.js` draws the lilies, shallows and wake rings. `swimming.js` handles jumps, landings and tail propulsion. `lilies.js` combines rider steering on the room host and moves leaves around banks and piers. The host shares positions with new arrivals and sends changes with normal movement updates.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse. `christmas.js` decorates the crossings and house using the same geometry tools as the furniture. No seasonal data is written to the valley.

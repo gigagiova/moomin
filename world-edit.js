@@ -31,13 +31,14 @@ const worldEdit = (() => {
         Object.entries(objects).map(([id, p]) => [id, valleyPlots.centre(p)]),
       );
     applied = next;
+    const chartChanged = foundations !== diary.foundations;
     foundations = diary.foundations;
     softGround.apply(cells, foundations);
     const blocksChanged = voxels.apply(cells);
     const reshape = softGround.changed.length > 0;
     // Brushing a path changes the ground material and the meadow cover.
     // It does not need to rebuild the whole village or its collision grid.
-    if (different || reshape) {
+    if (different || reshape || chartChanged) {
       landmarks.apply(objects);
       nativeGrove.apply(sites, cells);
       gardenArt.apply(sites);

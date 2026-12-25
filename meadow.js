@@ -172,7 +172,17 @@ function botany() {
     g.lodRange = 9.25;
     return g;
   }
-  return { finish, strip, loft, plush, distant };
+  function bow(start, origin) {
+    const c = cos(1.13),
+      s = sin(1.13);
+    for (let i = start; i < p.length; i += 3) {
+      const y = p[i + 1] - origin[1],
+        z = p[i + 2] - origin[2];
+      p[i + 1] = origin[1] + y * c - z * s;
+      p[i + 2] = origin[2] + y * s + z * c;
+    }
+  }
+  return { finish, strip, loft, plush, distant, count: () => p.length, bow };
 }
 function grassTuft() {
   const g = botany();
@@ -283,10 +293,12 @@ function plant(kind) {
     }
   } else {
     const poppy = kind === "poppy",
-      gold = kind === "gold";
+      sunflower = kind === "sunflower",
+      gold = kind === "gold" || sunflower;
+    const head = g.count();
     const base = rgb(poppy ? 0xb2234d : gold ? 0xf88122 : 0xffba70);
     const petal = rgb(poppy ? 0xff7773 : gold ? 0xffe445 : 0xfff8ec);
-    const count = poppy ? 6 : 8;
+    const count = sunflower ? 12 : poppy ? 6 : 8;
     const root = stalk(height);
     for (let i = 0; i < count; i++) {
       const a = (i * tau) / count;
@@ -305,14 +317,17 @@ function plant(kind) {
     // A golden dome nestles into the petal roots. The upper ring
     // remains in the far mesh to keep the yellow heart legible.
     const pollen = g.loft(8, 5, (j, a) => {
-      const r = [0, 0.075, 0.087, 0.065, 0][j];
+      const r = [0, 0.075, 0.087, 0.065, 0][j] * (sunflower ? 1.27 : 1);
       const h = [-0.032, 0.003, 0.055, 0.092, 0.109][j];
-      const c = rgb(poppy ? 0x65273b : 0xec7924).lerp(
-        rgb(poppy ? 0xffbc47 : gold ? 0xffb438 : 0xffdf46),
+      const c = rgb(sunflower ? 0x471f18 : poppy ? 0x65273b : 0xec7924).lerp(
+        rgb(
+          sunflower ? 0x91451e : poppy ? 0xffbc47 : gold ? 0xffb438 : 0xffdf46,
+        ),
         j * 0.25,
       );
       return [root[0] + r * cos(a), root[1] + h, root[2] + r * sin(a), c];
     });
+    if (sunflower) g.bow(head, root);
     for (let i = 0; i < 8; i += 2)
       g.distant.push(pollen[2][(i + 2) % 8], pollen[2][i], pollen[4][0]);
   }
@@ -324,6 +339,8 @@ const daisy = plant("daisy"),
   poppy = plant("poppy"),
   gold = plant("gold"),
   spike = plant("spike");
+const sunHead = plant("sunflower");
+sunHead.lodRange = 19;
 const palette = [daisy, daisy, gold, poppy, spike];
 // A little family of felt mushrooms nestles into each bank. Ripple the
 // cream underside into gills and embroider ivory spots directly into the cap.
@@ -429,6 +446,8 @@ function nearCaps(x, z) {
   );
 }
 const keepClear = (x, z) =>
+  atlas.distance(x, z) < 1.24 ||
+  atlas.covers(x, z, 0.15) ||
   balletSite.covers(x, z, 0.09) ||
   beaconPath(x, z) < 1.17 ||
   (abs(x - 11) < 2.1 && z > -19 && z < -15.4) ||
@@ -654,16 +673,79 @@ for (let i = 0; i < 6200; i++) {
 {
   const previous = seed;
   seed = 3953812;
-  for (let i = 0; i < 11800; i++) {
-    const x = 26 + 88 * rand(),
-      z = -96 + 194 * rand(),
-      y = ground(x, z);
-    if (y < 0.115 || softGround.heritage(x, z) > 0 || coast.pier(x, z, 0.96))
-      continue;
+  // Accents close to the camera use the existing instanced flower shader.
+  // Lift the largest heads out of the grass and turn them toward the sea.
+  for (const [x, z, r, n, plant] of [
+    [37.4, -12, 1.67, 48, poppy],
+    [35.8, -8.55, 1.12, 26, daisy],
+    [36.6, -17, 1.39, 35, spike],
+    [48.82, -15, 1.75, 44, poppy],
+    [51.8, -14.5, 2.4, 59, gold],
+    [53.59, -15, 1.63, 36, spike],
+    [57, -11.7, 1.88, 36, daisy],
+    [38, 16, 2, 38, spike],
+    [45.6, 15, 2.1, 42, daisy],
+    [74, 12, 2.3, 36, poppy],
+    [80, 11, 2.3, 49, daisy],
+    [75, 5, 3, 44, poppy],
+    [48.66, 51.58, 2.1, 21, sunHead],
+    [50.83, 48.36, 2.1, 23, sunHead],
+    [54.67, 49, 2.37, 27, sunHead],
+    [60, 54, 4, 43, sunHead],
+    [58, 47, 3, 44, sunHead],
+    [42, 51, 2.67, 22, sunHead],
+    [46.9, 48, 1.83, 21, sunHead],
+    [83, -42, 2.9, 56, spike],
+    [77, -48, 2.9, 45, poppy],
+    [81, -50, 3.8, 58, spike],
+    [-87, 51, 2.4, 20, sunHead],
+    [-91, 55, 2.3, 37, gold],
+    [-118, -34, 3, 49, spike],
+  ]) {
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4,
+        b = r * Math.sqrt((i + 0.3) / n),
+        u = x + b * sin(a),
+        v = z + b * cos(a);
+      const y = ground(u, v);
+      if (y < 0.108 || atlas.distance(u, v) < 1.17 || coast.pier(u, v, 0.7))
+        continue;
+      const h = plant === sunHead ? 0.98 + 0.59 * rand() : 0.55 + 0.42 * rand();
+      const w = plant === sunHead ? h * 0.75 : 0.55 + 0.36 * rand();
+      stamp(
+        plant,
+        0xfff6e2,
+        u,
+        y,
+        v,
+        w,
+        h,
+        w,
+        0.08 * sin(i),
+        plant === sunHead ? 0.59 * cos(i) : tau * rand(),
+        0.21 * sin(i * 0.62),
+      );
+      stamp(foliagePlant, 0xc3eb92, u, y, v, 0.51, 0.42, 0.51, 0, a);
+    }
+  }
+
+  // Drifts of colour mark the way to each landing. Keeping the same
+  // species over several bends makes each patch read at boat distance.
+  function scatter(x, z, edge = false) {
+    const y = ground(x, z);
+    if (
+      y < 0.115 ||
+      atlas.distance(x, z) < 1.22 ||
+      coast.pier(x, z, 0.94) ||
+      atlas.covers(x, z, 0.04) ||
+      (x < 24 && (!plantable(x, y, z) || !beyond(x, z)))
+    )
+      return;
     const h = 0.14 + rand() * 0.32;
+    const sun = x > 23 && z > 38;
     stamp(
       grass,
-      rgb(0x539853).lerp(rgb(0xcbe563), rand() * 0.8),
+      rgb(sun ? 0x83a44c : 0x469466).lerp(rgb(0xd0e365), rand() * 0.76),
       x,
       y - 0.025,
       z,
@@ -673,14 +755,65 @@ for (let i = 0; i < 6200; i++) {
       0,
       rand() * tau,
     );
-    if (i % 11 === 0)
+    if (rand() < (edge ? 0.14 : 0.042)) {
+      const plant = sun ? gold : z < -20 ? spike : x > 61 ? poppy : daisy;
       flowerPatch(
         x,
         z,
-        7,
-        pick(z < 0 ? [spike, daisy, poppy] : [gold, daisy, poppy]),
-        0.82,
+        edge ? 10 : 6,
+        rand() < 0.72 ? plant : pick(palette),
+        edge ? 0.76 : 0.6,
       );
+    }
+  }
+  for (let i = 0; i < 33700; i++) {
+    const x = 24 + 120 * rand(),
+      z = -137 + 255 * rand();
+    scatter(x, z);
+  }
+  for (const trail of atlas.trails)
+    atlas.trace(trail, false, 0.38, (x, z) => {
+      for (let i = 0; i < 5; i++) {
+        const a = rand() * tau,
+          d = 1.6 + rand() * 2.2;
+        scatter(x + sin(a) * d, z + cos(a) * d, true);
+      }
+    });
+  // Reeds, wild roses and pale sea holly along the waterline.
+  for (let i = 0; i < 33500; i++) {
+    const x = rand() * 288 - 144,
+      z = rand() * 288 - 144,
+      y = ground(x, z);
+    if (
+      y < 0.092 ||
+      y > 0.37 ||
+      coast.pier(x, z, 2) ||
+      atlas.covers(x, z) ||
+      abs(z) < 6 ||
+      (abs(x) < 20 && abs(z) < 35) ||
+      noise(x * 0.16, z * 0.16) < 0.48
+    )
+      continue;
+    scatter(x, z, true);
+  }
+  // Fine patches of grass and sea pinks along the inhabited banks.
+  for (const [x, z, r] of [
+    [35, -14, 9],
+    [54, -15, 10],
+    [43, 17, 9],
+    [80, 7, 10],
+    [49, 51, 10],
+    [83, -44, 8],
+    [42, -60, 10],
+    [-87, 52, 9],
+    [44, 94, 8],
+    [106, 6, 9],
+  ]) {
+    for (let i = 0; i < 1700; i++) {
+      const a = i * 2.4,
+        d = r * Math.sqrt(i / 1700);
+      scatter(x + d * sin(a), z + d * cos(a));
+    }
   }
   seed = previous;
 }
@@ -743,6 +876,7 @@ const meadowRoots = (() => {
       false,
     );
   }
+  let previousShore = [];
   function apply(objects, cells) {
     const dirty = new Set();
     function visit(x, z, w, d, fn) {
@@ -751,6 +885,14 @@ const meadowRoots = (() => {
           fn(i + j * 128);
     }
     const mark = (x, z, w, d) => visit(x, z, w, d, (k) => dirty.add(k));
+    if (previousShore !== atlas.foundations) {
+      for (const list of [previousShore, atlas.foundations])
+        for (const code of list) {
+          const r = max(4, ((code >> 16) & 15) + 1);
+          mark((code & 255) - 128, ((code >> 8) & 255) - 128, r, r);
+        }
+      previousShore = atlas.foundations;
+    }
     // Grading can reach along the shoulder of an existing terrace. Follow
     // the exact changed rows, including the half-square between samples.
     for (const { x, z, end } of softGround.changed)
@@ -808,14 +950,27 @@ const meadowRoots = (() => {
       if (!area) continue;
       for (const plot of area.plots) plots.add(plot);
       for (const shrub of area.shrubs) {
-        const lift = delta(shrub.x, shrub.z);
+        const lift = delta(shrub.x, shrub.z),
+          underwater = ground(shrub.x, shrub.z) < 0.1;
         for (const p of shrub.parts) {
-          p.obj.instanceMatrix.array[p.i * 16 + 13] = p.y + lift;
+          p.obj.instanceMatrix.array[p.i * 16 + 13] = underwater
+            ? -60
+            : p.y + lift;
           p.obj.instanceMatrix.needsUpdate = true;
         }
       }
-      for (const { entry, top } of area.rocks)
-        entry[3] = top + delta(entry[0], entry[1]);
+      for (const { entry, top } of area.rocks) {
+        const [x, z] = entry;
+        const submerged = ground(x, z) < (entry.shrub ? 0.1 : -0.15);
+        const hidden = submerged || (atlas.retained(x, z) && entry.seaside);
+        if (hidden !== !!entry.hidden) {
+          const index = lowObstacles.indexOf(entry);
+          if (hidden && index !== -1) lowObstacles.splice(index, 1);
+          if (!hidden && index === -1) lowObstacles.push(entry);
+          entry.hidden = hidden;
+        }
+        entry[3] = top + delta(x, z);
+      }
     }
     for (const plot of plots) {
       const attr = plot.obj.instanceMatrix,
@@ -834,10 +989,11 @@ const meadowRoots = (() => {
           z = m[j + 1],
           id = key(x, z);
         if (!dirty.has(id)) continue;
-        let hidden = false;
+        let hidden =
+          ground(x, z) < -0.15 || (atlas.retained(x, z) && plot.boulder);
         if (!plot.boulder) {
           hidden =
-            (ground(x, z) <= 0 && softGround.base(x, z) > 0) ||
+            ground(x, z) <= 0 ||
             (voxels.count > 0 &&
               !!Number(voxels.stack(x, z)[voxels.baseLayer(x, z)]));
           const paint = softGround.paint(x, z);
