@@ -185,7 +185,7 @@ const valleyPlots = (() => {
       )
         return "Leave space for the other piece and its doorway.";
       if (overlaps(f.x, f.z, -0.85, 13.8, f.r + 0.48))
-        return "Keep the arrival spot clear.";
+        return "Keep the bridge approach clear.";
     }
     if (hi - lo > (home ? 0.55 : isTree ? 0.53 : 0.35))
       return "Find a gentler slope for this piece.";

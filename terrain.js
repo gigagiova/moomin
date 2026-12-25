@@ -632,9 +632,9 @@ function soil() {
     vertexColors: true,
   });
   mat.onBeforeCompile = (shader) => {
+    prepareTide();
     Object.assign(shader.uniforms, {
-      grainMap: { value: grainMap },
-      shadeMap: { value: groundShade },
+      ...tideUniforms,
       buildingShade,
       surfaceMap: { value: surfaceMap },
       hasPaint,
@@ -662,13 +662,15 @@ function soil() {
     shader.fragmentShader =
       `varying vec3 location; varying float slope;
     varying float underBuilding;
-    uniform sampler2D grainMap,shadeMap,surfaceMap;
+    uniform sampler2D surfaceMap;
     uniform bool hasPaint;
+    ${tideShader}
     ${contactShader}
     ` +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
       // Feed vertical distance into the lookup too, so steep banks get
       // the same short nap as the meadow instead of stretched stripes.
       vec2 uv=location.xz+location.y*vec2(.21,.33);
@@ -687,7 +689,8 @@ function soil() {
           smoothstep(.16,.76,.61*broad.r+.32*nap.r+.1*nap.g));
       sand*=1.-.16*shoulder;
       grass+=vec3(.125,.111,.008)*(1.-smoothstep(1.38,1.77,edge));
-      float shade=texture2D(shadeMap,.5+location.xz/320.).r*underBuilding;
+      float canopy=texture2D(shadeMap,.5+location.xz/320.).r;
+      float shade=canopy*underBuilding;
       float fleck=.67*nap.g+.33*fuzz.g;
       float value=.735+.182*nap.r+.131*fleck+.108*fuzz.b+.089*broad.g;
       // Wet umber at the water, pale moss at the high tide mark.
@@ -727,9 +730,19 @@ function soil() {
           diffuseColor.rgb=mix(diffuseColor.rgb,color,smoothstep(.22,.71,cover));
         }
       }
-      diffuseColor.rgb*=occlusionAt(location);
+      float contactShade=occlusionAt(location);
+      diffuseColor.rgb*=contactShade;
     `,
-      );
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `// Let the moving edge travel over the sand past the water plane.
+        if(abs(location.y)<.155){
+          float wet=1.-smoothstep(.034,.155,abs(location.y));
+          outgoingLight=mix(outgoingLight,shoreWash(location.xz,canopy)*contactShade,wet);
+        }
+        #include <opaque_fragment>`,
+        );
   };
   const point = vec();
   const chunks = groundChunks(terrain, mat, x0, z0);

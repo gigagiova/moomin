@@ -103,9 +103,16 @@ with sync_playwright() as pw:
       softGround.focus(88,88);
       const empty=faces();
       check(ground(88,88)<0,"offshore");
+      // A new shoreline and its undo update the same map the shaders use.
+      prepareTide();
+      const shore=waterMat.uniforms.shoreMap.value, {width,data}=shore.image;
+      const pixel=Math.floor((160+88)*width/320)*(width+1);
+      const offshore=data[pixel], revision=shore.version;
       apply({"88,88":[0,3,1]});
       check(near(ground(88,88),.22)&&faces()>empty,"newly visible ocean tiles");
+      check(data[pixel]>255*.71 && shore.version>revision,"new land reaches the tide map");
       apply({});
+      check(data[pixel]===offshore,"undo removes the new shoreline");
       check(faces()===empty,"empty tiles return to water");
       softGround.focus(0,0);
       check(homeTriangles===faces(),"return home");

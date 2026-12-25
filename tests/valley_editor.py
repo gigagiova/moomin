@@ -83,6 +83,9 @@ with sync_playwright() as pw:
         $("#pappa").checked=true;
         $("#with-media").checked=false;
         startWalk("Birch","",null);
+        // Keep the brush stroke on the open harbour meadow. The new
+        // starting path is part of the house's protected front lawn.
+        life.goto("harbour");
         document.body.classList.add("walking");
     }""")
     tap("Actions")

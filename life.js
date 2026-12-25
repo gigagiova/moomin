@@ -349,11 +349,33 @@ const life = (() => {
     document.body.classList.remove("inside-home", "in-flight");
     frameView();
   }
+  function arriveHome() {
+    // Trace out from the front door. Pick the longest clear approach when
+    // furniture, a new canal or a cliff breaks up the usual garden path.
+    let spot = porch,
+      best = 0;
+    for (const side of [2.1, 0, -2.1]) {
+      for (let i = 1; i <= 36; i++) {
+        const { x, z } = landmarks.local(porch, (side * i) / 36, i * 0.2);
+        if (ground(x, z) <= 0.1 || voxels.stack(x, z) || !valid(x, z, false, 0))
+          break;
+        if (i > best && roomToStand(x, z, 0.87)) {
+          spot = { x, z };
+          best = i;
+        }
+      }
+      if (best === 36) break;
+    }
+    place(spot.x, spot.z);
+    yaw = me.root.rotation.y =
+      spot === porch
+        ? (porch.turn * PI) / 2
+        : Math.atan2(spot.x - porch.x, spot.z - porch.z);
+    pitch = 0.04;
+    zoom = previousDistance = 4.55;
+  }
   function startTrip(walk) {
     reset();
-    const pier = coast.piers[0];
-    place(pier.x, pier.z);
-    faceSea(pier);
     session = true;
     version++;
     activities.reset();
@@ -361,8 +383,27 @@ const life = (() => {
     yard = makeInterior("yard");
     yard.root.position.set(frontLawn.x, frontLawn.y + 0.01, frontLawn.z);
     scene.add(yard.root);
-    diary.reset(walk, changed);
+    // The first shared snapshot can relocate the house. Re-check the path
+    // only if the walker hasn't already moved, looked around or met a friend.
+    let arrival;
+    diary.reset(walk, () => {
+      const waiting =
+        arrival &&
+        !room &&
+        !mode &&
+        !pose &&
+        here().x === arrival.x &&
+        here().z === arrival.z &&
+        yaw === arrival.yaw &&
+        pitch === arrival.pitch &&
+        zoom === arrival.zoom;
+      arrival = null;
+      changed();
+      if (waiting) arriveHome();
+    });
     changed();
+    arriveHome();
+    if (walk) arrival = { x: here().x, z: here().z, yaw, pitch, zoom };
   }
   let mementos = [],
     treasures = new Set();

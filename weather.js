@@ -297,12 +297,14 @@ function wetEdges() {
     }
   });
   const map = new T.DataTexture(data, size, size, T.RedFormat);
-  map.magFilter = map.minFilter = T.LinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
   map.needsUpdate = true;
   return map;
 }
 function refreshFoam(rows) {
-  const map = waterMat.uniforms.shoreMap.value;
+  const map = tideUniforms.shoreMap.value;
   if (!map) return;
   const { data, width } = map.image,
     step = 320 / width;
@@ -324,16 +326,60 @@ function refreshFoam(rows) {
   }
   map.needsUpdate = true;
 }
+// Paint one continuous, shallow wash on both sides of the mesh intersection.
+// The tiny mip pyramid smooths the grid on every bank, including player edits.
+// Reuse the same texture and clock so no separate shoreline mesh is needed.
+const tideUniforms = {
+  time: clockTime,
+  night: darkness,
+  dusk: twilight,
+  grainMap: { value: grainMap },
+  shoreMap: { value: null },
+  shadeMap: { value: groundShade },
+};
+function prepareTide() {
+  tideUniforms.shoreMap.value ??= wetEdges();
+}
+const tideShader = `
+  uniform float time,night,dusk;
+  uniform sampler2D grainMap,shoreMap,shadeMap;
+
+  vec3 shoreWash(vec2 p,float shade) {
+    vec2 st=p/320.+.5;
+    // Keep coves and small steps while rounding sharp changes in their slope.
+    float bank=mix(textureLod(shoreMap,st,.65).r,textureLod(shoreMap,st,1.98).r,.56);
+    vec2 drift=time*vec2(.004,-.006);
+    vec2 wash=texture2D(grainMap,p*.052+drift).rg;
+    vec2 curl=texture2D(grainMap,p*.126-drift+.027*wash.r).rg;
+    float phase=1.12*time+3.7*wash.r+2.6*curl.r;
+    float depth=(.71-bank)*2.+.139*(wash.r-.5)+.058*(curl.r-.5)+.021*sin(phase);
+    vec3 sand=mix(vec3(.57,.373,.196),vec3(.983,.721,.416),wash.r);
+    vec3 shallows=mix(vec3(.44,.817,.694),vec3(.052,.584,.565),smoothstep(.0,.309,depth));
+    vec3 c=mix(sand,shallows,smoothstep(-.044,.074,depth));
+    c*=.758+.292*wash.r+.106*curl.r+.084*wash.g;
+    c*=mix(vec3(1.),vec3(.117,.182,.41),night);
+    c+=dusk*vec3(.188,.047,.021);
+
+    // Low tide exposes damp sand. Leave little islands of foam behind
+    // the rolling edge and let the next ripple disappear into the shallows.
+    float lap=abs(depth-.016);
+    float wet=1.-smoothstep(.012,.065,abs(depth+.029));
+    c*=1.-.172*wet;
+    float edge=1.-smoothstep(.002,.026,lap+.011*(wash.g-.5));
+    float bubbles=smoothstep(.57,.83,.76*wash.g+.24*curl.g)*(1.-smoothstep(.01,.079,lap));
+    float foam=edge*(.36+.56*smoothstep(.26,.705,curl.r))+.52*bubbles;
+    float echo=abs(depth-.119-.035*sin(phase-.85)-.082*(curl.r-.5));
+    foam+=.57*(1.-smoothstep(.002,.018,echo))*smoothstep(.4,.69,wash.r);
+    vec3 pearl=mix(vec3(1.13,1.24,1.102),vec3(.163,.291,.48),night);
+    return mix(c,pearl,min(1.,foam))*(.56+.44*shade);
+  }
+`;
 const waterMat = new T.ShaderMaterial({
   uniforms: {
-    time: clockTime,
-    night: darkness,
-    dusk: twilight,
+    ...tideUniforms,
     toSun: sunDirection,
-    noiseMap: { value: grainMap },
     fog: { value: scene.fog.color },
-    shoreMap: { value: null },
-    shadeMap: { value: groundShade },
+    fogDensity: { value: scene.fog.density },
     toLamp: { value: new T.Vector2(beaconSite.x, beaconSite.z) },
     pads: { value: lilyPads.map(([x, z, r]) => vec(x, z, r)) },
     foot1: contact[0],
@@ -351,7 +397,7 @@ const waterMat = new T.ShaderMaterial({
     float swell=dot(p,vec2(.53,.87))*1.12 - 1.12*time;
     float tide=dot(p,vec2(.968,-.251))*.81 + .83*time;
     float bank=texture2D(shoreMap,p/320.+.5).r;
-    float rough=smoothstep(52.,78.,p.x)*(1.-smoothstep(.2,.62,bank));
+    float rough=smoothstep(52.,78.,p.x)*(1.-smoothstep(.08,.44,bank));
     // Keep the sheltered water within the height of the swimmers' wakes.
     float h=.005+.107*rough;
     point.y+=h*(.8*sin(swell)+.61*sin(tide));
@@ -361,22 +407,19 @@ const waterMat = new T.ShaderMaterial({
   fragmentShader: `
   varying vec3 point;
   varying float slope;
-  uniform float time,night,dusk;
+  ${tideShader}
   uniform vec2 toLamp;
-  uniform sampler2D noiseMap,shoreMap,shadeMap;
   uniform vec3 fog,toSun;
+  uniform float fogDensity;
   uniform vec3 pads[${lilyPads.length}];
   ${contactShader}
   void main(){
     vec3 dir=normalize(point-cameraPosition);
     float dist=length(point-cameraPosition);
     vec2 p=point.xz;
-    vec2 uv=vec2(dot(p,vec2(.28,.92)),dot(p,vec2(.92,-.28)));
-    vec3 a=texture2D(noiseMap,uv*vec2(.085,.021)+vec2(-time*.016,.03)).rgb;
-    float b=texture2D(noiseMap,uv*vec2(.36,.044)+vec2(time*.017,-time*.011)+.02*a.r).r;
-    float crest=.63*a.r+.37*b;
     vec2 st=(p+vec2(160.))/320.;
-    float level=texture2D(shoreMap,st).r*(1.-smoothstep(.466,.499,max(abs(st.x-.5),abs(st.y-.5))));
+    float level=texture2D(shoreMap,st).r;
+    float shade=texture2D(shadeMap,st).r;
     // The lee of the island is calmer and clearer. Fade the turquoise
     // shallows into the current along both channels on the same mesh.
     float shelter=smoothstep(3.,9.,p.y)*(1.-smoothstep(18.9,21.5,p.x))
@@ -393,13 +436,13 @@ const waterMat = new T.ShaderMaterial({
       // Short ripples cross in the sheltered basin. The long streaks
       // on the open river would make the pond look like racing water.
       vec2 breeze=vec2(.011,-.008)*time;
-      vec2 warp=texture2D(noiseMap,p*.094+breeze).rg;
+      vec2 warp=texture2D(grainMap,p*.094+breeze).rg;
       vec2 drift=p+.14*warp;
-      float ripple=texture2D(noiseMap,drift*vec2(.023,.096)-breeze).r;
-      float eddy=texture2D(noiseMap,drift*vec2(.09,.043)+breeze.yx).r;
+      float ripple=texture2D(grainMap,drift*vec2(.023,.096)-breeze).r;
+      float eddy=texture2D(grainMap,drift*vec2(.09,.043)+breeze.yx).r;
       float wave=.56*ripple+.44*eddy;
       vec2 flow=vec2(dot(p,vec2(.76,.65)),dot(p,vec2(-.65,.76)));
-      vec2 glints=texture2D(noiseMap,flow*vec2(.041,.15)+breeze+.03*warp,-.8).rg;
+      vec2 glints=texture2D(grainMap,flow*vec2(.041,.15)+breeze+.03*warp,-.8).rg;
       float shallow=smoothstep(.04,.71,level);
       pool=mix(vec3(.018,.236,.396),vec3(.104,.62,.48),shallow);
       pool=mix(pool,vec3(.013,.052,.143)+vec3(.009,.058,.061)*shallow,night);
@@ -410,75 +453,74 @@ const waterMat = new T.ShaderMaterial({
       float canopy=texture2D(shadeMap,.5+(p+dir.xz*(.3+1.6*ripple))/320.).r;
       pool*=.59+.41*canopy;
       pool*=.48+.52*smoothstep(-.03,.31,d);
-      float lap=min((.71-level)*3.9,d)+.04*sin(5.*p.x+time*2.)+.13*(eddy-.5);
+      float lap=d+.04*sin(5.*p.x+time*2.)+.13*(eddy-.5);
       float rim=(1.-smoothstep(.009,.046,abs(lap-.095)))*smoothstep(.33,.71,glints.r);
       float spec=pow(max(0.,dot(normalize(dir.xz+vec2(.0001)),normalize(toSun.xz))),18.);
       float gleam=smoothstep(.705-.081*spec,.845-.08*spec,.32*wave+.26*glints.r+.42*glints.g);
       pool+=mix(vec3(1.,1.12,.84),vec3(.22,.37,.66),night)*(rim*.58+gleam*(1.48+spec*2.1));
-      if(shelter>=1.){
-        gl_FragColor=vec4(pool*occlusionAt(point),1.);
-        return;
-      }
     }
-    float shade=texture2D(shadeMap,.5+p/320.).r;
-    float river=1.-smoothstep(15.,26.,p.x);
-    float shallow=clamp(river*.64+level*.9,0.,1.);
-    vec3 teal=mix(vec3(.014,.177,.344),vec3(.065,.566,.477),shallow);
-    vec3 c=mix(teal,vec3(.005,.021,.076),night)*(.37+1.18*crest-.21*slope);
-    float fresnel=pow(1.-abs(dir.y),5.);
-    vec3 sheen=mix(vec3(.371,.632,.86),vec3(.088,.09,.241),night);
-    c=mix(c,sheen+dusk*vec3(.58,.14,.08),fresnel*(.28+.59*b));
-    // Break the moon's path into little glints on long windblown ripples.
-    vec2 ripple=vec2(dot(p,vec2(.91,.42)),dot(p,vec2(.42,-.91)));
-    vec2 wind=vec2(time*.004,-time*.012);
-    float wave=texture2D(noiseMap,ripple*vec2(.012,.065)+wind+.018*a.r,-1.7).g;
-    float chop=texture2D(noiseMap,ripple*vec2(.024,.121)-wind+.034*b,-1.65).r;
-    float peak=.48*wave+.34*chop+.18*crest;
-    vec2 shineDir=mix(normalize(toSun.xz),normalize(vec2(.43,-.91)),night);
-    float spec=pow(clamp(dot(normalize(dir.xz),shineDir),0.,1.),48.);
-    c*=.64+.77*peak;
-    c+=vec3(.11,.087,.154)*spec*peak;
-    c*=1.-.52*river*exp(-pow(abs(p.x-1.62+p.y*.3+48.*clamp(floor((1.62-p.x)/48.+.5),0.,2.)),2.)*.104);
-    c*=mix(1.,.49+.34*shade,smoothstep(.19,.62,level));
-    // Sample ahead along the reflected ray. The silhouette of each bank
-    // breaks and sways across the water as the little waves move.
-    vec2 echo=st+dir.xz*(.015+.009*slope+.009*wave);
-    float reflection=texture2D(shoreMap,echo).r*smoothstep(-.85,-.06,dir.y);
-    reflection*=1.-smoothstep(.46,.498,max(abs(echo.x-.5),abs(echo.y-.5)));
-    c=mix(c,c*vec3(.29,.64,.485),reflection*.71);
-    // A broken amber reflection directly below the lighthouse glass.
-    vec2 toBeacon=toLamp-p;
-    float gap=length(toBeacon);
-    float path=dot(dir.xz,toBeacon)/(gap+.001);
-    float amber=exp(-33.*abs(1.-path))*exp(-gap*.064);
-    c+=night*vec3(1.,.37,.078)*amber*(.32+5.1*smoothstep(.554,.68,peak));
-    float white=smoothstep(.676-.103*spec,.779-.076*spec,peak);
-    c+=mix(vec3(1.5,2.,2.2),vec3(1.,.76,.81),night)*white*(.28+2.4*spec);
-    c+=vec3(.68,.75,1.)*pow(a.g,7.)*spec;
-    c+=vec3(2.4,1.63,.65)*(1.-night)*spec*smoothstep(.57,.72,peak);
-    // Small scalloped lap lines dissolve as ripples race along the bank.
-    float depth=level+.29*(crest-.5)+.047*slope;
-    float rim=1.-smoothstep(.016,.11,abs(depth-.56));
-    float froth=smoothstep(.552,.714,depth);
-    float foam=(.53*rim+.86*froth)*smoothstep(.27,.72,.38*wave+.62*a.r);
-    c=mix(c,mix(vec3(1.02,1.33,1.23),vec3(.202,.28,.574),night),min(1.,foam));
-    vec3 mist=fog+mix(vec3(.17,.18,.09),vec3(.032,.009,.014),night);
-    mist=mix(mist,vec3(1.,.51,.34),.75*dusk);
-    // A ribbon of translucent shallows follows the actual height field.
-    // Keep a soft highlight where the wave reaches the wet sand.
-    float lagoon=smoothstep(.38,.66,level+.1*(a.r-.5))*(1.-river*.72);
-    float strand=smoothstep(.633,.724,depth);
-    c=mix(c,vec3(.17,.878,.732)*(.65+.45*wave),lagoon*.42*(1.-night));
-    c=mix(c,mix(vec3(1.,1.24,1.1),vec3(.176,.28,.48),night),strand*.58);
-    c*=.48+.52*smoothstep(-.03,.31,d);
-    c=mix(c,pool,shelter)*occlusionAt(point);
-    gl_FragColor=vec4(mix(c,mist,smoothstep(48.,189.,dist)),1.);
+    vec3 c=pool;
+    if(shelter<1.){
+      float river=(1.-smoothstep(15.,26.,p.x))*(1.-smoothstep(3.,10.,abs(p.y)));
+      float shallow=clamp(river*.48+level*1.17,0.,1.);
+
+      // Two crossing winds bend the long reflections into short, rounded crests.
+      vec2 uv=vec2(dot(p,vec2(.28,.92)),dot(p,vec2(.92,-.28)));
+      vec2 wind=vec2(time*.004,-time*.012);
+      float a=texture2D(grainMap,uv*vec2(.048,.026)+wind*.62).r;
+      float b=texture2D(grainMap,uv*vec2(.17,.067)-wind*.83+.042*a).r;
+      vec2 ripple=vec2(dot(p,vec2(.91,.42)),dot(p,vec2(.42,-.91)));
+      vec2 wavelet=texture2D(grainMap,ripple*vec2(.022,.058)+wind+.019*b,-.6).rg;
+      float wave=wavelet.g;
+      float chop=texture2D(grainMap,ripple*vec2(.063,.134)-wind+.044*wavelet.r,-.5).r;
+      float crest=.49*a+.32*b+.19*wavelet.r;
+      float peak=.43*wave+.34*chop+.23*crest;
+
+      vec3 teal=mix(vec3(.012,.162,.345),vec3(.043,.573,.547),shallow);
+      vec3 sea=mix(teal,vec3(.005,.024,.084)+.054*shallow*vec3(.08,.65,.95),night);
+      sea*=.51+.91*crest-.153*slope;
+      // Reflected sky in the troughs, dappled light just under the surface.
+      float fresnel=pow(1.-abs(dir.y),4.);
+      vec3 sheen=mix(vec3(.39,.692,.94),vec3(.078,.11,.263),night);
+      float rippleLight=smoothstep(.43,.75,.66*wavelet.r+.34*b);
+      sea=mix(sea,sheen+dusk*vec3(.6,.189,.096),fresnel*(.32+.41*b)+.218*rippleLight);
+      float caustic=1.-smoothstep(.008,.066,abs(b-chop));
+      sea+=vec3(.068,.167,.112)*caustic*shallow*(1.-night);
+      vec2 shineDir=mix(normalize(toSun.xz),normalize(vec2(.43,-.91)),night);
+      float spec=pow(clamp(dot(normalize(dir.xz),shineDir),0.,1.),48.);
+      sea*=.64+.77*peak;
+      sea+=vec3(.11,.087,.154)*spec*peak;
+      sea*=1.-.52*river*exp(-pow(abs(p.x-1.62+p.y*.3+48.*clamp(floor((1.62-p.x)/48.+.5),0.,2.)),2.)*.104);
+      sea*=mix(1.,.49+.34*shade,smoothstep(.19,.62,level));
+      // Sample ahead along the reflected ray. The silhouette of each bank
+      // breaks and sways across the water as the little waves move.
+      vec2 echo=st+dir.xz*(.012+.006*slope+.006*wave+.011*wavelet.r);
+      float reflection=texture2D(shoreMap,echo).r*smoothstep(-.85,-.06,dir.y);
+      reflection*=1.-smoothstep(.46,.498,max(abs(echo.x-.5),abs(echo.y-.5)));
+      sea=mix(sea,sea*vec3(.29,.64,.485),reflection*.58);
+      // A broken amber reflection directly below the lighthouse glass.
+      vec2 toBeacon=toLamp-p;
+      float gap=length(toBeacon);
+      float path=dot(dir.xz,toBeacon)/(gap+.001);
+      float amber=exp(-33.*abs(1.-path))*exp(-gap*.064);
+      sea+=night*vec3(1.,.37,.078)*amber*(.32+5.1*smoothstep(.554,.68,peak));
+      float white=smoothstep(.663-.057*spec,.783-.048*spec,peak);
+      sea+=mix(vec3(1.42,1.87,1.98),vec3(.84,.91,1.29),night)*white*(.41+1.8*spec);
+      sea+=vec3(1.76,1.27,.64)*(1.-night)*spec*smoothstep(.595,.746,peak);
+      sea*=.48+.52*smoothstep(-.03,.31,d);
+      c=mix(sea,pool,shelter);
+    }
+    if(level>.475){
+      c=mix(c,shoreWash(p,shade),smoothstep(.475,.657,level));
+    }
+    c*=occlusionAt(point);
+    // Match the beach material's exponential fog at the same camera depth.
+    float distanceInFog=fogDensity/gl_FragCoord.w;
+    float haze=1.-exp(-distanceInFog*distanceInFog);
+    gl_FragColor=vec4(mix(c,fog,haze),1.);
   }`,
 });
 const water = mesh(scene, waveSurface(), waterMat, 0, 0, 0);
 water.castShadow = false;
 water.renderOrder = 1;
-water.onBeforeRender = () => {
-  if (!waterMat.uniforms.shoreMap.value)
-    waterMat.uniforms.shoreMap.value = wetEdges();
-};
+water.onBeforeRender = prepareTide;

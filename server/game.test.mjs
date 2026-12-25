@@ -14,7 +14,7 @@ const file = (name) =>
     "utf8",
   );
 const noop = () => {};
-function game(t) {
+function game(t, { hosted = false } = {}) {
   const dom = new JSDOM(file("index.html"), {
     url: "https://valley.test/",
     runScripts: "outside-only",
@@ -61,6 +61,7 @@ function game(t) {
   };
   w.HTMLCanvasElement.prototype.toDataURL = () =>
     "data:image/jpeg;base64,/9j/AAAA";
+  if (hosted) w.document.documentElement.setAttribute("data-valleys", "");
   for (const name of ["home", "valleys", "vendor/three"])
     run(file(name + ".js"), name);
   w.THREE = { ...w.THREE };
@@ -139,9 +140,53 @@ test("the valley and bridges stay under 12 degrees and meet without steps", (t) 
   assert.ok(gap < 0.001, `Bridge landing step was ${gap}`);
   assert.equal(closed, 0, "All three crossings should remain clear");
 });
+test("walks start facing the porch and follow a saved house only on arrival", async (t) => {
+  const { run, step } = game(t, { hosted: true });
+  step();
+  const nearHome = `(() => {
+    const p = me.root.position, door = landmarks.porch;
+    const dx = p.x - door.x, dz = p.z - door.z;
+    return valid(p.x,p.z) && p.y > .1 && !voxels.stack(p.x,p.z) &&
+      hypot(dx,dz) < 8 && cos(yaw)*dz+sin(yaw)*dx >= .99*hypot(dx,dz);
+  })()`;
+  assert.ok(run(nearHome));
+  assert.ok(
+    run(`(() => {
+    const p = me.root.position;
+    for (let d=0; d<5.2; d+=.1)
+      if(!valid(p.x-d*sin(yaw), p.z-d*cos(yaw))) return false;
+    return true;
+  })()`),
+    "the path from the garden gate should be clear",
+  );
+
+  run(`
+    const savedHouse = { kind:"house", x:-31, z:46, turn:2 };
+    const saved = () => ({
+      decor:{world:{cells:{},revision:1,objects:{house:savedHouse}}},
+      foundations:[128-31+(128+46)*256+10*65536],
+      items:[], strokes:[]
+    });
+    let deliver;
+    valleyHome.inside = () => new Promise(resolve => {deliver=resolve});
+    life.startTrip({id:"test"});
+  `);
+  await run("deliver(saved()); Promise.resolve()");
+  step();
+  assert.equal(run("landmarks.porch.turn"), 2);
+  assert.ok(run(nearHome));
+
+  // If the server was slow, never pull a walker away from their destination.
+  step(`life.startTrip({id:"test"}); life.goto("harbour")`);
+  await run("deliver(saved()); Promise.resolve()");
+  step();
+  assert.equal(run("landmarks.porch.turn"), 2);
+  assert.equal(run("life.nearest()?.id"), "water");
+});
+
 test("the five landings, all three bridges, tower and outlying shores share a navigable sea", (t) => {
   const { run, step } = game(t);
-  step();
+  step("life.goto('harbour')");
   assert.equal(run("life.nearest()?.id"), "water");
   step("life.use(life.nearest())");
   assert.equal(run("life.mode"), "row");

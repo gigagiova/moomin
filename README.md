@@ -27,11 +27,11 @@ The list belongs to that browser or app installation. A random key is saved on t
 
 ## Exploring the islands
 
-Start at Bluebell Harbour, facing the lighthouse. Tap **Actions → Row a boat** and steer with the stick or your walking keys. You can row together in separate skiffs. Head straight ahead between the two islands for the lighthouse. Bear left to find the village and its three river crossings. There are five wooden landings and you can also pull up on the beaches.
+Start on the garden path facing your front door. To sail, open **Valley book → Adventures → Harbour** to reach Bluebell Harbour. From the pier, tap **Actions → Row a boat** and steer with the stick or your walking keys. You can row together in separate skiffs. Head straight ahead between the two islands for the lighthouse. Bear left to find the village and its three river crossings. There are five wooden landings and you can also pull up on the beaches.
 
 Look for the fishing quay to the left of the lighthouse and the red-roofed mill to the right. From Pine landing, follow the path uphill through the trees to a tethered balloon. Apple landing leads to the orchard. The southern trail from Bluebell Harbour curls around a lagoon to the sunflower fields and beehives. Watch for star charms along the paths and collect them for your valley.
 
-Open **Actions → Island chart** at the pier or on the water. North is up. The pink arrow shows your view, gold rings mark landings and purple dots show friends outdoors. The chart follows player-made islands and canals. **Leave boat** steps onto a nearby shore or puts you in the water to swim. Near the beach you can row again. **Valley book → Adventures → Harbour** returns you to a landing.
+Open **Actions → Island chart** at the pier or on the water. North is up. The pink arrow shows your view, gold rings mark landings and purple dots show friends outdoors. The chart follows player-made islands and canals. **Leave boat** steps onto a nearby shore or puts you in the water to swim. Near the beach you can row again.
 
 The whole archipelago shares one editable grid with a 150-square radius. Older valleys keep the original land or water beneath their work. If an existing build occupies a new landing, that landing stays out of the way. Your house, lighthouse, furniture, photos and letters stay in the same valley.
 

@@ -48,6 +48,9 @@ with sync_playwright() as pw:
         frame(last+71);
     }""")
     capture('arrival')
+    assert js('valid(me.root.position.x,me.root.position.z) && me.root.position.y > .1 && me.root.position.distanceTo(vec(landmarks.porch.x,0,landmarks.porch.z)) < 8')
+    js("life.goto('harbour');frame(last+60)")
+    capture('harbour')
     assert js('coast.piers.every(p=>valid(p.x,p.z) && life.openWater(p.boat.x,p.boat.z))')
     tap("Actions")
     tap("Island chart")
