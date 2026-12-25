@@ -547,6 +547,7 @@ function frame(now) {
     pollinate(t, night, camera.position);
 
     story.move(dt, night);
+    outings.move();
     pond.moveWake(dt);
     wildlife.move(dt, v, night);
     shoot(scene, distance, night);

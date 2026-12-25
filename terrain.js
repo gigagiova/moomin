@@ -609,12 +609,13 @@ function soil() {
     height,
     step,
   );
-  const chart = smoothGrades(
+  const priorChart = smoothGrades(
     atlas.shape(original, previous, width, height, x0, z0, step),
     width,
     height,
     step,
   );
+  const chart = atlas.extend(priorChart.slice());
   const elevations = chart.slice();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -1180,9 +1181,11 @@ function soil() {
     refreshFoam(changed);
   }
   let protectedSites = "";
-  function apply(cells, foundations = []) {
+  function apply(cells, foundations = [], protectedBays = []) {
     changed.length = 0;
-    const keySet = foundations.join(",");
+    const keySet =
+      foundations.join(",") +
+      (protectedBays.length ? "/" + protectedBays.join(",") : "");
     const reset = keySet !== protectedSites;
     if (reset) {
       protectedSites = keySet;
@@ -1192,7 +1195,8 @@ function soil() {
         .map((c) => c - worldPlan.isleFlag);
       atlas.protect(foundations);
       coast.protect(legacy);
-      elevations.set(chart);
+      elevations.set(protectedBays.length ? priorChart : chart);
+      if (protectedBays.length) atlas.extend(elevations, protectedBays);
       const preserve = (target, source, sites) =>
         coast.preserve(target, source, sites, stride, x0, z0, step, grade);
       preserve(elevations, original, legacy);
@@ -1232,6 +1236,7 @@ function soil() {
     heritage,
     former,
     natural,
+    prior: sample(priorChart),
     base,
     editable,
     sculptable,

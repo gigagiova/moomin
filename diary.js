@@ -3,6 +3,7 @@
 const diary = (() => {
   let decor = {},
     foundations = [],
+    protectedBays = [],
     items = [],
     strokes = [],
     current,
@@ -21,6 +22,7 @@ const diary = (() => {
     changed = onChange || (() => {});
     decor = {};
     foundations = [];
+    protectedBays = [];
     items = [];
     strokes = [];
     pictures = new Map();
@@ -34,17 +36,30 @@ const diary = (() => {
       });
     }
   }
+  function sameList(a, b) {
+    return a.length === b?.length && a.every((value, i) => value === b[i]);
+  }
   async function load() {
     if (!current) return;
     const generation = ++seq;
     const data = await valleyHome.inside("home", {
       isles: true,
+      outings: true,
       worldRevision: decor.world?.revision,
       worldFormat: worldPlan.format,
     });
     if (generation !== seq) return;
     if (data.decor.world) data.decor.world = worldPlan.unpack(data.decor.world);
-    if (data.foundations) foundations = data.foundations;
+    if (data.foundations) {
+      const keep = data.protectedBays || [];
+      if (
+        !sameList(foundations, data.foundations) ||
+        !sameList(protectedBays, keep)
+      ) {
+        foundations = data.foundations;
+        protectedBays = keep;
+      }
+    }
     // A stroke can finish while this household refresh is in flight.
     // Keep the latest version, also reusing its identity for unrelated edits.
     if (
@@ -52,6 +67,23 @@ const diary = (() => {
       decor.world.revision >= (data.decor.world?.revision ?? 0)
     )
       data.decor.world = decor.world;
+    // A friend's harvest advances the same revision as a building edit.
+    // Reuse unchanged terrain so picking an apple never replants the woods.
+    const before = decor.world,
+      after = data.decor.world;
+    if (
+      before &&
+      after !== before &&
+      after.bag &&
+      Object.keys(before.cells).length === Object.keys(after.cells).length &&
+      Object.keys(before.cells).every((k) =>
+        sameList(before.cells[k], after.cells[k]),
+      ) &&
+      JSON.stringify(before.objects) === JSON.stringify(after.objects)
+    ) {
+      after.cells = before.cells;
+      after.objects = before.objects;
+    }
     decor = data.decor;
     items = data.items;
     strokes = data.strokes;
@@ -116,21 +148,40 @@ const diary = (() => {
     }
     changed();
   }
-  async function editWorld(patch, revision = decor.world?.revision ?? 0) {
+  async function editWorld(
+    patch,
+    revision = decor.world?.revision ?? 0,
+    retry = true,
+  ) {
     const next = worldPlan.merge(decor.world, patch, revision);
     if (current) {
       const trip = current;
       try {
-        const { cells, objects } = patch;
+        const { cells, objects, trade } = patch;
         const result = await valleyHome.inside("world", {
           cells,
           objects,
+          trade,
           revision,
           worldFormat: worldPlan.format,
         });
         if (trip !== current) throw new Error("You left this walk.");
-        if (result.revision !== next.revision) throw new Error(worldPlan.stale);
+        if (result.revision !== next.revision)
+          throw new Error("Reopen the backpack to check your last change.");
       } catch (e) {
+        // Rebase a harvest or a recipe once, only on an explicit rejection.
+        // Never repeat an ambiguous request or replace a new table setting.
+        if (
+          current === trip &&
+          retry &&
+          patch.trade &&
+          patch.trade.action !== "display" &&
+          e.message === worldPlan.stale
+        ) {
+          await load();
+          if (current === trip && decor.world?.revision > revision)
+            return editWorld(patch, decor.world.revision, false);
+        }
         if (current === trip) incoming();
         throw e;
       }
@@ -226,6 +277,9 @@ const diary = (() => {
   }
   return {
     reset,
+    get protectedBays() {
+      return protectedBays;
+    },
     get foundations() {
       return foundations;
     },

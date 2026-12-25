@@ -234,10 +234,11 @@ test("deep-water margin, safe roots, walkable trails and island gardens survive 
     const ring=[];for(let i=0;i<720;i++)ring.push(ground((radius-1)*cos(i*PI/360),(radius-1)*sin(i*PI/360)));
     const trees=obstacles.filter(o=>o.pin);
     const dry=trees.every(([x,z])=>ground(x,z)>.13 && hypot(x,z)<radius);
-    let land=0,old=0;
+    let land=0,old=0,prior=0;
     for(let x=-radius;x<=radius;x++)for(let z=-radius;z<=radius;z++){
       if(ground(x,z)>.1)land++;
       if(softGround.former(x,z)>.1)old++;
+      if(softGround.prior(x,z)>.1)prior++;
     }
     const trails=atlas.trails.map(line=>{
       let n=0,shore=0;
@@ -261,10 +262,11 @@ test("deep-water margin, safe roots, walkable trails and island gardens survive 
     const extended=softGround.paint(132,0)===3&&softGround.paint(-124,1)===2;
     softGround.apply({});
     const fresh=press.active&&press.blocks.every(o=>lowObstacles.filter(t=>o===t).length===1);
-    return {dry,trees:trees.length,land,old,maxRim:max(...ring),trails,good,restored,fresh,extended};
+    return {dry,trees:trees.length,land,old,prior,maxRim:max(...ring),trails,good,restored,fresh,extended};
   })()`);
   assert.ok(checks.dry && checks.trees > 560);
   assert.ok(checks.land > 1.55 * checks.old);
+  assert.ok(checks.land > checks.prior + 2800);
   assert.ok(checks.maxRim < -0.28);
   assert.ok(
     checks.trails.every((n) => n > 0.88),
@@ -272,6 +274,20 @@ test("deep-water margin, safe roots, walkable trails and island gardens survive 
   );
   for (const key of ["good", "restored", "fresh", "extended"])
     assert.ok(checks[key], key);
+  assert.ok(
+    run(`(()=>{
+    const spots=outings.spots.filter(s=>s.active);
+    return spots.length>130&&spots.every(s=>s.dressing.every(([,x,z])=>ground(x,z)>.1));
+  })()`),
+  );
+  assert.equal(run("outings.stops.length"), 15);
+  assert.equal(
+    run(`outings.stops.filter(s=>{
+    outings.visit(s);
+    return !s.active||outings.near()!==s;
+  }).map(s=>s.name).join()`),
+    "",
+  );
 });
 
 test("an older valley keeps its dry path, moved home, water and voxel stack when the new map loads", (t) => {

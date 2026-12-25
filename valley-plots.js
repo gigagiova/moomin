@@ -321,6 +321,8 @@ const valleyPlots = (() => {
     const { kind, x, z, turn = 0, remove } = edit;
     const meta = catalogue()[kind];
     if (!meta) return { reason: "Choose an item." };
+    if (meta.crafted && !edit.id && !state().bag?.items[kind])
+      return { reason: "Make this in your backpack first." };
     const id =
       edit.id ||
       (createId
@@ -438,6 +440,9 @@ const valleyPlots = (() => {
     rebuild,
     nearby,
     same,
+    get reserved() {
+      return reserved;
+    },
     get extras() {
       return extras;
     },

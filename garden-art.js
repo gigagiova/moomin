@@ -65,7 +65,7 @@ const gardenArt = (() => {
       #include <opaque_fragment>`,
         );
   };
-  function sculpt(kind, detail) {
+  function sculpt(kind, detail, forBook = false) {
     const source = new T.Group();
     const {
       at,
@@ -1213,7 +1213,576 @@ const gardenArt = (() => {
       bud(0xe0b28a, 0.324, 0.032, -0.331, 0.116, 0.063, 0.092);
       if (detail) sprig(0.346, 0.041, 0.291, 0.097);
     }
+    // Small treasures are the same models outdoors and on the mantel.
+    function vessel() {
+      const hue =
+        kind === "pinkpot" ? rose : kind === "bluepot" ? 0x478ec3 : teal;
+      turn(
+        hue,
+        [
+          [0, -0.045],
+          [0.15, -0.045],
+          [0.17, 0.06],
+          [0.24, 0.16],
+          [0.27, 0.28],
+          [0.237, 0.416],
+          [0.125, 0.48],
+          [0.11, 0.58],
+          [0.135, 0.61],
+          [0.123, 0.632],
+          [0.09, 0.62],
+          [0.081, 0.57],
+          [0, 0.49],
+        ],
+        22,
+      );
+      ring(butter, 0, 0.604, 0, 0.125, 0.016, true);
+      ring(milk, 0, 0.114, 0, 0.211, 0.018, true);
+      for (let i = 0; i < 6; i++)
+        at(
+          0,
+          0.29,
+          0,
+          () => {
+            daisy(0, 0, 0.257, 0.081, i % 2 ? milk : butter, 0);
+          },
+          (i * tau) / 6,
+        );
+      if (kind === "posy") {
+        for (let i = 0; i < 9; i++) {
+          const a = i * 2.4,
+            r = i === 0 ? 0 : 0.165 + 0.055 * cos(i);
+          const x = r * sin(a),
+            z = r * cos(a),
+            y = i === 0 ? 1.06 : 0.83 + 0.09 * sin(i * 3);
+          rod(green, [0, 0.49, 0], [x, y, z], 0.015);
+          at(
+            x,
+            y,
+            z,
+            () =>
+              daisy(0, 0, 0, 0.15, [rose, milk, butter, 0xb998ec][i % 4], 0.65),
+            a,
+          );
+          if (detail) sprig(x * 0.75, y - 0.14, z * 0.75, 0.136, a);
+        }
+      }
+    }
+    function dish() {
+      turn(kind === "supper" ? teal : milk, [
+        [0, 0],
+        [0.23, 0],
+        [0.378, 0.04],
+        [0.435, 0.095],
+        [0.42, 0.116],
+        [0.34, 0.067],
+        [0.22, 0.06],
+        [0, 0.06],
+      ]);
+      ring(honey, 0, 0.103, 0, 0.42, 0.014, true);
+      if (kind === "cider") {
+        turn(
+          rose,
+          [
+            [0, 0.06],
+            [0.151, 0.06],
+            [0.172, 0.092],
+            [0.202, 0.377],
+            [0.191, 0.406],
+            [0.175, 0.405],
+            [0.164, 0.32],
+            [0, 0.3],
+          ],
+          18,
+        );
+        ring(rose, 0.2, 0.25, 0, 0.093, 0.027);
+        bud(0xf49b36, 0, 0.38, 0, 0.177, 0.024, 0.177);
+        for (const x of [-0.24, 0.24]) {
+          bud(x > 0 ? poppy : berry, x, 0.155, 0.16, 0.118, 0.1, 0.118);
+          sprig(x, 0.24, 0.16, 0.066);
+        }
+        daisy(0, 0.233, 0.185, 0.082, milk, 0);
+      } else if (kind === "supper") {
+        turn(0x418ba6, [
+          [0, 0.06],
+          [0.175, 0.065],
+          [0.253, 0.138],
+          [0.33, 0.283],
+          [0.32, 0.316],
+          [0.291, 0.312],
+          [0.279, 0.27],
+          [0, 0.2],
+        ]);
+        ring(milk, 0, 0.299, 0, 0.313, 0.021, true);
+        bud(0xe9944e, 0, 0.28, 0, 0.294, 0.04, 0.294);
+        for (let i = 0; i < 14; i++)
+          bud(
+            [green, milk, poppy][i % 3],
+            0.19 * sin(i * 2.4),
+            0.316,
+            0.19 * cos(i * 2.4),
+            0.041,
+            0.025,
+            0.048,
+          );
+        rod(cedar, [0, 0.23, 0], [0.37, 0.55, 0.16], 0.017, 0.026);
+      } else {
+        turn(
+          maple,
+          [
+            [0, 0.06],
+            [0.29, 0.06],
+            [0.35, 0.174],
+            [0.35, 0.211],
+            [0, 0.205],
+          ],
+          32,
+          13,
+        );
+        bud(
+          kind === "pie" ? 0xd64e2d : 0x813274,
+          0,
+          0.208,
+          0,
+          0.341,
+          0.047,
+          0.341,
+        );
+        for (let i = 0; i < 18; i++)
+          bud(
+            0xffbf63,
+            0.33 * sin((i * tau) / 18),
+            0.2,
+            0.33 * cos((i * tau) / 18),
+            0.054,
+            0.043,
+            0.05,
+          );
+        if (kind === "pie") {
+          for (const s of sides)
+            at(
+              0,
+              0.25,
+              0,
+              () => {
+                for (let i = -2; i <= 2; i++)
+                  box(
+                    0xffcc75,
+                    0.113 * i,
+                    0.008 * s,
+                    0,
+                    0.051,
+                    0.035,
+                    0.657 - 0.042 * i * i,
+                    0.013,
+                  );
+              },
+              s * 0.785,
+            );
+        } else
+          for (let i = 0; i < 16; i++)
+            bud(
+              i % 2 ? berry : 0x504286,
+              0.23 * sin((i * tau) / 16),
+              0.251,
+              0.23 * cos((i * tau) / 16),
+              0.057,
+            );
+        sprig(0, 0.282, 0, 0.107);
+      }
+    }
+    function light() {
+      turn(0xb86737, [
+        [0, -0.04],
+        [0.22, -0.04],
+        [0.26, 0.04],
+        [0.24, 0.105],
+        [0.14, 0.136],
+        [0, 0.136],
+      ]);
+      if (kind === "beacon") {
+        turn(glass, [
+          [0, 0.13],
+          [0.19, 0.13],
+          [0.209, 0.266],
+          [0.193, 0.46],
+          [0.153, 0.564],
+          [0, 0.573],
+        ]);
+        for (const sx of sides)
+          for (const sz of sides) {
+            rod(
+              pine,
+              [sx * 0.142, 0.103, sz * 0.142],
+              [sx * 0.117, 0.56, sz * 0.117],
+              0.023,
+            );
+          }
+        turn(
+          pine,
+          [
+            [0, 0.521],
+            [0.267, 0.522],
+            [0.27, 0.568],
+            [0.205, 0.606],
+            [0.137, 0.725],
+            [0.043, 0.76],
+            [0, 0.76],
+          ],
+          22,
+          7,
+        );
+        ring(honey, 0, 0.831, 0, 0.087, 0.021);
+        for (let i = -2; i <= 2; i++)
+          bud(
+            milk,
+            0.062 * sin(i * 0.46),
+            0.145 + 0.063 * cos(i * 0.46),
+            0.233,
+            0.026,
+            0.057,
+            0.024,
+            -i * 0.46,
+          );
+      } else {
+        turn(
+          0xffc654,
+          [
+            [0, 0.08],
+            [0.161, 0.083],
+            [0.173, 0.15],
+            [0.163, 0.463],
+            [0.129, 0.49],
+            [0.066, 0.458],
+            [0, 0.449],
+          ],
+          20,
+          9,
+        );
+        for (let i = 0; i < 8; i++)
+          bud(
+            butter,
+            0.14 * sin(i * 0.785),
+            0.435,
+            0.14 * cos(i * 0.785),
+            0.039,
+            0.061 + 0.046 * sin(i + 1),
+            0.04,
+          );
+        rod(cocoa, [0, 0.451, 0], [0, 0.531, 0], 0.014);
+        bud(glass, 0, 0.592, 0, 0.058, 0.103, 0.058, -0.26);
+        ring(berry, 0, 0.228, 0, 0.17, 0.025, true);
+        daisy(0, 0.252, 0.18, 0.083, milk, 0);
+      }
+    }
+    function snowman() {
+      bud(milk, 0, 0.284, 0, 0.381, 0.36, 0.359);
+      bud(0xfffdf3, 0, 0.756, 0, 0.28, 0.266, 0.28);
+      for (const s of sides) {
+        bud(cocoa, s * 0.091, 0.783, 0.267, 0.025, 0.034, 0.022);
+        bud(blush, s * 0.146, 0.708, 0.241, 0.052, 0.025, 0.018);
+        bud(milk, s * 0.338, 0.405, 0, 0.131, 0.119, 0.122);
+        bud(berry, s * 0.416, 0.484, 0.033, 0.081, 0.099, 0.085);
+      }
+      rod(0xeb7629, [0, 0.728, 0.212], [0.039, 0.73, 0.412], 0.061, 0.012);
+      for (let i = 0; i < 2; i++) bud(cocoa, 0, 0.22 + i * 0.147, 0.355, 0.037);
+      bud(teal, 0, 0.944, 0, 0.264, 0.155, 0.268);
+      ring(mint, 0, 0.929, 0, 0.234, 0.043, true);
+      bud(rose, 0.083, 1.119, 0, 0.081);
+      ring(berry, 0, 0.559, 0, 0.242, 0.067, true);
+      bud(poppy, 0.135, 0.45, 0.297, 0.068, 0.206, 0.037, 0.216);
+    }
+    function kiteStand() {
+      rod(bark, [0, -0.12, 0], [0, 1.64, 0], 0.033);
+      at(
+        0,
+        1.15,
+        0.053,
+        () => box(mint, 0, 0, 0, 0.563, 0.563, 0.058, 0.025),
+        0,
+        0,
+        0.7854,
+      );
+      at(
+        0,
+        1.15,
+        0.087,
+        () => box(rose, 0, 0, 0, 0.39, 0.39, 0.026, 0.008),
+        0,
+        0,
+        0.7854,
+      );
+      rod(butter, [-0.402, 1.15, 0.089], [0.402, 1.15, 0.089], 0.024);
+      daisy(0, 1.15, 0.108, 0.13, milk, 0);
+      curve(
+        teal,
+        [
+          [0, 0.786, 0.06],
+          [-0.099, 0.58, 0.12],
+          [0.196, 0.29, 0.118],
+          [0.26, 0.079, 0.13],
+        ],
+        0.016,
+        10,
+      );
+      for (const [x, y] of [
+        [-0.065, 0.6],
+        [0.146, 0.344],
+      ])
+        for (const s of sides)
+          bud(rose, x + s * 0.047, y, 0.13, 0.057, 0.042, 0.024, s * 0.41);
+    }
+    function loveSeat() {
+      bench();
+      for (const s of sides) {
+        bud(berry, 0.21 * s, 0.883, -0.219, 0.248, 0.199, 0.082, -s * 0.44);
+        daisy(0.724 * s, 0.864, -0.152, 0.129, rose, 0);
+        if (detail)
+          for (let i = 0; i < 4; i++)
+            daisy(
+              s * (0.19 + 0.165 * i),
+              1.1 - 0.04 * i,
+              -0.309,
+              0.088,
+              i % 2 ? milk : rose,
+              0.27,
+            );
+      }
+      bud(berry, 0, 0.797, -0.197, 0.248, 0.127, 0.066);
+    }
+    // Trail signs are part of the models. The same leaf with a yellow
+    // blossom marks every basket, hive and drift pile that can be gathered.
+    function find() {
+      if (kind === "fish") {
+        for (const s of sides)
+          bud(
+            0xf48865,
+            -0.321,
+            0.284 + s * 0.081,
+            0,
+            0.165,
+            0.086,
+            0.055,
+            s * -0.56,
+          );
+        bud(berry, -0.041, 0.46, 0, 0.129, 0.071, 0.04);
+        velvet(0xff9358, 0.037, 0.293, 0, 0.333, 0.237, 0.208);
+        velvet(butter, 0.078, 0.217, 0.024, 0.262, 0.148, 0.195);
+        for (const s of sides) {
+          bud(0xf5804e, -0.044, 0.269, s * 0.195, 0.112, 0.063, 0.029, 0.42);
+          bud(cocoa, 0.22, 0.331, s * 0.17, 0.036);
+          bud(milk, 0.23, 0.345, s * 0.202, 0.011);
+          bud(rose, 0.16, 0.265, s * 0.195, 0.036, 0.023, 0.02);
+        }
+        bud(berry, 0.36, 0.25, 0, 0.041, 0.028, 0.052);
+      } else if (kind === "blooms") tulips();
+      else if (kind === "shells") {
+        for (let i = 0; i < 5; i++) {
+          const a = i * 2.39;
+          bud(
+            i % 2 ? 0xa68777 : 0xdfbe93,
+            0.362 * cos(a),
+            0.018,
+            0.26 * sin(a),
+            0.208,
+            0.081,
+            0.177,
+          );
+        }
+        for (const s of sides)
+          at(
+            0.208 * s,
+            0.1,
+            0.047,
+            () => {
+              for (let i = -4; i <= 4; i++) {
+                const a = i * 0.253;
+                bud(
+                  i % 2 ? blush : milk,
+                  0.162 * sin(a),
+                  0.093 + 0.154 * cos(a),
+                  0.065 - 0.01 * abs(i),
+                  0.052,
+                  0.193,
+                  0.053,
+                  -a,
+                );
+              }
+              bud(0xffefd7, 0, 0.063, 0.151, 0.093);
+            },
+            s * 0.38,
+            -0.46,
+            -s * 0.45,
+            s > 0 ? 0.81 : 0.61,
+          );
+      } else if (kind === "wood") {
+        for (let i = 0; i < 5; i++) {
+          const x = ((i % 3) - 1) * 0.178 + (i > 2 ? 0.093 : 0),
+            y = 0.069 + (i > 2 ? 0.152 : 0),
+            z = 0.284 + 0.11 * cos(i * 4);
+          rod(i % 2 ? bark : cedar, [x, y, -0.35], [x, y, z], 0.101, 0.093);
+          rod(butter, [x, y, z], [x, y, z + 0.01], 0.081);
+          bud(maple, x, y, z + 0.014, 0.049, 0.044, 0.009);
+        }
+        for (const z of [-0.224, 0.134])
+          ring(milk, 0, 0.135, z, 0.288, 0.021, false, 1, 0.763);
+        sprig(-0.218, 0.238, 0.066, 0.132);
+      } else if (kind === "honeycomb") {
+        turn(bark, [
+          [0, -0.17],
+          [0.382, -0.08],
+          [0.413, 0.103],
+          [0.433, 0.174],
+          [0.35, 0.2],
+          [0, 0.2],
+        ]);
+        for (let i = 0; i < 8; i++) {
+          const radius = 0.352 * Math.sqrt(1 - (i / 8) ** 2);
+          bud(
+            i % 2 ? 0xffbe4a : 0xdf8731,
+            0,
+            0.226 + 0.082 * i,
+            0,
+            radius,
+            0.091,
+            radius,
+          );
+        }
+        bud(cocoa, 0, 0.339, 0.329, 0.09, 0.078, 0.03);
+        for (const s of sides) {
+          bud(brass, 0.341 * s, 0.627, 0.17, 0.072, 0.054, 0.056);
+          bud(milk, 0.35 * s, 0.686, 0.163, 0.068, 0.025, 0.048, s * 0.54);
+        }
+      } else if (kind === "berries") {
+        for (let j = 0; j < 4; j++)
+          crown(
+            j % 2 ? green : leaf,
+            0.196 * cos(j * 2.4),
+            0.214 + j * 0.066,
+            0.188 * sin(j * 2.4),
+            0.37,
+            0.329,
+            0.335,
+          );
+        for (let i = 0; i < 20; i++) {
+          const a = i * 2.4,
+            r = i % 3 ? 0.458 : 0.263;
+          bud(
+            i % 2 ? 0x5169b2 : 0x36437e,
+            r * sin(a),
+            (i % 3 ? 0.34 : 0.625) + 0.076 * sin(3 * i),
+            r * cos(a),
+            0.081,
+          );
+        }
+      } else if (kind === "apples" || kind === "silk") {
+        turn(cedar, [
+          [0, -0.068],
+          [0.31, -0.033],
+          [0.321, 0.071],
+          [0.381, 0.366],
+          [0.352, 0.399],
+          [0.287, 0.33],
+          [0, 0.29],
+        ]);
+        for (let i = 0; i < 4; i++)
+          ring(
+            i % 2 ? maple : butter,
+            0,
+            0.06 + 0.103 * i,
+            0,
+            0.317 + 0.018 * i,
+            0.021,
+            true,
+          );
+        ring(bark, 0, 0.362, 0, 0.355, 0.026, false, 1, 1.3);
+        for (let i = 0; i < 8; i++) {
+          const a = i * 2.4,
+            x = 0.232 * cos(a),
+            z = 0.228 * sin(a),
+            y = 0.397 + 0.086 * cos(2 * i);
+          if (kind === "apples") {
+            bud(i % 2 ? berry : poppy, x, y, z, 0.135, 0.119, 0.131);
+            sprig(x, y + 0.122, z, 0.06);
+          } else {
+            rod(
+              [teal, rose, berry, butter][i % 4],
+              [x, 0.29, z],
+              [x, y + 0.158, z],
+              0.084,
+            );
+            bud(milk, x, y + 0.158, z, 0.048, 0.019, 0.048);
+          }
+        }
+      } else if (kind === "clay") {
+        turn(0xb56342, [
+          [0, -0.1],
+          [0.137, -0.08],
+          [0.24, 0.152],
+          [0.317, 0.33],
+          [0.273, 0.537],
+          [0.166, 0.578],
+          [0.181, 0.689],
+          [0.149, 0.716],
+          [0.121, 0.69],
+          [0.121, 0.598],
+          [0, 0.536],
+        ]);
+        ring(milk, 0, 0.396, 0, 0.301, 0.021, true);
+        ring(butter, 0, 0.655, 0, 0.172, 0.028, true);
+        for (let i = 0; i < 6; i++)
+          bud(
+            i % 2 ? maple : cedar,
+            0.37 * cos(i),
+            0.061,
+            0.355 * sin(i),
+            0.151,
+            0.11,
+            0.14,
+          );
+      } else if (kind === "snow") {
+        for (let i = 0; i < 9; i++)
+          bud(
+            milk,
+            0.33 * cos(i * 2.4),
+            0.106 + 0.115 * sin(4 * i),
+            0.32 * sin(i * 2.4),
+            0.21,
+          );
+        bud(milk, 0, 0.268, 0, 0.247);
+        rod(berry, [0, 0, 0.16], [0.347, 0.814, 0], 0.033);
+        ring(poppy, 0.38, 0.852, 0, 0.084, 0.025);
+      }
+      if (forBook) return;
+      at(0, 0, 0, () => {
+        rod(pine, [-0.398, -0.084, -0.195], [-0.446, 1.021, -0.162], 0.031);
+        sprig(-0.425, 0.817, -0.153, 0.163);
+        daisy(-0.447, 1.028, -0.158, 0.183, milk, 0.14);
+      });
+    }
     const recipes = {
+      fish: find,
+      apples: find,
+      honeycomb: find,
+      berries: find,
+      silk: find,
+      shells: find,
+      snow: find,
+      wood: find,
+      clay: find,
+      blooms: find,
+      pie: dish,
+      cider: dish,
+      tart: dish,
+      supper: dish,
+      bluepot: vessel,
+      pinkpot: vessel,
+      posy: vessel,
+      taper: light,
+      beacon: light,
+      loveseat: loveSeat,
+      kite: kiteStand,
+      snowfriend: snowman,
       fruit,
       bench,
       arbor: arch,
@@ -1590,6 +2159,13 @@ const gardenArt = (() => {
   }
   return {
     kinds,
+    trailModel: (kind, forBook = false) =>
+      new T.Mesh(
+        forBook
+          ? sculpt(kind, true, true)
+          : model(kind, Object.hasOwn(worldPlan.supplies, kind)),
+        paint,
+      ),
     preview,
     apply,
     wish: (x, z) => begin(x, z, false),

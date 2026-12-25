@@ -2181,7 +2181,7 @@ function makeInterior(room, decor = {}) {
         ring(pine, 0, 0.751, 0, 1.069, 0.037, true, 1, 0.665);
         disc(cream, 0, 0.853, 0, 1.069, 0.028, 0.716);
         ring(rose, 0, 0.866, 0, 0.984, 0.019, true, 1, 0.663);
-        at(0, 0.868, 0, breakfast);
+        if (!decor.world?.bag?.home.table) at(0, 0.868, 0, breakfast);
       },
       0.89,
       1,
@@ -2330,10 +2330,29 @@ function makeInterior(room, decor = {}) {
   }
   if (room !== "landing") arrange(roomPlan.layout(room, decor));
   kit.finish();
+  // The display follows the furniture through rotations and rearrangements.
+  const item =
+    room === "kitchen"
+      ? decor.world?.bag?.home.table
+      : room === "lounge"
+        ? decor.world?.bag?.home.mantel
+        : null;
+  const display = item && gardenArt.preview(item);
+  if (display) {
+    const kitchen = room === "kitchen";
+    (kitchen ? pieces.dining : pieces.fire).add(display);
+    display.scale.setScalar(kitchen ? 1.12 : 0.64);
+    display.position.set(
+      kitchen ? 0 : 0.464,
+      kitchen ? 0.875 : 1.739,
+      kitchen ? 0 : 0.18,
+    );
+  }
   function move(t, night = 0) {
     for (const f of callbacks) f(t, night);
   }
   function dispose() {
+    display?.removeFromParent();
     root.removeFromParent();
     const materials = new Set();
     root.traverse((obj) => {

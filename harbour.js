@@ -168,7 +168,7 @@
 
 // Draw a fresh chart only on request. Sample the edited surface, including
 // canals and filled-in beaches. No extra scene, camera or per-frame texture.
-function drawIslandChart(canvas) {
+function drawIslandChart(canvas, destination) {
   canvas.width = canvas.height = 672;
   const c = canvas.getContext("2d");
   const paper = c.createImageData(672, 672);
@@ -388,6 +388,19 @@ function drawIslandChart(canvas) {
     if (!g || g.h?.room) continue;
     circle(g.x, g.z, 5.6, cream);
     circle(g.x, g.z, 4.25, "#754ea0");
+  }
+  if (destination) {
+    c.save();
+    c.translate(destination.x, destination.z);
+    circle(0, 0, 13, ink);
+    circle(0, 0, 11.8, cream);
+    c.beginPath();
+    c.moveTo(0, 7);
+    c.bezierCurveTo(-17, -5, -5, -12, 0, -5);
+    c.bezierCurveTo(5, -12, 17, -5, 0, 7);
+    c.fillStyle = "#d64757";
+    c.fill();
+    c.restore();
   }
   const { x, z } = me.root.position;
   c.translate(x, z);

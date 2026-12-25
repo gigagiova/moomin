@@ -166,6 +166,23 @@ with sync_playwright() as pw:
         assert p.locator("#daypack button:visible").count() == 1
         p.locator("#actions-toggle").click()
 
+    c.evaluate('worldEdit.trade({action:"gather",item:"berries"})')
+    d.wait_for_function("diary.decor.world?.bag?.items.berries===1")
+    actions(c)
+    c.locator("#rucksack").click()
+    c.locator("#book-body button", has_text="Berries").first.click()
+    c.locator("#book-body button", has_text="Give to @Walker 2").click()
+    d.wait_for_function("diary.decor.world?.bag?.gifts.length===1")
+    c.locator("#book-close").click()
+    assert a.locator("#rucksack").text_content() == "Backpack"
+    assert d.locator("#rucksack").text_content() == "Backpack · Gift"
+    actions(d)
+    d.locator("#rucksack").click()
+    d.locator("#book-body button", has_text="Open gift from @Walker 1").click()
+    for p in pages:
+        p.wait_for_function("!diary.decor.world?.bag?.gifts.length && diary.decor.world?.bag?.items.berries===1")
+    d.locator("#book-close").click()
+    print("A guest wrapped a present, only the recipient got a prompt, and the shared stock balanced")
     # Player 1 has two possible partners. Only the chosen guest gets a request.
     actions(c)
     c.locator("#choose-friend").select_option(label="@Walker 2")

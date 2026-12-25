@@ -253,6 +253,7 @@ const life = (() => {
       christmas.active,
       d.fire,
       d.meal,
+      d.world?.bag?.home,
       d.playing,
       d.frame,
       level() === 2
@@ -303,6 +304,7 @@ const life = (() => {
   }
   function reset() {
     if (!session) return;
+    kite = balloon = false;
     sauna.reset();
     ballet.close();
     piano.reset();
@@ -418,6 +420,10 @@ const life = (() => {
         .map((item) => item.text),
     );
     worldEdit.refresh();
+    if (kite && !diary.decor.world?.bag?.items.kite) {
+      kite = false;
+      version++;
+    }
     if (!activities.painting) furnish();
     arranger.refresh();
     studio.sync(diary.strokes);
@@ -491,6 +497,7 @@ const life = (() => {
   }
   function travel(dest = "", x = porch.x, z = porch.z) {
     if (dest && !Object.hasOwn(rooms, dest)) return;
+    kite = false;
     if (room === "lounge") piano.reset();
     if (room === "lounge") tableGames.close();
     valleyEditor.close();
@@ -916,7 +923,16 @@ const life = (() => {
     }
     return abs(speed);
   }
-  function fly() {
+  let balloon = false,
+    kite = false;
+  function showKite(on) {
+    if (on && (room || mode || !diary.decor.world?.bag?.items.kite)) return;
+    if (on && pose) stop();
+    kite = on;
+    version++;
+    notify(on ? "Walk into the wind to fly your kite." : "Kite tucked away.");
+  }
+  function fly(inBasket = false) {
     if (!room && !mode && saunaSite.inside(here())) goto("sauna");
     if (mode === "tower") {
       if (stair < lighthouse.top)
@@ -936,6 +952,7 @@ const life = (() => {
     const balcony = room === "balcony";
     if (room) travel();
     act("fly");
+    balloon = inBasket === true;
     mode = "fly";
     me.water = swimming.make();
     landing = false;
@@ -1032,6 +1049,8 @@ const life = (() => {
     ]);
     act("wave", 2);
     valleySounds.animal("splash", here().x, here().z);
+    if (catchName !== "Lost gold button")
+      activities.gather("fish").catch((e) => notify(e.message));
     diary
       .write("souvenir", catchName, "Pond")
       .then(() => notify("Caught a " + catchName.toLowerCase() + "!"))
@@ -1222,7 +1241,7 @@ const life = (() => {
       // When leaving the gallery, the eye can be inside the lens or
       // beyond it at long zoom. Test the whole line back to the walker.
       const h = clamp(pitch + 0.46, 0.18, 1.02),
-        r = zoom * 1.37,
+        r = zoom * (balloon ? 2 : 1.37),
         reach = r * cos(h),
         u = sin(yaw),
         v = cos(yaw),
@@ -1279,14 +1298,18 @@ const life = (() => {
     );
     const item =
       kind === "fly"
-        ? "seed"
+        ? h.balloon
+          ? "balloon"
+          : "seed"
         : kind === "row"
           ? "boat"
           : kind === "fish"
             ? "rod"
             : kind === "picnic" && !(h.seat >= 0)
               ? "picnic"
-              : "";
+              : h?.kite && !kind && !player.water?.swim
+                ? "kite"
+                : "";
     let addon = accessories.get(player);
     if (addon && addon.kind !== item) {
       addon.dispose();
@@ -1320,7 +1343,13 @@ const life = (() => {
         accessories.delete(player);
       }
     if (pose === "dance" && ballet.tick(t)) version++;
-    animation(me, { pose, costume, seat, berryGiver }, t, v, ballet.current);
+    animation(
+      me,
+      { pose, costume, seat, berryGiver, kite, balloon },
+      t,
+      v,
+      ballet.current,
+    );
     for (const g of guests.values())
       if (g.state && g.model.root.visible)
         animation(g.model, g.state.h, t, g.state.s, g.dance);
@@ -1344,6 +1373,8 @@ const life = (() => {
     if (!d) return true;
     return (
       typeof d === "object" &&
+      (d.balloon === undefined || (d.balloon === true && d.mode === "fly")) &&
+      (d.kite === undefined || (d.kite === true && !d.room && !d.mode)) &&
       (d.ballet === undefined ||
         (d.pose === "dance" && ballet.valid(d.ballet))) &&
       (d.pose === "takeBerries"
@@ -1404,6 +1435,8 @@ const life = (() => {
       seat,
       costume,
       ...(mode === "tower" && { stair }),
+      ...(mode === "fly" && balloon && { balloon: true }),
+      ...(kite && !room && !mode && { kite: true }),
       ...(pose === "dance" && ballet.packet()),
       ...(pose === "takeBerries" && { berryGiver }),
     };
@@ -1666,6 +1699,8 @@ const life = (() => {
     if (!room && !me.water.pad && (p.y === 0 || coast.pier(p.x, p.z)))
       return action("water");
     if (!room && !me.water.hop && nearWater()) return action("cast");
+    const outing = outings.nearby();
+    if (outing) return outing;
     for (const g of guests.values())
       if (eligible(g) && inReach(g)) consider("greet", g.state, 1.45, g);
     return option || null;
@@ -1761,6 +1796,8 @@ const life = (() => {
           face(p);
           act(action === "pick" ? "eat" : "wave", 2.5);
           gardenArt[action](p.x, p.z);
+          if (action === "pick")
+            activities.gather("apples").catch((e) => notify(e.message));
           valleySounds.chime();
           notify(
             action === "pick"
@@ -1803,6 +1840,10 @@ const life = (() => {
       case "fish":
       case "reel":
         return cast(performance.now() / 1000);
+      case "outing":
+        if (subject && outings.near() === subject)
+          return activities.outing(subject);
+        return;
       case "post":
         return activities.mailbox();
       case "patch":
@@ -1930,6 +1971,10 @@ const life = (() => {
       if (pose === "dance" && ballet.choose(index)) version++;
     },
     fly,
+    showKite,
+    get kite() {
+      return kite;
+    },
     row,
     ask,
     decline,

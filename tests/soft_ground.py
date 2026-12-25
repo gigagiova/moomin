@@ -100,20 +100,31 @@ with sync_playwright() as pw:
       const homeTriangles=faces();
       check(homeTriangles<160000,"distant tiles are coarse");
       // Start inside a completely submerged 16x16 patch off the south coast.
-      softGround.focus(88,88);
+      // The former test tile at 88,88 now contains part of the honey coast.
+      const sx=40,sz=136;
+      softGround.focus(sx,sz);
       const empty=faces();
-      check(ground(88,88)<0,"offshore");
+      for(let u=sx-8;u<=sx+8;u+=.5)for(let v=sz-8;v<=sz+8;v+=.5)
+        check(ground(u,v)<0,"submerged patch");
       // A new shoreline and its undo update the same map the shaders use.
       prepareTide();
       const shore=waterMat.uniforms.shoreMap.value, {width,data}=shore.image;
-      const pixel=Math.floor((160+88)*width/320)*(width+1);
+      const texel=k=>Math.floor((160+k)*width/320);
+      const pixel=texel(sx)+texel(sz)*width;
       const offshore=data[pixel], revision=shore.version;
-      apply({"88,88":[0,3,1]});
-      check(near(ground(88,88),.22)&&faces()>empty,"newly visible ocean tiles");
+      apply({[sx+","+sz]:[0,3,1]});
+      check(near(ground(sx,sz),.22)&&faces()>empty,"newly visible ocean tiles");
       check(data[pixel]>255*.71 && shore.version>revision,"new land reaches the tide map");
       apply({});
       check(data[pixel]===offshore,"undo removes the new shoreline");
       check(faces()===empty,"empty tiles return to water");
+      softGround.focus(88,88);
+      const coast=faces(),prior=ground(88,88);
+      check(prior<0,"swimmable cove");
+      apply({"88,88":[0,3,1]});
+      check(near(ground(88,88),.22),"fill near a headland");
+      apply({});
+      check(ground(88,88)===prior&&faces()===coast,"restore the cove");
       softGround.focus(0,0);
       check(homeTriangles===faces(),"return home");
       return {rise:target-start,maxAngle:Math.atan(worst)*180/PI,homeTriangles};

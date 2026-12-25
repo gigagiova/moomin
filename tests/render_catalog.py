@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     page.goto((root / "index.html").as_uri(), timeout=90000)
     names, data = page.evaluate(
         """() => {
-          const names = [...Object.keys(gardenArt.kinds), ...Object.keys(landmarks.defaults)];
+          const names = [...Object.keys(gardenArt.kinds), ...Object.keys(landmarks.defaults), ...Object.keys(worldPlan.supplies)];
           const size=80, atlas=document.createElement("canvas");
           atlas.width=size*names.length;
           atlas.height=size;
@@ -41,8 +41,8 @@ with sync_playwright() as pw:
           rim.position.set(1,2,-3);
           stage.add(light,rim,new T.HemisphereLight(0xfffaff,0xffddb5,1.5));
           for (const [i,name] of names.entries()){
-            const model=gardenArt.preview(name)||landmarks.preview(name);
-            const flat=["picnic","stepping","garden"].includes(name);
+            const model=worldPlan.supplies[name]?gardenArt.trailModel(name,true):gardenArt.preview(name)||landmarks.preview(name);
+            const flat=["picnic","stepping","garden","pie","tart","supper"].includes(name);
             camera.position.set(10,flat?34:12,27);
             camera.lookAt(0,0,0);
             camera.updateMatrixWorld();

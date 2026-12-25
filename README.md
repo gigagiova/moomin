@@ -62,12 +62,21 @@ Tap **Actions** at the bottom left. The top of the menu shows actions with nearb
 - **Adventures → Lighthouse beach** faces the island. Swim straight ahead, keep going up the beach and tap **Enter lighthouse**. Walk forward up the spiral or tap **Climb to the top** once on the stairs. Walk left or right around the gallery. Look out over the coast, take flight, or walk down to retrace your steps.
 - **Adventures → Dandelion flight** takes you above the trees. Steer as usual, then tap **Land** over a clearing. You can also launch from the balcony. Try the rowboat, fish until the **Reel in** prompt, feed the animals or lay out a picnic. Visit **Garden** to plant flowers or carrots. Water three times or return in half an hour to pick them.
 
+## Gather and make things together
+
+Open **Actions → Backpack → Explore**. Choose a destination. Use **Pin on chart** to follow the arrow and distance in Actions as you walk or row. Tap **Visit** to go straight there. Look for daisies beside baskets, logs and other supplies. Open **Actions** near a discovery to collect it. The backpack belongs to everyone in the valley. In a quick room it lasts for that visit.
+
+- For a first outing, one of you can pick two apples at the **Apple press** while the other gathers honey at the **Honey garden**. Make a honey apple pie there, set it on the **Kitchen table** or enjoy a serving.
+- **Backpack → Make** shows all 12 recipes. Tap an ingredient for directions. Try fishing for supper, riding a balloon in **Cloud meadow** or flying a handmade kite.
+- Stand together and open an item to wrap it for a friend. The present is labelled with their username. They can open it in the backpack to return its contents to your shared supplies.
+- Put small keepsakes on the kitchen table or the fireplace mantel. **Pack up** brings them back. Use **Place outside** for the garden. Removing a handmade piece or undoing its placement also returns it to the backpack.
+
 ## Shape the valley together
 
 Outdoors, open **Actions → Valley book → Shape the valley**. Drag the view to explore and pinch to zoom. **Go to** finds your walker, either building, the mailbox, the kitchen garden or the coast. The little grid disappears when you tap **Done**.
 
 - In **Move**, tap the house, lighthouse, mailbox, vegetable bed, most trees or any piece you've placed. Tap a square or drag to move it. **Find space** previews a nearby clearing. Tap again to try another. Use **Rotate** and **Place here** to confirm. The lighthouse stairs and lookout, porch, letters and plants travel with their buildings or objects. The original island stays in place.
-- **Place** includes 14 designs. Put a bench under a rose arch, plant an apple tree and line a little path with lamps. Leave the editor to sit together on the bench or quilt, make a wish at the duck fountain or pick an apple.
+- **Place** includes 14 everyday designs and 12 handmade designs. Put a bench under a rose arch, plant an apple tree and line a little path with lamps. Leave the editor to sit together on the bench or quilt, make a wish at the duck fountain or pick an apple.
 - Try **Go to → Coast**. Drag **Fill** over the sea to make land. Dig a channel through it with **Water**. Swim through, fish at the edge or paddle in from the river. Fill the gap again to connect the two banks.
 - **Land** raises and lowers the soil one level at a time. **Reset** restores the original height. With **Paths**, brush on grass, sand, dirt or stone. **Original** restores the starting surface. Tap the brush size to switch between 1, 3 and 5 squares across. While brushing, use two fingers or hold **Shift** and drag to pan.
 - **Build** stacks cedar, moss, pebble or rose blocks. Tap again to go higher. **Erase** takes the top block off. Tap **Auto** to lock a height, then use **−** and **+** to work on individual layers. Higher blocks temporarily disappear so you can change the floor under a roof. Tap the layer number to go back to **Auto**.
@@ -231,6 +240,7 @@ The additional graphics and quick room tests use Python Playwright and Chromium.
 - `python tests/camera.py` checks automatic turns at several frame rates, straight travel, reversing direction, manual control and following the bridge railing.
 - `python tests/pond.py` checks the marked path, lily crossing, steering and dismounts, both tails, both channels and camera clearance while riding and swimming under all three bridges. Chromium also tests simultaneous joystick and Hop input. Set `WEBKIT` to run the single-touch and keyboard checks in WebKit.
 - `python tests/valley_editor.py` tests touch gestures, cancellation, placement and undo at phone sizes. `python tests/landmarks.py` relocates both buildings and moves the tower during a climb.
+- `python tests/outings.py` takes the phone controls through a harvest, recipe, table display, outdoor placement and undo, balloon ride and kite. Set `OUTING_VIEWS` to an output folder to save screenshots.
 - `python tests/voxels.py` exercises the new coast, brush sizes, stacking, layer cutaways and erasing on a touch screen. Set `VOXEL_VIEWS` to an output folder to save screenshots. `python tests/shared_valley.py` checks building across a chunk boundary, competing undos and relaunching with two devices against a disposable database.
 - `python tests/garden.py` checks the four outdoor actions, paired seating and the rendering budget for 200 items. Set `GARDEN_VIEWS` to an output folder to render the example garden by day and night. `python tests/grove.py` checks native trees and `python tests/soft_ground.py` checks grades, brush edges and restoration.
 - After `npm run build`, `python tests/shared_valley.py` runs two separate browser profiles against the packed game and in-memory database. It checks private invitations, simultaneous play, editing and reopening the saved valley.

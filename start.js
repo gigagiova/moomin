@@ -81,6 +81,7 @@ if (gameCanvas.getContext("webgl2", { alpha: true, antialias: false })) {
     "server/plan",
     "interiors",
     "garden-art",
+    "outings",
     "lighthouse",
     "christmas",
     "diary",

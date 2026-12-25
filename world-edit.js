@@ -18,6 +18,15 @@ const worldEdit = (() => {
     )
       return;
     const { cells, objects } = next || worldPlan.empty();
+    if (
+      applied &&
+      applied.cells === cells &&
+      applied.objects === objects &&
+      foundations === diary.foundations
+    ) {
+      applied = next;
+      return;
+    }
     const old = applied?.objects;
     const different =
       old !== objects &&
@@ -33,7 +42,7 @@ const worldEdit = (() => {
     applied = next;
     const chartChanged = foundations !== diary.foundations;
     foundations = diary.foundations;
-    softGround.apply(cells, foundations);
+    softGround.apply(cells, foundations, diary.protectedBays);
     const blocksChanged = voxels.apply(cells);
     const reshape = softGround.changed.length > 0;
     // Brushing a path changes the ground material and the meadow cover.
@@ -50,6 +59,7 @@ const worldEdit = (() => {
       if (blocksChanged) life.worldChanged();
     }
     if (blocksChanged) valleyView.invalidate();
+    outings.refresh();
     valleyEditor.refresh();
   }
   function reset() {
@@ -285,6 +295,16 @@ const worldEdit = (() => {
     get,
     receive,
     commit,
+    async trade(trade) {
+      if (busy) throw new Error("Finishing your last change…");
+      const token = generation;
+      busy = true;
+      try {
+        await send({ trade });
+      } finally {
+        if (token === generation) busy = false;
+      }
+    },
     undo,
     preview,
     findSpace,

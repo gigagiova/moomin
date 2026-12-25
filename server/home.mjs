@@ -195,13 +195,17 @@ export async function homeAPI(
       ),
     ]);
     const settings = {};
-    let foundations;
+    let foundations, protectedBays;
     for (const s of decor.results) {
       if (s.name === "shoreSince" || s.name === "atlasSince") continue;
       const value = JSON.parse(s.value);
       if (s.name === "world") {
         try {
           const world = worldPlan.unpack(value);
+          if (b.outings === true)
+            protectedBays =
+              value.protectedBays ??
+              worldPlan.protectedBays(world, notes.results);
           if (b.isles === true)
             foundations = shoreline(value, world, notes.results, decor.results);
           // Only the active board goes over the wire, never the checkpoint.
@@ -219,6 +223,11 @@ export async function homeAPI(
       foundations = shoreline(null, null, notes.results, decor.results);
     return reply({
       ...(foundations && { foundations }),
+      ...(b.outings === true &&
+        foundations && {
+          protectedBays:
+            protectedBays ?? worldPlan.protectedBays(null, notes.results),
+        }),
       decor: settings,
       items: notes.results,
       strokes: lines.results.map((s) => JSON.parse(s.stroke)),
@@ -285,6 +294,17 @@ export async function homeAPI(
       next = worldPlan.pack(worldPlan.merge(prev, b, b.revision));
       // Capture the footprint only once, at the same revision as the edit.
       next.atlas = 1;
+      next.protectedBays =
+        stored?.protectedBays ??
+        worldPlan.protectedBays(
+          prev,
+          (
+            await sql(
+              "SELECT x,z,kind FROM keepsakes WHERE valley=? AND room='' AND kind IN ('note','flowers')",
+              v,
+            ).all()
+          ).results,
+        );
       if (stored?.atlas === 1) next.foundations = stored.foundations;
       else {
         const [notes, dates] = await db.batch([

@@ -141,6 +141,41 @@ with subprocess.Popen(
     assert b.evaluate("JSON.stringify(valleyPlots.state())") == a.evaluate("JSON.stringify(valleyPlots.state())")
     assert not errors, errors
     print("Saved valley, collisions and artwork agree after a full reload.")
+    a.evaluate('worldEdit.trade({action:"gather",item:"apples"})')
+    wait(b, "diary.decor.world?.bag?.items.apples===1")
+    b.evaluate('worldEdit.trade({action:"gather",item:"apples"})')
+    wait(a, "diary.decor.world?.bag?.items.apples===2")
+    a.evaluate('worldEdit.trade({action:"make",item:"cider"})')
+    wait(b, "diary.decor.world?.bag?.items.cider===1")
+    b.evaluate('worldEdit.trade({action:"wrap",item:"cider",from:"Pear",to:"Moss"})')
+    wait(a, "diary.decor.world?.bag?.gifts.length===1")
+    a.evaluate('worldEdit.trade({action:"open",id:diary.decor.world.bag.gifts[0].id})')
+    wait(b, "diary.decor.world?.bag?.items.cider===1")
+    b.evaluate('worldEdit.trade({action:"display",item:"cider",slot:"table"})')
+    wait(a, "diary.decor.world?.bag?.home.table==='cider'")
+    assert not errors, errors
+    print("Both devices gathered, crafted, exchanged a present and set the kitchen table.")
+
+    # Start on the same revision without waiting for the household refresh.
+    a.evaluate('worldEdit.trade({action:"gather",item:"honeycomb"})')
+    b.evaluate('worldEdit.trade({action:"gather",item:"honeycomb"})')
+    for p in (a,b):
+        wait(p, "diary.decor.world?.bag?.items.honeycomb===2")
+    a.evaluate('worldEdit.trade({action:"make",item:"taper"})')
+    duplicate = b.evaluate('worldEdit.trade({action:"make",item:"taper"}).then(()=>false,e=>e.message)')
+    assert duplicate and "enough" in duplicate, duplicate
+    for p in (a,b):
+        wait(p, "diary.decor.world?.bag?.items.taper===1 && !diary.decor.world.bag.items.honeycomb")
+    b.evaluate('worldEdit.trade({action:"display",item:"taper",slot:"mantel"})')
+    wait(a, "diary.decor.world?.bag?.home.mantel==='taper'")
+    for p in (a,b):
+        p.evaluate('life.travel("lounge")')
+        assert p.evaluate("life.model.pieces.fire.children.some(m=>m.name==='Beeswax candle')")
+        p.evaluate('life.travel("kitchen")')
+        assert p.evaluate("life.model.pieces.dining.children.some(m=>m.name==='Fresh apple juice')")
+    assert not errors, errors
+    print("Overlapping harvests combined. The same wax could only be spent once. Both rooms matched.")
+
     a.evaluate('life.goto("harbour");life.row()')
     wait(b, "other?.h?.mode==='row'")
     b.evaluate('life.goto("harbour");life.row()')

@@ -74,6 +74,18 @@ const atlas = (() => {
     [[-54,59],[-60,68],[-77,65],[-83,57],[-89,49]],
     [[-77,-53],[-92,-47],[-104,-42],[-118,-34],[-125,-19],[-127,4]],
     [[-53,-55],[-63,-70],[-75,-77],[-73,-91],[-63,-99]],
+    [[37,-53],[33,-51],[32,-47],[34,-44],[37,-47]],
+    [[79,10],[88,13],[92,20],[98,22],[105,28]],
+    [[109,7],[118,5],[126,2],[125,-9],[116,-14]],
+    [[53,52],[60,47],[62,39],[55,36],[51,41],[50,47]],
+    [[64,52],[69,61],[77,65],[85,62],[94,65],[99,72],[95,80],[88,76],[85,65]],
+    [[-11,49],[-12,61],[-8,71],[-16,78],[-20,86],[-18,101],[-13,110]],
+    [[-61,68],[-61,76],[-68,85],[-79,89],[-89,83],[-102,86],[-95,77],[-91,64],[-86,53]],
+    [[-90,-49],[-83,-58],[-93,-68],[-92,-81],[-93,-87]],
+    [[-128,10],[-116,14],[-118,24],[-109,28],[-99,19],[-93,11]],
+    [[-15,-99],[-8,-116],[3,-126],[14,-125],[24,-118],[29,-106]],
+    [[-42,-101],[-39,-111],[-31,-118],[-24,-118]],
+    [[17,32],[17,39],[12,35]],
     [[21,-12],[26,-12],[30,-10],[31,-14],[31,-19],[33,-24]]
   ];
   function trace(points, closed, step, visit) {
@@ -241,6 +253,38 @@ const atlas = (() => {
     }
     return field;
   }
+  // Feather the new spits into the existing relief. Their maximum grade is
+  // below the half-grid limit on both axes, including the scalloped margins.
+  function extend(field, skip = []) {
+    worldPlan.headlands.forEach(([a, b, r], index) => {
+      if (skip.includes(index)) return;
+      const n = r + 11;
+      for (
+        let j = Math.ceil((b - n - origin) * scale);
+        j <= (b + n - origin) * scale;
+        j++
+      )
+        for (
+          let i = Math.ceil((a - n - origin) * scale);
+          i <= (a + n - origin) * scale;
+          i++
+        ) {
+          const x = origin + i / scale,
+            z = origin + j / scale;
+          const d = hypot(x - a, z - b);
+          if (d > n) continue;
+          const rim =
+            0.47 * sin(0.66 * x + 0.41 * z) +
+            0.27 * cos(0.82 * z - 0.44 * x) +
+            0.58 * sin(0.38 * x - 0.23 * z);
+          const height = 0.108 * (r - d + rim * smooth(d / r));
+          const k = i + j * width;
+          if (!coast.pier(x, z, 1.3))
+            field[k] = max(field[k], min(height, 0.117 * (144 - hypot(x, z))));
+        }
+    });
+    return smoothGrades(field, width - 1, width - 1, 1 / scale);
+  }
   // Reserve only the actual footprints. The same records keep trunks
   // out of doorways, and give older gardens priority over new scenery.
   // prettier-ignore
@@ -304,6 +348,7 @@ const atlas = (() => {
   }
   return {
     shape,
+    extend,
     distance,
     trace,
     trails,

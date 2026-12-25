@@ -69,6 +69,7 @@ const activities = (() => {
   const grid = (variant = "") => node("div", "", "book-grid " + variant);
   const hint = (text) => node("p", text, "book-hint");
   function release() {
+    packPage = null;
     inboxOpen = false;
     studio.dispose();
     if (painting) {
@@ -109,6 +110,8 @@ const activities = (() => {
     close();
   });
   $("#book-close").onclick = close;
+  $("#rucksack").onclick = () => backpack();
+  $("#trail-stop").onclick = () => outing(outings.near());
   $("#open-book").onclick = () => main();
   $("#sea-map").onclick = () => chart(null);
   $("#launch-boat").onclick = () => {
@@ -246,6 +249,7 @@ const activities = (() => {
     hideActions();
     if (dialog.open) close();
     $("#interact").hidden = $("#floor-label").hidden = true;
+    waypoint = null;
     people = [];
     chosen = shown = incoming = null;
     interact.textContent = "";
@@ -258,6 +262,7 @@ const activities = (() => {
   }
   function mail() {
     studio.refreshPhotos(diary.items);
+    syncPack();
     const n = diary.unread();
     unread = n;
     badge();
@@ -297,13 +302,26 @@ const activities = (() => {
     }
     shown = invite ? life.localAction() : option;
     visible($("#launch-boat"), shown?.id === "cast");
-    visible($("#sea-map"), life.mode === "row" || shown?.id === "water");
+    const bearing = pointToOuting();
+    visible(
+      $("#sea-map"),
+      !!bearing || life.mode === "row" || shown?.id === "water",
+    );
+    const stop = $("#trail-stop"),
+      trip = shown?.id === "outing" ? null : outings.nearby();
+    visible(stop, !!trip && !life.mode && !life.invitation);
+    if (trip && stop.textContent !== trip.label) {
+      stop.textContent = trip.label;
+      stop.setAttribute("aria-label", trip.label);
+      stop.dataset.icon = trip.subject.icon;
+    }
     const label = shown?.id === "greet" ? "" : shown?.label || "";
     if (interact.textContent !== label) {
       interact.hidden = !label;
       interact.textContent = label;
       interact.setAttribute("aria-label", label);
-      interact.dataset.icon = marks[shown?.id] || "🌼";
+      interact.dataset.icon =
+        shown?.id === "outing" ? shown.subject.icon : marks[shown?.id] || "🌼";
     }
     const hint = $("#action-hint");
     const caption = invite
@@ -312,7 +330,7 @@ const activities = (() => {
         : invite.label
       : !$("#hop").hidden
         ? "Hop"
-        : shown?.label || "";
+        : bearing || shown?.label || "";
     if (hint.textContent !== caption) hint.textContent = caption;
     visible(hint, caption.length > 0 && caption.length <= 12);
     badge();
@@ -404,6 +422,7 @@ const activities = (() => {
       life.room ? house : go(() => life.goto("house")),
     );
     button(g, "Adventures", "🌼", adventures);
+    button(g, "Our backpack", "🎒", backpack);
     button(g, "Together", "💞", () => together());
     button(
       g,
@@ -973,6 +992,393 @@ const activities = (() => {
       "paper-link",
     );
   }
+  // Book pages share one inventory with the ground editor and the house.
+  // Keep the visible page current when another walker contributes an item.
+  let packPage,
+    latestBag,
+    waypoint,
+    busyPacking = false;
+  // Follow the view even when rowing backwards or rotating the camera.
+  // A pin belongs to this walk and never changes the household's map.
+  function pointToOuting() {
+    if (!waypoint || life.room) return "";
+    if (!waypoint.active) {
+      waypoint = null;
+      return "";
+    }
+    const p = me.root.position,
+      dx = waypoint.x - p.x,
+      dz = waypoint.z - p.z;
+    const distance = hypot(dx, dz);
+    if (
+      distance <= waypoint.reach &&
+      !life.mode &&
+      outings.near() === waypoint
+    ) {
+      notify("You found " + waypoint.name + " ♡");
+      waypoint = null;
+      return "";
+    }
+    const i = Math.round(((Math.atan2(dx, -dz) + yaw) * 4) / PI);
+    return (
+      ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][i & 7] +
+      " " +
+      Math.ceil(distance) +
+      " m"
+    );
+  }
+  function directions(site) {
+    action(
+      "Visit " + site.name,
+      go(() => {
+        waypoint = null;
+        outings.visit(site);
+      }),
+    );
+    action(
+      waypoint === site ? "Remove pin" : "Pin on chart",
+      go(() => {
+        waypoint = waypoint === site ? null : site;
+        if (waypoint)
+          notify(
+            life.room
+              ? "Head outside to follow the arrow."
+              : "Follow the arrow in Actions to " + site.name + ".",
+          );
+      }),
+      "paper-link",
+    );
+  }
+  const stock = () => diary.decor.world?.bag || worldPlan.starter();
+  const goods = { ...worldPlan.supplies, ...worldPlan.crafts };
+  const amount = (k) => stock().items[k] || 0;
+  const slots = { table: "Kitchen table", mantel: "Fireplace mantel" };
+  function syncPack() {
+    const next = diary.decor.world?.bag;
+    if (next === latestBag) return;
+    const before = latestBag;
+    latestBag = next;
+    const present = next?.gifts.find((g) => g.to === nickname);
+    $("#rucksack").textContent = present ? "Backpack · Gift" : "Backpack";
+    $("#rucksack").setAttribute("aria-label", $("#rucksack").textContent);
+    $("#rucksack").dataset.icon = present ? "🎁" : "🎒";
+    if (present && !before?.gifts.some((g) => g.id === present.id))
+      notify("@" + present.from + " left you a present in the backpack.");
+    if (packPage && !busyPacking && dialog.open) {
+      const offset = dialog.querySelector(".book-scroll").scrollTop;
+      packPage();
+      dialog.querySelector(".book-scroll").scrollTop = offset;
+    }
+  }
+  async function trade(op, done) {
+    if (busyPacking) return;
+    const token = page;
+    busyPacking = true;
+    try {
+      await worldEdit.trade(op);
+      if (page !== token) return;
+      valleySounds.chime();
+      done?.();
+    } finally {
+      busyPacking = false;
+    }
+  }
+  function gather(item, done) {
+    return trade({ action: "gather", item }, done);
+  }
+  function iconFor(k, parent, large = false) {
+    const art = node("span", "", "bag-art" + (large ? " large" : ""), parent);
+    art.setAttribute("aria-hidden", "true");
+    art.style.backgroundPosition = valleyEditor.artPosition(k);
+    return art;
+  }
+  function card(g, k, caption, fn) {
+    const b = button(g, goods[k][0], "", fn);
+    b.prepend(iconFor(k, b));
+    if (caption) node("small", caption, "", b);
+    return b;
+  }
+  function ready(k) {
+    return Object.entries(worldPlan.crafts[k][2]).every(
+      ([id, n]) => amount(id) >= n,
+    );
+  }
+  function collection(keys) {
+    const row = grid("bag-items");
+    for (const k of keys) card(row, k, "× " + amount(k), () => detail(k));
+  }
+  function backpack() {
+    open("Our backpack", null);
+    packPage = backpack;
+    const { items, gifts, home } = stock();
+    const tools = grid("bag-tabs");
+    button(tools, "Make", "🧵", () => recipes());
+    button(tools, "Explore", "🧭", guide);
+    if (life.kite)
+      action(
+        "Reel in kite",
+        go(() => life.showKite(false)),
+        "paper-link",
+      );
+    for (const gift of gifts) {
+      const mine = gift.to === nickname;
+      if (!mine && gift.from !== nickname) continue;
+      action(
+        mine
+          ? "🎁  Open gift from @" + gift.from
+          : "Unwrap gift for @" + gift.to,
+        () =>
+          trade({ action: "open", id: gift.id }, () => {
+            detail(gift.item);
+            if (mine) notify("From @" + gift.from + " with love ♡");
+          }),
+        mine ? "primary" : "paper-link",
+      );
+    }
+    const made = Object.keys(items).filter((k) => worldPlan.crafts[k]),
+      raw = Object.keys(items).filter((k) => worldPlan.supplies[k]);
+    if (made.length) {
+      node("h3", "Made together", "bag-title");
+      collection(made);
+    }
+    if (raw.length) {
+      node("h3", "Gathered", "bag-title");
+      collection(raw);
+    }
+    if (!made.length && !raw.length) {
+      const first = outings.closest("apples");
+      node("div", "🧺", "bag-empty");
+      hint(
+        "Share one backpack. Pick apples together and press your first jug of juice.",
+      );
+      if (first)
+        action(
+          "Visit " + first.name,
+          go(() => outings.visit(first)),
+        );
+    }
+    for (const [slot, k] of Object.entries(home)) {
+      action(
+        slots[slot] + " · Pack up " + goods[k][0].toLowerCase(),
+        () => trade({ action: "display", slot, item: null }, backpack),
+        "paper-link",
+      );
+    }
+    hint(
+      diary.shared
+        ? "Everyone in this valley can use what you gather."
+        : "Quick room · Items last until the host leaves.",
+    );
+  }
+  function recipes() {
+    open("Make together", backpack);
+    packPage = recipes;
+    const row = grid("bag-items");
+    const keys = Object.keys(worldPlan.crafts).sort(
+      (a, b) => Number(ready(b)) - Number(ready(a)),
+    );
+    for (const item of keys) {
+      const needs = Object.entries(goods[item][2]);
+      const text = ready(item)
+        ? "Ready to make"
+        : needs
+            .map(
+              ([k, n]) => goods[k][1] + " " + Math.min(amount(k), n) + "/" + n,
+            )
+            .join("  ");
+      card(row, item, text, () => recipe(item)).classList.toggle(
+        "can-make",
+        ready(item),
+      );
+    }
+  }
+  function recipe(item, back = recipes) {
+    const [name, , ingredients] = goods[item];
+    open(name, back);
+    packPage = () => recipe(item, back);
+    iconFor(item, body, true);
+    const row = grid("bag-items");
+    for (const [k, n] of Object.entries(ingredients))
+      card(row, k, amount(k) + " / " + n, () =>
+        locate(k, () => recipe(item, back)),
+      ).classList.toggle("can-make", amount(k) >= n);
+    if (ready(item))
+      action("Make " + name.toLowerCase(), () =>
+        trade({ action: "make", item }, () => detail(item)),
+      );
+    else hint("Tap an ingredient to find it on the map.");
+  }
+  function detail(item) {
+    if (!amount(item)) return backpack();
+    const [name, , , use] = goods[item];
+    open(name, backpack);
+    packPage = () => detail(item);
+    iconFor(item, body, true);
+    hint(amount(item) + " in our backpack");
+    if (worldPlan.crafts[item]) {
+      if (use === "fly" && !life.room && !life.mode)
+        action(
+          life.kite ? "Reel in kite" : "Fly the kite",
+          go(() => life.showKite(!life.kite)),
+        );
+      if (use === "food" && !life.mode)
+        action("Enjoy a serving", () =>
+          trade(
+            { action: "eat", item },
+            go(() => life.act("eat", 3)),
+          ),
+        );
+      const row = grid("bag-tabs");
+      if (worldPlan.tableware.includes(item)) {
+        for (const [slot, label] of Object.entries(slots)) {
+          if (stock().home[slot] === item) continue;
+          button(row, label, slot === "table" ? "🍽️" : "🔥", () =>
+            trade(
+              { action: "display", slot, item },
+              go(() => {
+                life.travel(slot === "table" ? "kitchen" : "lounge");
+                notify("Placed on the " + label.toLowerCase() + ".");
+              }),
+            ),
+          );
+        }
+      }
+      if (!life.room && !life.mode)
+        button(
+          row,
+          "Place outside",
+          "🌿",
+          go(() => valleyEditor.placeCraft(item)),
+        );
+      else hint("Step outside to place this in the valley.");
+    } else {
+      action("Find more", () => locate(item, () => detail(item)));
+    }
+    const friends = life.nearbyFriends();
+    for (const g of friends)
+      action(
+        "🎁  Give to @" + g.name,
+        () => {
+          if (!life.nearbyFriends().includes(g))
+            throw Error("Move close to your friend first.");
+          return trade(
+            { action: "wrap", item, to: g.name, from: nickname },
+            () => {
+              backpack();
+              notify("Wrapped for @" + g.name + " ♡");
+            },
+          );
+        },
+        "paper-link",
+      );
+    if (!friends.length) hint("Stand near a friend to wrap one as a gift.");
+    if (worldPlan.supplies[item]) {
+      node("h3", "Make with this", "bag-title");
+      const row = grid("bag-items");
+      for (const [k, [, , needs]] of Object.entries(worldPlan.crafts))
+        if (needs[item]) card(row, k, "", () => recipe(k, () => detail(item)));
+    }
+  }
+  function locate(item, back) {
+    open(goods[item][0], back);
+    const site =
+      item === "fish"
+        ? outings.stops.find((s) => s.id === "pier" && s.active)
+        : outings.closest(item);
+    if (!site) return hint("Look for water and use Go fishing on the bank.");
+    const map = node("canvas", "", "island-chart");
+    drawIslandChart(map, site);
+    hint(
+      (item === "fish" ? "Cast near the shore at " : "Follow the heart to ") +
+        site.name +
+        ".",
+    );
+    directions(site);
+  }
+  function guide() {
+    open("Island outings", backpack);
+    const map = node("canvas", "", "island-chart");
+    drawIslandChart(map);
+    hint(
+      "Choose a stop to visit or pin on your chart. Daisies mark supplies along the way.",
+    );
+    const row = grid("bag-tabs");
+    for (const site of outings.stops)
+      if (site.active)
+        button(row, site.name, site.icon, () => destination(site));
+  }
+  function destination(site) {
+    open(site.name, guide);
+    const map = node("canvas", "", "island-chart");
+    drawIslandChart(map, site);
+    hint(site.story);
+    directions(site);
+    hint(site.items.map((k) => goods[k][1] + " " + goods[k][0]).join("  ·  "));
+  }
+  function outing(site, picked) {
+    if (!site || outings.near() !== site) return backpack();
+    open(site.name, backpack);
+    packPage = () => outing(site);
+    if (site.story) hint(site.story);
+    if (site.id === "basket")
+      action(
+        "Ride a balloon",
+        go(() => life.fly(true)),
+      );
+    if (["picnic", "tea"].includes(site.id))
+      action(
+        "Spread a picnic",
+        go(() => life.act("picnic")),
+      );
+    if (site.id === "lighthouse") action("Look at the stars", sky);
+    if (site.id === "pier")
+      action(
+        "Cast a line",
+        go(() => {
+          if (!life.nearWater()) life.goto("harbour");
+          life.fish();
+        }),
+      );
+    if (site.id === "tent" && amount("kite"))
+      action(
+        "Fly the kite",
+        go(() => life.showKite(true)),
+      );
+    const row = grid("bag-items");
+    for (const item of site.items) {
+      const b = button(
+        row,
+        outings.labels[item],
+        "",
+        async () => {
+          if (outings.near() !== site) throw Error("Step close again.");
+          return gather(item, () => {
+            life.act("wave", 1.3);
+            if (item === "apples") gardenArt.pick(site.x, site.z);
+            else gardenArt.wish(me.root.position.x, me.root.position.z);
+            outing(site, item);
+          });
+        },
+        "can-make",
+      );
+      b.prepend(iconFor(item, b));
+      const count = node("small", amount(item) + " in backpack", "", b);
+      count.setAttribute("aria-live", "polite");
+      if (item === picked) b.classList.add("gathered");
+    }
+    const local = site.recipes.length
+      ? site.recipes
+      : Object.keys(worldPlan.crafts).filter((k) => goods[k][2][site.items[0]]);
+    if (local.length) {
+      node("h3", "Make here", "bag-title");
+      const g = grid("bag-items");
+      for (const k of local)
+        card(g, k, ready(k) ? "Ready to make" : "Recipe", () =>
+          recipe(k, () => outing(site)),
+        );
+    }
+    action("Open backpack", backpack, "paper-link");
+  }
   function chart(back) {
     open("Island chart", back);
     const map = node("canvas", "", "island-chart");
@@ -981,7 +1387,20 @@ const activities = (() => {
       "aria-label",
       "North is up. The pink arrow points where you are looking. Gold rings mark the boat landings.",
     );
-    drawIslandChart(map);
+    drawIslandChart(map, waypoint);
+    if (waypoint) {
+      hint(
+        "The heart marks " + waypoint.name + ". Follow the arrow in Actions.",
+      );
+      action(
+        "Remove pin",
+        () => {
+          waypoint = null;
+          chart(null);
+        },
+        "paper-link",
+      );
+    }
     hint(
       "The pink arrow shows your view. Look for gold rings to find a landing. You can also step ashore on any beach.",
     );
@@ -992,12 +1411,14 @@ const activities = (() => {
         go(() => life.row()),
       );
     else action("Return to the walk", close);
+    action("Island outings", guide, "paper-link");
   }
   function adventures() {
     open("Out for a walk");
     const g = grid("tiles");
     const jump = (title, icon, run) => button(g, title, icon, go(run));
     jump("Harbour", "⚓", () => life.goto("harbour"));
+    button(g, "Island outings", "🧭", guide);
     jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
       life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),
     );
@@ -1121,6 +1542,7 @@ const activities = (() => {
         valleySounds.chime();
         notify("Served on the kitchen table.");
       });
+    button(g, "Make together", "🥧", recipes);
     button(g, "Leave a note", "📝", () => compose("note", "Kitchen table"));
     if (diary.decor.meal)
       action("Enjoy the " + diary.decor.meal, async () => {
@@ -1160,6 +1582,9 @@ const activities = (() => {
   }
   return {
     main,
+    outing,
+    gather,
+    backpack,
     hideActions,
     tapAlbum,
     choosePhoto,

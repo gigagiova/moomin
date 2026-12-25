@@ -333,6 +333,100 @@ function buildKeepsake(kind) {
     oval(ruby, x, y, z + 0.08 * r, r * 0.29, r * 0.27, r * 0.24);
   }
 
+  if (kind === "balloon") {
+    // Each stitched gore bulges between cords. Keep the centre open from
+    // above so a passenger remains visible when the camera pitches down.
+    lathe(
+      wood,
+      0,
+      0,
+      0,
+      [
+        [0, -0.076],
+        [0.44, -0.076],
+        [0.48, 0.06],
+        [0.55, 0.44],
+        [0.54, 0.48],
+        [0.496, 0.48],
+        [0.46, 0.11],
+        [0, 0.105],
+      ],
+      0.87,
+      20,
+    );
+    for (let i = 0; i < 7; i++)
+      ring(
+        i === 6 ? pine : i % 2 ? apricot : crust,
+        0,
+        0.048 + 0.067 * i,
+        0,
+        0.48 + 0.012 * i,
+        0.418 + 0.01 * i,
+        0.032,
+      );
+    for (const s of sides)
+      for (const d of sides) {
+        cord(espresso, 0.012, [
+          [s * 0.391, 0.413, d * 0.31],
+          [s * 0.593, 1.56, d * 0.452],
+          [s * 0.654, 2.24, d * 0.587],
+        ]);
+        oval(cream, s * 0.395, 0.253, d * 0.318, 0.078, 0.115, 0.076);
+      }
+    for (let i = 0; i < 12; i++) {
+      surface([cherry, cream, apricot, cream][i % 4], 6, 17, (u, v) => {
+        const a = (tau * (u + i)) / 12,
+          arc = v * PI;
+        const r =
+          (0.368 * (1 - v) +
+            1.135 * pow(Math.max(0, sin(arc)), 0.85) * (0.685 + 0.427 * v)) *
+          (1 + 0.051 * sin(u * PI));
+        return [r * sin(a), 1.857 + 2.895 * v, r * cos(a)];
+      });
+      const a = (i * tau) / 12;
+      oval(brass, 0.97 * sin(a), 2.49, 0.97 * cos(a), 0.067);
+    }
+    ring(pine, 0, 1.884, 0, 0.378, 0.378, 0.048);
+    oval(brass, 0, 4.737, 0, 0.168, 0.072, 0.168);
+    bake((m, t, v) => {
+      m.rotation.z = 0.034 * sin(t * 1.63);
+      m.rotation.x = -v * 0.034;
+    });
+  }
+  if (kind === "kite") {
+    // The string stays pinned to its handle as the kite banks overhead.
+    const tip = [0.77, 2.4, -0.085];
+    cord(cream, 0.009, [[0.274, 0.536, 0], [0.459, 1.082, -0.036], tip], 14);
+    for (const s of sides)
+      for (const d of sides) {
+        surface(s * d > 0 ? cherry : butter, 5, 4, (u, v) => [
+          tip[0] + s * (1 - v) * u * 0.37,
+          tip[1] + (d === 1 ? 0.43 : -0.63) * v,
+          tip[2] + 0.075 * sin(u * PI) * (1 - v),
+        ]);
+      }
+    cord(pine, 0.013, [
+      [0.397, 2.4, -0.073],
+      [1.143, 2.4, -0.073],
+    ]);
+    cord(cream, 0.016, [
+      [0.77, 1.77, -0.085],
+      [0.89, 1.56, -0.075],
+      [0.75, 1.34, -0.099],
+      [0.97, 1.14, -0.081],
+    ]);
+    for (const p of [
+      [0.89, 1.56, -0.075],
+      [0.75, 1.34, -0.099],
+      [0.97, 1.14, -0.081],
+    ])
+      bow(...p, 0.083);
+    daisy(cream, 0.77, 2.4, -0.002, 0.126);
+    bake((m, t, v) => {
+      m.rotation.z = (0.041 + v * 0.037) * sin(t * 2.35);
+      m.rotation.y = 0.183 * sin(t * 1.3);
+    });
+  }
   if (kind === "seed") {
     // Handle pivot lets the silk respond to gusts without leaving the hand.
     const stem = [

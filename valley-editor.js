@@ -59,7 +59,7 @@ const valleyEditor = (() => {
   const materials = ["Original", "Grass", "Sand", "Path", "Stone"];
   // Baked with tests/render_catalog.py. Unlisted designs keep their icon.
   const thumbnails =
-    "bench arbor fence lantern daisies tulips mushroom apple fir hydrangea fountain birdhouse picnic stepping house lighthouse post garden".split(
+    "bench arbor fence lantern daisies tulips mushroom apple fir hydrangea fountain birdhouse picnic stepping pie cider posy taper bluepot pinkpot beacon loveseat kite snowfriend supper tart house lighthouse post garden apples honeycomb blooms clay shells wood silk fish snow berries".split(
       " ",
     );
   let atlas;
@@ -233,6 +233,16 @@ const valleyEditor = (() => {
     controls();
     refresh();
   }
+  function placeCraft(kind) {
+    if (!valleyPlots.state().bag?.items[kind] || life.room || life.mode) return;
+    open();
+    mode = "place";
+    const p = valleyView.centre;
+    selection = { kind, x: Math.round(p.x), z: Math.round(p.z), turn: 0 };
+    controls();
+    findSpace();
+    refresh();
+  }
   function close() {
     if (!active()) return;
     ++session;
@@ -354,11 +364,17 @@ const valleyEditor = (() => {
         item.icon || "🌼",
         "ve-cream",
       );
+      if (item.crafted && !valleyPlots.state().bag?.items[kind]) {
+        b.disabled = true;
+        b.title = "Make this in your backpack first";
+      }
       thumbnail(b, kind);
-      element(b, "small", "", item.w + " × " + item.d).setAttribute(
-        "aria-hidden",
-        "true",
-      );
+      element(
+        b,
+        "small",
+        "",
+        b.disabled ? "Craft first" : item.w + " × " + item.d,
+      ).setAttribute("aria-hidden", "true");
     }
   }
   function choose(key) {
@@ -826,6 +842,9 @@ const valleyEditor = (() => {
     });
   return {
     open,
+    placeCraft,
+    artPosition: (kind) =>
+      (100 * thumbnails.indexOf(kind)) / (thumbnails.length - 1) + "% center",
     close,
     reset: close,
     refresh,

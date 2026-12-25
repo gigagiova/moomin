@@ -967,3 +967,158 @@ test("quick-room snapshots are checked and a slow home refresh cannot roll back 
   await assert.rejects(leaving, /left this walk/);
   assert.equal(book.decor.world, undefined);
 });
+
+test("new headlands leave old shoreline edits, outdoor flowers and builds undisturbed", async () => {
+  const { request, env, id, a, b } = await pair();
+  const board = {
+    revision: 4,
+    cells: { "62,39": [0, 0, -1] },
+    objects: { p1111111111111111: { kind: "lantern", x: 89, z: 15, turn: 1 } },
+  };
+  await env.DB.prepare(
+    "INSERT INTO home_decor(valley,name,value) VALUES(?,'world',?)",
+  )
+    .bind(
+      id,
+      JSON.stringify({ ...worldPlan.pack(board), atlas: 1, foundations: [] }),
+    )
+    .run();
+  const flower = {
+    id,
+    room: "",
+    kind: "flowers",
+    anchor: "Sea",
+    text: "A daisy",
+    author: "Moss",
+    x: 38,
+    z: -49,
+  };
+  const { id: pin } = await request(a, "write", flower);
+  const get = { id, isles: true, outings: true, worldFormat: 2 };
+  const read = await request(b, "home", get);
+  const expected = worldPlan.protectedBays(board, [flower]);
+  assert.deepEqual(read.protectedBays, expected);
+  for (const [x, z] of [
+    [62, 39.5],
+    [89, 15],
+    [39, -49],
+  ]) {
+    assert.ok(
+      expected.some(
+        (i) =>
+          worldPlan.headlands[i][0] === x && worldPlan.headlands[i][1] === z,
+      ),
+    );
+  }
+  assert.ok(expected.length < worldPlan.headlands.length / 2);
+  await request(b, "world", {
+    ...get,
+    revision: 4,
+    protectedBays: [],
+    trade: { action: "gather", item: "wood" },
+  });
+  await request(a, "world", {
+    ...get,
+    revision: 5,
+    cells: { "-92,-81": [0, 4] },
+  });
+  const after = await request(a, "home", get);
+  assert.deepEqual(after.protectedBays, expected);
+  const saved = worldPlan.unpack(after.decor.world);
+  assert.deepEqual(saved.cells["62,39"], [0, 0, -1]);
+  assert.deepEqual(saved.objects, board.objects);
+  assert.deepEqual(saved.bag.items, { wood: 1 });
+  assert.ok(after.items.some((s) => s.id === pin));
+});
+
+test("the shared backpack spends ingredients once across devices, gifts and displays", async () => {
+  const { request, a, b, id } = await pair();
+  const change = (device, revision, trade, status = 200) =>
+    request(device, "world", { id, revision, trade, worldFormat: 2 }, status);
+  const read = async () =>
+    worldPlan.unpack(
+      (
+        await request(a, "home", {
+          id,
+          isles: true,
+          worldFormat: 2,
+          outings: true,
+        })
+      ).decor.world,
+    );
+  await change(b, 0, { action: "gather", item: "pie" }, 400);
+  await change(a, 0, { action: "gather", item: "apples" });
+  await change(b, 1, { action: "gather", item: "apples" });
+  await change(a, 2, { action: "make", item: "pie" }, 400);
+  await change(b, 2, { action: "gather", item: "honeycomb" });
+  await change(a, 3, { action: "make", item: "pie" });
+  await change(b, 3, { action: "make", item: "pie" }, 409);
+  assert.deepEqual((await read()).bag.items, { pie: 1 });
+  await change(a, 4, {
+    action: "wrap",
+    item: "pie",
+    from: "Birch",
+    to: "Pine",
+  });
+  const gift = (await read()).bag.gifts[0];
+  assert.equal(gift.to, "Pine");
+  await change(a, 5, { action: "eat", item: "pie" }, 400);
+  await change(b, 5, { action: "open", id: gift.id });
+  await change(b, 6, { action: "open", id: gift.id }, 400);
+  await change(b, 6, { action: "display", item: "pie", slot: "table" });
+  assert.deepEqual((await read()).bag.home, { table: "pie" });
+  await change(a, 7, { action: "display", slot: "table", item: null });
+  const place = {
+    id,
+    revision: 8,
+    worldFormat: 2,
+    objects: { p1111111111111111: { kind: "pie", x: 4, z: 15, turn: 0 } },
+  };
+  await request(a, "world", place);
+  const world = await read();
+  assert.deepEqual(world.bag.items, {});
+  await request(
+    a,
+    "world",
+    {
+      ...place,
+      revision: 9,
+      objects: { p2222222222222222: place.objects.p1111111111111111 },
+    },
+    400,
+  );
+  await request(b, "world", {
+    ...place,
+    revision: 9,
+    objects: { p1111111111111111: null },
+  });
+  assert.deepEqual((await read()).bag.items, { pie: 1 });
+  assert.equal(
+    worldPlan.valid({ ...world, bag: { ...world.bag, items: { pie: -1 } } }),
+    false,
+  );
+});
+
+test("handmade pieces survive packing, consuming and moving without duplication", () => {
+  for (const [item, [, , ingredients]] of Object.entries(worldPlan.crafts)) {
+    let board = worldPlan.empty();
+    for (const [key, n] of Object.entries(ingredients))
+      for (let i = 0; i < n; i++)
+        board = worldPlan.merge(board, {
+          trade: { action: "gather", item: key },
+        });
+    const made = worldPlan.merge(board, { trade: { action: "make", item } });
+    const piece = { kind: item, x: 2, z: 23, turn: 1 };
+    const saved = worldPlan.merge(made, {
+      objects: { p1111111111111111: piece },
+    });
+    const shifted = worldPlan.merge(worldPlan.unpack(worldPlan.pack(saved)), {
+      objects: { p1111111111111111: { ...piece, turn: 2 } },
+    });
+    assert.deepEqual(shifted.bag.items, {});
+    assert.deepEqual(
+      worldPlan.merge(shifted, { objects: { p1111111111111111: null } }).bag,
+      made.bag,
+    );
+  }
+});
