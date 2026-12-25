@@ -39,6 +39,7 @@ function obstacleIndex(list) {
     cells.get(Math.floor(x / size) + 1024 * Math.floor(z / size)) || empty;
 }
 let tallAt, lowAt;
+nativeGrove.apply({}, {});
 valleyPlots.rebuild({});
 function indexValley() {
   tallAt = obstacleIndex(obstacles);

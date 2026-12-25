@@ -341,6 +341,9 @@ const life = (() => {
   }
   function startTrip(walk) {
     reset();
+    const pier = coast.piers[0];
+    place(pier.x, pier.z);
+    faceSea(pier);
     session = true;
     version++;
     activities.reset();
@@ -496,7 +499,11 @@ const life = (() => {
         s >= top ? top + ((s - top + lap - 1) % lap) : s < 1 ? s + 1 : s - 1,
       );
     } else if (there) warp(d.x + 0.85, d.z);
-    else if (d.h?.mode === "row" || d.h?.mode === "fly") warp(d.x + 1.1, d.z);
+    else if (d.h?.mode === "row") {
+      warp(d.x, d.z);
+      row();
+      me.root.rotation.y = yaw = d.r;
+    } else if (d.h?.mode === "fly") warp(d.x + 1.1, d.z);
     else return false;
     return true;
   }
@@ -774,6 +781,12 @@ const life = (() => {
       place(here().x, here().z);
     }
     if (room || mode || sittingOutside === saunaSite) return;
+    // A pre-existing build here takes precedence over the new landing.
+    const arrival = coast.piers[0];
+    if (!arrival.active && arrival.x === here().x && arrival.z === here().z) {
+      goto("harbour");
+      return;
+    }
     if (sittingOutside) {
       if (
         valleyPlots.same(sittingOutside.p, valleyPlots.get(sittingOutside.id))
@@ -888,18 +901,27 @@ const life = (() => {
     $("#hop").hidden = true;
     notify("Steer through the air. Choose Land over an open spot.");
   }
+  function faceSea(pier) {
+    yaw = me.root.rotation.y = pier.yaw;
+    pitch = 0.245;
+    zoom = previousDistance = 4.85;
+  }
   function row() {
     const p = here();
+    const pier = coast.pier(p.x, p.z);
     for (let i = 0; i < 260; i++) {
       const r = i === 0 ? 0 : Math.sqrt(i) * 0.27,
         a = 2.4 * i;
-      const x = p.x + sin(a) * r,
-        z = p.z + cos(a) * r;
-      if (openWater(x, z)) {
+      const { x, z } = (i === 0 && pier?.boat) || {
+        x: p.x + sin(a) * r,
+        z: p.z + cos(a) * r,
+      };
+      if (openWater(x, z) && roomToStand(x, z, 1.9)) {
         act("row");
         mode = "row";
         me.water = swimming.make();
         p.set(x, 0.2, z);
+        if (pier) faceSea(pier);
         $("#hop").hidden = true;
         return;
       }
@@ -908,10 +930,33 @@ const life = (() => {
   }
   function openWater(x, z) {
     return (
+      !coast.pier(x, z, 0.46) &&
       valid(x, z, true, -1) &&
       ground(x, z) < -0.045 &&
       !pond.pads.some((q) => hypot(q.x - x, q.z - z) < q.r + 0.42)
     );
+  }
+  function disembark() {
+    const { x, z } = here();
+    mode = "";
+    stop();
+    // Step off over the gunwale if a dry landing is within reach. Out at
+    // sea you can still slip into the water and swim as before.
+    for (let i = 1; i <= 9; i++)
+      for (let j = 0; j < 20; j++) {
+        const a = yaw + (j * tau) / 20;
+        const u = x - 0.3 * i * sin(a),
+          v = z - 0.3 * i * cos(a);
+        if (
+          terrainFloor(u, v) > 0.09 &&
+          valid(u, v, false, 0) &&
+          floor(u, v) < 0.85
+        ) {
+          place(u, v);
+          return;
+        }
+      }
+    place(x, z, true);
   }
   function fish() {
     const p = here();
@@ -998,8 +1043,9 @@ const life = (() => {
     if (mode === "fly" || mode === "row") {
       const speed = move.length(),
         flying = mode === "fly";
-      const dx = move.x * dt * (flying ? 3 : 0.82),
-        dz = move.z * dt * (flying ? 3 : 0.82);
+      const stride = dt * (flying ? 3 : 1.75);
+      const dx = move.x * stride,
+        dz = move.z * stride;
       steering(move, dt);
       if (flying) {
         if (
@@ -1560,7 +1606,8 @@ const life = (() => {
       if (animal) consider("feed", animal, 2.42, animal);
     }
     if (option) return option;
-    if (!room && p.y === 0 && !me.water.pad) return action("water");
+    if (!room && !me.water.pad && (p.y === 0 || coast.pier(p.x, p.z)))
+      return action("water");
     if (!room && !me.water.hop && nearWater()) return action("cast");
     for (const g of guests.values())
       if (eligible(g) && inReach(g)) consider("greet", g.state, 1.45, g);
@@ -1578,7 +1625,7 @@ const life = (() => {
       }
   }
   function nearWater() {
-    return !!fishingSpot(here());
+    return (!room && !!coast.pier(here().x, here().z)) || !!fishingSpot(here());
   }
   function use(choice = contextAction) {
     if (!choice) return;
@@ -1691,10 +1738,7 @@ const life = (() => {
         landing = true;
         return;
       case "beach":
-        mode = "";
-        stop();
-        place(here().x, here().z, true);
-        return;
+        return disembark();
       case "water":
         return row();
       case "cast":
@@ -1793,6 +1837,7 @@ const life = (() => {
       garden,
       porch,
       water: { x: 4.15, z: 14.5 },
+      harbour: coast.piers.find((p) => p.active) || porch,
       animal: { x: 1.75, z: 11.2 },
     }[name];
     if (!pt) return;
@@ -1800,7 +1845,10 @@ const life = (() => {
       const approach = landmarks.local(pt, 0, name === "garden" ? 1.2 : 1);
       travel("", approach.x, approach.z);
       yaw = me.root.rotation.y = (pt.turn * PI) / 2;
-    } else travel("", pt.x, pt.z);
+    } else {
+      travel("", pt.x, pt.z);
+      if (name === "harbour" && pt.active) faceSea(pt);
+    }
   }
 
   return {
@@ -1809,6 +1857,7 @@ const life = (() => {
     worldChanged,
     reset,
     step,
+    openWater,
     move,
     packet,
     validPacket,

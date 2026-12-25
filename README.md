@@ -2,7 +2,7 @@
 
 [**Play Moomin space online**](https://moomin-space.orange-sole-6240.chatgpt.site/)
 
-A shared 3D walk with friends. Pick Moominpappa in his top hat or Moominmamma in her pink princess dress. Walk west from the starting point to find two more bridges. Follow the outer trail through cherry groves and golden woods, or head north past the cottage for a view of the lighthouse. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
+Explore a shared archipelago with friends. Pick Moominpappa in his top hat or Moominmamma in her pink princess dress. Row from Bluebell Harbour to the lighthouse, follow the river under three bridges, or build a new island together. A day lasts 30 minutes. At dusk, the fireflies and lanterns come out.
 
 ![Choose a character and enter a room in Moomin space](views/entry.png)
 
@@ -24,6 +24,14 @@ On iPhone, leave **Open as Web App** on if Safari shows that option. The game fi
 Keep the first player’s game open during the walk. When the host leaves, the current walk ends. Any member can start the next one. After a sudden disconnect, allow about a minute for the host to time out.
 
 The list belongs to that browser or app installation. A random key is saved on the device. Usernames are display labels and can be shared by multiple players. Changing a username does not change memberships. Clearing app data can remove your access, so use the valley menu to leave or delete a valley first. Members need a new invite on a replacement device. Only the original creator can delete a valley or invite a new member.
+
+## Exploring the islands
+
+Start at Bluebell Harbour, facing the lighthouse. Tap **Actions → Row a boat** and steer with the stick or your walking keys. You can row together in separate skiffs. Head straight ahead between the two islands for the lighthouse. Bear left to find the village and its three river crossings. There are five wooden landings and you can also pull up on the beaches.
+
+Open **Actions → Island chart** at the pier or on the water. North is up. The pink arrow shows your view, gold rings mark landings and purple dots show friends outdoors. The chart follows player-made islands and canals. **Leave boat** steps onto a nearby shore or puts you in the water to swim. Near the beach you can row again. **Valley book → Adventures → Harbour** returns you to a landing.
+
+The whole archipelago shares one editable grid. Older valleys keep the original land or water beneath their work. If an existing build occupies a new landing, that landing stays out of the way. Your house, lighthouse, furniture, photos and letters stay in the same valley.
 
 ## The valley book
 
@@ -108,7 +116,7 @@ Each username still follows its character. Turn to face a friend and their voice
 
 ## Ride a lily pad
 
-Follow the green arrow with the pink lily to the right of the starting path. The fork leads down to the pond. Tap a giant leaf, tap **Actions → Hop** or press **Space** to jump aboard. The menu stays open for repeated hops. The path on the far bank continues to the coast.
+From the harbour, head west to the pond below the village bridge. You can also choose **Valley book → Adventures → Back to the trail** and follow the green arrow with the pink lily. Tap a giant leaf, tap **Actions → Hop** or press **Space** to jump aboard. The menu stays open for repeated hops. The path on the far bank continues to the coast.
 
 **Drag the right-hand flower or use WASD to steer the whole leaf.** Push farther or hold Shift to go faster. Let go to coast to a stop. A friend can hop onto the same leaf and steer too. If you both steer, the leaf follows your combined direction. Leaves stay where you park them for the duration of the room.
 
@@ -180,6 +188,7 @@ For the optional hosted lobby, use Node 24, run `npm ci`, then `npm test` or `np
 
 - `home.js` loads and saves the device profile and handles installation. `manifest.webmanifest` launches the lobby. `service-worker.js` offers a retry page when the network is down.
 - `start.js` checks WebGL 2 availability before loading the game. `world.js` creates the renderer, shared textures and lights. If the frame rate stays low, the game reduces the drawing resolution and restores it when there is enough headroom.
+- `coast.js` shapes the archipelago on the original half-unit terrain grid. `harbour.js` builds the five landings and draws the island chart on demand. On the first world edit, `server/home.mjs` records which parts of the old terrain need to stay beneath existing work in the same revision as the edit.
 - `terrain.js` shapes the hills, paths and riverbanks. `stones.js` places rocks along the coast. `lighthouse.js` builds the lighthouse stairs and gallery on the same island the outdoor camera sees. `weather.js` draws the sky, drifting pollen and reflections on the water.
 - `pond.js` draws the lilies, shallows and wake rings. `swimming.js` handles jumps, landings and tail propulsion. `lilies.js` combines rider steering on the room host and moves leaves around banks and piers. The host shares positions with new arrivals and sends changes with normal movement updates.
 - `village.js` builds the cottage, three bridges, windmills and lighthouse. `christmas.js` decorates the crossings and house using the same geometry tools as the furniture. No seasonal data is written to the valley.

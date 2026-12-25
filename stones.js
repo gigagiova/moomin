@@ -85,9 +85,11 @@ function boulder(x, y, z, r, h = 0.55 + rand() * 0.28) {
   // through the three arches. Leave the meandering swim route open too.
   if (
     // Keep broad landing lanes open on both shores of the crossing.
+    coast.pier(x, z, 1.8 + r) ||
+    (softGround.natural(x, z) < 0.04 && softGround.heritage(x, z) > 0) ||
     beaconPath(x, z) < 2.1 + 1.33 * r ||
     icePond.covers(x, z, 1.6 + r) ||
-    saunaSite.covers(x,z,0.9+r) ||
+    saunaSite.covers(x, z, 0.9 + r) ||
     (x > 15 &&
       x < 26 &&
       x > shore(z) - 4 &&

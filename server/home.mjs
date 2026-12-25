@@ -116,6 +116,37 @@ function bookData({ revision, pages }) {
   }
   return book;
 }
+// Keep the original bed under existing work. One integer encodes the
+// square (two bytes) and the radius to protect. Never take this from a
+// client patch. In particular a new build mustn't revive the old terrain.
+function originalGround(board, items, cutoff = Infinity) {
+  const places = new Set();
+  function keep(x, z, radius) {
+    places.add(
+      Math.round(x) + 128 + (Math.round(z) + 128) * 256 + radius * 65536,
+    );
+  }
+  if (board) {
+    for (const id of Object.keys(board.cells)) {
+      const [x, z] = id.split(",").map(Number);
+      keep(x, z, board.cells[id][0] ? 6 : 4);
+    }
+    for (const { kind, x, z } of Object.values(board.objects)) {
+      if (kind !== "stump")
+        keep(x, z, kind === "house" ? 10 : kind === "lighthouse" ? 7 : 3);
+    }
+  }
+  for (const item of items) {
+    if (
+      !item.room &&
+      ["note", "flowers"].includes(item.kind) &&
+      item.created < cutoff
+    )
+      keep(item.x, item.z, 3);
+  }
+  return [...places].sort((a, b) => a - b);
+}
+
 export async function homeAPI(
   action,
   b,
@@ -144,11 +175,17 @@ export async function homeAPI(
       ),
     ]);
     const settings = {};
+    let foundations;
+    const cutoff = decor.results.find((s) => s.name === "shoreSince")?.value;
     for (const s of decor.results) {
+      if (s.name === "shoreSince") continue;
       const value = JSON.parse(s.value);
       if (s.name === "world") {
         try {
           const world = worldPlan.unpack(value);
+          if (b.isles === true)
+            foundations =
+              value.foundations ?? originalGround(world, notes.results, cutoff);
           // Only the active board goes over the wire, never the checkpoint.
           settings.world =
             b.worldFormat === worldPlan.format ? worldPlan.pack(world) : world;
@@ -160,7 +197,10 @@ export async function homeAPI(
           s.name === "plan.lounge" ? roomPlan.complete("lounge", value) : value;
       }
     }
+    if (b.isles === true && b.worldRevision === undefined && !settings.world)
+      foundations = originalGround(null, notes.results, cutoff);
     return reply({
+      ...(foundations && { foundations }),
       decor: settings,
       items: notes.results,
       strokes: lines.results.map((s) => JSON.parse(s.stroke)),
@@ -225,6 +265,20 @@ export async function homeAPI(
       )
         return fail("Reopen the game before editing these blocks.", 409);
       next = worldPlan.pack(worldPlan.merge(prev, b, b.revision));
+      // Capture the footprint only once, at the same revision as the edit.
+      next.foundations =
+        stored?.foundations ??
+        originalGround(
+          prev,
+          (
+            await sql(
+              `SELECT x,z,kind,created FROM keepsakes WHERE valley=? AND room='' AND kind IN ('note','flowers')
+         AND created < COALESCE((SELECT CAST(value AS INTEGER) FROM home_decor WHERE valley=? AND name='shoreSince'),9223372036854775807)`,
+              v,
+              v,
+            ).all()
+          ).results,
+        );
       // The first successful edit atomically checkpoints the last flat
       // board. No batch rewrite, and no separate backup write to race.
       if (stored) next.legacy = stored.format ? stored.legacy : stored;
@@ -379,6 +433,14 @@ export async function homeAPI(
     )
       return fail("Use a smaller JPEG photo.");
     const id = random();
+    // Mark the first outdoor keepsake written after the change. A new
+    // flower on a new island should never bring back the old seabed.
+    if (!room && (kind === "flowers" || kind === "note"))
+      await sql(
+        "INSERT OR IGNORE INTO home_decor(valley,name,value) VALUES(?,'shoreSince',?)",
+        v,
+        JSON.stringify(now),
+      ).run();
     const key = photo && bucket ? photoKey(v, id) : null;
     if (key) {
       let bytes;

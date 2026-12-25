@@ -141,5 +141,17 @@ with subprocess.Popen(
     assert b.evaluate("JSON.stringify(valleyPlots.state())") == a.evaluate("JSON.stringify(valleyPlots.state())")
     assert not errors, errors
     print("Saved valley, collisions and artwork agree after a full reload.")
+    a.evaluate('life.goto("harbour");life.row()')
+    wait(b, "other?.h?.mode==='row'")
+    b.evaluate('life.goto("harbour");life.row()')
+    wait(a, "other?.h?.mode==='row'")
+    for p in (a,b):
+        assert p.evaluate("hypot(other.x-me.root.position.x,other.z-me.root.position.z)>1.8")
+        p.evaluate("keys.add('KeyW')")
+    for p in (a,b):
+        wait(p, "me.root.position.z<0 && other.z<0 && other.h.mode==='row'")
+        p.evaluate("keys.clear()")
+    assert not errors, errors
+    print("Both players launched separate boats and saw each other cross into the sound.")
     browser.close()
     worker.stdin.close()

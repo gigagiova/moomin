@@ -524,6 +524,45 @@ function buildKeepsake(kind) {
         m.rotation.x = 0.4 * drive * Math.max(0, -cos(a));
       });
     }
+    // Two tapering trails and small flecks behind the oars. The skiffs
+    // share a single wake mesh and it disappears when the oars rest.
+    for (const s of sides) {
+      for (let j = 0; j < 3; j++) {
+        surface(j ? 0xacf3ec : 0xf0ffef, 18, 1, (u, v) => {
+          const spread = Math.sin(PI * u) * (j ? 0.046 : 0.102);
+          const a = j * 0.2 + u * (1 - 0.2 * j);
+          return [
+            s *
+              (0.32 +
+                Math.sqrt(a) * 0.78 +
+                (v - 0.5) * spread -
+                j * 0.135 +
+                0.022 * sin(u * 18 + j)),
+            0.027,
+            -0.5 + a * 2.71,
+          ];
+        });
+      }
+    }
+    bake(
+      (m, t, v) => {
+        m.visible = v > 0.025;
+        m.scale.set(
+          0.94 + 0.045 * sin(t * 4.2),
+          1,
+          0.41 + 0.56 * v + 0.075 * cos(t * 3.6),
+        );
+      },
+      finish(
+        new T.MeshLambertMaterial({
+          vertexColors: true,
+          side: T.DoubleSide,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.58,
+        }),
+      ),
+    );
   }
 
   if (kind === "rod") {

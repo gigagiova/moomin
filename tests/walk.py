@@ -159,8 +159,9 @@ with sync_playwright() as pw:
     c.evaluate("yaw=0")
     print("stereo signal follows camera reversal")
     before = c.evaluate("badge.getBoundingClientRect().x")
+    start_x = c.evaluate("other.x")
     a.evaluate('keys.add("KeyA");offset+=900')
-    c.wait_for_function("other.x < -1.6 && cycle()>.5")
+    c.wait_for_function("x=>other.x < x-.75 && cycle()>.5", arg=start_x)
     a.evaluate("keys.clear()")
     c.wait_for_function(
         "Math.abs(voice.positionX.value-other.x)<.12 && Math.abs(context.listener.positionX.value-me.root.position.x)<.05"
@@ -195,7 +196,7 @@ with sync_playwright() as pw:
     a.evaluate("cam.click()")
     c.wait_for_function("!!source && !locket.hidden")
     print("independent camera and microphone, one-way sharing and restart passed")
-    # A straight walk from spawn follows the slanted deck all the way across.
+    # A straight walk from the village trail follows the slanted deck across.
     result = a.evaluate("""() => {
       const p=vec(-.85,0,13.8)
       let maxRise=0

@@ -99,11 +99,12 @@ with sync_playwright() as pw:
         .reduce((n,m)=>n+m.geometry.drawRange.count/3,0);
       const homeTriangles=faces();
       check(homeTriangles<160000,"distant tiles are coarse");
-      softGround.focus(80,32);
+      // Start inside a completely submerged 16x16 patch off the south coast.
+      softGround.focus(72,88);
       const empty=faces();
-      check(ground(80,32)<0,"offshore");
-      apply({"80,32":[0,3,1]});
-      check(near(ground(80,32),.22)&&faces()>empty,"newly visible ocean tiles");
+      check(ground(72,88)<0,"offshore");
+      apply({"72,88":[0,3,1]});
+      check(near(ground(72,88),.22)&&faces()>empty,"newly visible ocean tiles");
       apply({});
       check(faces()===empty,"empty tiles return to water");
       softGround.focus(0,0);

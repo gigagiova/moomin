@@ -125,11 +125,14 @@ const nativeGrove = (() => {
     for (const [id, tree] of trees) {
       const { x, z, turn, kind } = objects[id] || defaults[id];
       const { obstacle, pin } = tree;
-      const hidden = kind === "stump",
-        y = ground(x, z);
+      const y = ground(x, z),
+        // A newly filled square over an old, submerged grove must stay
+        // clear for its builder. Moved trees have their own saved roots.
+        hidden =
+          kind === "stump" ||
+          (!objects[id] && (y <= 0 || softGround.base(x, z) <= 0));
       const old = tree.placement || defaults[id];
-      const shifted =
-        x !== old.x || z !== old.z || hidden !== (old.kind === "stump");
+      const shifted = x !== old.x || z !== old.z || hidden !== !!tree.hidden;
       if (!shifted && turn === old.turn && tree.height === y) continue;
       if (shifted) {
         const crown = tree.shade[0];
@@ -142,6 +145,7 @@ const nativeGrove = (() => {
         if (!hidden && i === -1) obstacles.push(obstacle);
       }
       tree.placement = objects[id];
+      tree.hidden = hidden;
       tree.height = y;
       obstacle[0] = x;
       obstacle[1] = z;
@@ -153,7 +157,7 @@ const nativeGrove = (() => {
         z: z + v * cos(a) - u * sin(a),
         y: y + 0.82,
       });
-      restore(tree, !!objects[id], y);
+      restore(tree, hidden || !!objects[id], y);
       if (tree.patch) {
         tree.patch.moved.delete(tree);
         changed.add(tree.patch);
@@ -484,8 +488,9 @@ function woodland() {
     // Keep consuming the same seed sequence for the next grove.
     const submerged =
       shrub &&
-      (icePond.covers(x, z, 1.9 + r) ||
-        saunaSite.covers(x,z,0.9+r) ||
+      (ground(x, z) < 0.14 ||
+        icePond.covers(x, z, 1.9 + r) ||
+        saunaSite.covers(x, z, 0.9 + r) ||
         bankDistance(x, z) < r * 0.62 ||
         hypot(x - 2.7, z - 14.4) < 1.36);
     if (!submerged) {
@@ -596,7 +601,11 @@ function woodland() {
     const first = x === -5.22 && z === 10.45;
     const squirrel =
       first ||
-      (!pine && abs(z) > 6 && road(x, z) < 6.6 && abs(sin(x * 9 + z)) > 0.935);
+      (x < 26 &&
+        !pine &&
+        abs(z) > 6 &&
+        road(x, z) < 6.6 &&
+        abs(sin(x * 9 + z)) > 0.935);
     activeTree = squirrel
       ? null
       : nativeGrove.register(obstacle, y, pine, shade);
@@ -755,7 +764,7 @@ function woodland() {
     const x = rand() * 66 - 48,
       z = rand() * 90 - 45;
     if (
-      ground(x, z) < 0.78 ||
+      softGround.heritage(x, z) < 0.78 ||
       road(x, z) < 4 ||
       hypot(x - 11, z + 22) < 6 ||
       (x > 14 && z < -7) ||
@@ -777,7 +786,7 @@ function woodland() {
       y = ground(x, z);
     if (
       road(x, z) < 3.05 ||
-      y < 0.83 ||
+      softGround.heritage(x, z) < 0.83 ||
       (abs(x - bridgeX(z)) < 3.12 && abs(z) < 7)
     )
       continue;
@@ -824,7 +833,7 @@ function woodland() {
     if (
       !beyond(x, z) ||
       r > 137 ||
-      ground(x, z) < 1.1 ||
+      softGround.heritage(x, z) < 1.1 ||
       road(x, z) < 3.15 ||
       millSites.some(([a, b]) => hypot(a - x, b - z) < 6)
     )
@@ -844,7 +853,7 @@ function woodland() {
       y = ground(x, z);
     if (
       !beyond(x, z) ||
-      !plantable(x, y, z) ||
+      !plantable(x, softGround.heritage(x, z), z) ||
       road(x, z) < 2.3 ||
       hypot(x, z) > 125
     )
@@ -865,5 +874,54 @@ function woodland() {
   // Face the squirrel's run along the dry bank toward the south trail.
   tree(19.75, 18.33, 6.6, false, -0.57);
   tree(4.44, 22.02, 6.2, false);
+  // The new seaward groves come last so none of the established valley
+  // trees change their identity or the shape of their crown.
+  seed = 437388;
+  for (const [x, z, r] of [
+    [34, -13, 4],
+    [51, -16, 5],
+    [62, -18, 3],
+    [35, 20, 5],
+    [49, 22, 6],
+    [73, 4, 10],
+    [85, 4, 9],
+    [92, 11, 4],
+    [75, -41, 12],
+    [92, -38, 7],
+    [66, -49, 5],
+    [50, -86, 8],
+    [36, -89, 4],
+    [72, -69, 3],
+    [42, 56, 10],
+    [52, 50, 5],
+    [33, 63, 3],
+    [76, 59, 7],
+    [83, 64, 3],
+    [48, 88, 7],
+    [109, -10, 3],
+    [101, 28, 3],
+  ]) {
+    for (let i = 0; i < r * 1.6; i++) {
+      const a = i * 2.4 + x,
+        b = r * Math.sqrt(i / (r * 1.6));
+      const u = x + b * cos(a),
+        v = z + b * sin(a);
+      if (
+        ground(u, v) < 0.2 ||
+        coast.pier(u, v, 2.4) ||
+        !inValley(u, v) ||
+        hypot(u - 42, v - 19) < 5.35 ||
+        hypot(u - 79, v - 4) < 6.65 ||
+        hypot(u - 81, v + 40) < 7.0
+      )
+        continue;
+      tree(
+        u,
+        v,
+        3.8 + 3.6 * rand() + 1.8 * (1 - b / r),
+        rand() < (z < 0 ? 0.65 : 0.3),
+      );
+    }
+  }
 }
 woodland();

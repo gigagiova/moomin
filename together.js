@@ -634,7 +634,6 @@ function startWalk(handle, id, walk) {
   pitch = view.pitch;
   zoom = previousDistance = view.distance;
   framing = undefined;
-  place(-0.85, 13.8);
   offset = -(Date.now() - start) / 1000;
   code = walk ? null : id || makeCode();
   $("#room-title").textContent = walk ? "Your valley" : "Your room";

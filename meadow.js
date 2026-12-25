@@ -651,6 +651,39 @@ for (let i = 0; i < 6200; i++) {
     stamp(flower, 0xffefe3, x, y, z, 0.31, size * 1.55, 0.31, 0, rand() * tau);
   }
 }
+{
+  const previous = seed;
+  seed = 3953812;
+  for (let i = 0; i < 11800; i++) {
+    const x = 26 + 88 * rand(),
+      z = -96 + 194 * rand(),
+      y = ground(x, z);
+    if (y < 0.115 || softGround.heritage(x, z) > 0 || coast.pier(x, z, 0.96))
+      continue;
+    const h = 0.14 + rand() * 0.32;
+    stamp(
+      grass,
+      rgb(0x539853).lerp(rgb(0xcbe563), rand() * 0.8),
+      x,
+      y - 0.025,
+      z,
+      0.42,
+      h,
+      0.42,
+      0,
+      rand() * tau,
+    );
+    if (i % 11 === 0)
+      flowerPatch(
+        x,
+        z,
+        7,
+        pick(z < 0 ? [spike, daisy, poppy] : [gold, daisy, poppy]),
+        0.82,
+      );
+  }
+  seed = previous;
+}
 flowerCells.clear();
 
 // Plants and gravel keep their artist-authored offsets from the soil. Index the
@@ -769,7 +802,7 @@ const meadowRoots = (() => {
           cleared.get(id).push({ x, z, w, d, round });
         }),
       );
-    const delta = (x, z) => ground(x, z) - softGround.base(x, z);
+    const delta = (x, z) => ground(x, z) - softGround.natural(x, z);
     for (const id of dirty) {
       const area = regions.get(id);
       if (!area) continue;

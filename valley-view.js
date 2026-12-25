@@ -110,6 +110,12 @@ const valleyView = (() => {
     if (id === "coast") return focus(28, 27, id);
     const p = id === "player" ? me.root.position : valleyPlots.get(id);
     if (!p) return;
+    // At a jetty, frame the buildable meadow just behind the planks.
+    const pier = id === "player" && coast.pier(p.x, p.z);
+    if (pier) {
+      const meadow = pier.point(0, 9);
+      return focus(meadow.x, meadow.z, id);
+    }
     focus(p.x, p.z, id);
   }
   function focus(x, z, id) {

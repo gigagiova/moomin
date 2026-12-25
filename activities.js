@@ -110,6 +110,10 @@ const activities = (() => {
   });
   $("#book-close").onclick = close;
   $("#open-book").onclick = () => main();
+  $("#sea-map").onclick = () => chart(null);
+  $("#launch-boat").onclick = () => {
+    if (!life.mode && life.nearWater()) life.row();
+  };
   $("#floor-label").onclick = () => house();
   const bag = $("#daypack"),
     toggle = $("#actions-toggle"),
@@ -292,6 +296,8 @@ const activities = (() => {
       }
     }
     shown = invite ? life.localAction() : option;
+    visible($("#launch-boat"), shown?.id === "cast");
+    visible($("#sea-map"), life.mode === "row" || shown?.id === "water");
     const label = shown?.id === "greet" ? "" : shown?.label || "";
     if (interact.textContent !== label) {
       interact.hidden = !label;
@@ -378,6 +384,7 @@ const activities = (() => {
     open(diary.decor.houseName || "Valley book", null);
     if (life.room) action("Arrange furniture", go(arranger.open));
     else if (!life.mode) action("Shape the valley", go(valleyEditor.open));
+    if (!life.room) action("Island chart", () => chart(main), "paper-link");
     if (life.room) {
       const g = grid("tasks");
       for (const s of life.model.spots)
@@ -966,10 +973,31 @@ const activities = (() => {
       "paper-link",
     );
   }
+  function chart(back) {
+    open("Island chart", back);
+    const map = node("canvas", "", "island-chart");
+    map.setAttribute("role", "img");
+    map.setAttribute(
+      "aria-label",
+      "North is up. The pink arrow points where you are looking. Gold rings mark the boat landings.",
+    );
+    drawIslandChart(map);
+    hint(
+      "The pink arrow shows your view. Look for gold rings to find a landing. You can also step ashore on any beach.",
+    );
+    if (life.mode === "row") action("Keep rowing", close);
+    else if (life.nearWater() && !life.mode)
+      action(
+        "Row a boat",
+        go(() => life.row()),
+      );
+    else action("Return to the walk", close);
+  }
   function adventures() {
     open("Out for a walk");
     const g = grid("tiles");
     const jump = (title, icon, run) => button(g, title, icon, go(run));
+    jump("Harbour", "⚓", () => life.goto("harbour"));
     jump(life.mode === "fly" ? "Land" : "Dandelion flight", "🌼", () =>
       life.mode === "fly" ? life.use({ id: "land" }) : life.fly(),
     );
@@ -988,7 +1016,7 @@ const activities = (() => {
     });
     jump(life.mode === "row" ? "Leave boat" : "Rowboat", "🛶", () => {
       if (life.mode === "row") return life.use({ id: "beach" });
-      if (!life.nearWater() || life.mode) life.goto("water");
+      if (!life.nearWater() || life.mode) life.goto("harbour");
       life.row();
     });
     jump("Picnic", "🧺", () => {

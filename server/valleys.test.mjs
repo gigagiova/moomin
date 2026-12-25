@@ -520,6 +520,8 @@ test("the first voxel stroke checkpoints a flat valley, preserving both members'
   await store(legacy);
   const initial = await request(b, "home", board);
   assert.deepEqual(worldPlan.unpack(initial.decor.world), legacy);
+  const { foundations } = await request(a, "home", { ...board, isles: true });
+  assert.equal(foundations.length, 6);
   assert.deepEqual(initial.decor.world.chunks["-2,-1"][255], [2, 1]);
   assert.deepEqual(await saved(), legacy);
   const patch = {
@@ -535,6 +537,7 @@ test("the first voxel stroke checkpoints a flat valley, preserving both members'
   await request(b, "world", patch, 409);
   const updated = await saved();
   assert.deepEqual(updated.legacy, legacy);
+  assert.deepEqual(updated.foundations, foundations);
   assert.deepEqual(updated.chunks["-1,-1"][255], [0, 0, -1, "00001"]);
   assert.deepEqual(updated.chunks["0,0"][0], [0, 0, 1]);
   assert.deepEqual(updated.chunks["4,2"][0], [0, 2, null, "101"]);
@@ -570,6 +573,62 @@ test("the first voxel stroke checkpoints a flat valley, preserving both members'
     await request(a, "world", { ...patch, revision: 172 }, 409);
     assert.deepEqual(await saved(), invalid);
   }
+});
+
+test("island foundations preserve pre-existing builds and outdoor memories only", async () => {
+  const { request, env, id, a, b } = await pair();
+  const packed = worldPlan.pack({
+    revision: 42,
+    cells: { "-35,40": [0, 3], "42,8": [0, 0, 1, "010102"] },
+    objects: { house: { kind: "house", x: -31, z: 46, turn: 2 } },
+  });
+  await env.DB.prepare(
+    "INSERT INTO home_decor(valley,name,value) VALUES(?,'world',?)",
+  )
+    .bind(id, JSON.stringify(packed))
+    .run();
+  const note = {
+    id,
+    room: "",
+    kind: "note",
+    anchor: "Tree",
+    text: "A note for you",
+    author: "Moss",
+    x: -82,
+    z: 33,
+  };
+  const { id: pin } = await request(a, "write", note);
+  // Simulate a pin predating the archipelago.
+  await env.DB.prepare("UPDATE keepsakes SET created=1 WHERE id=?")
+    .bind(pin)
+    .run();
+  const read = { id, isles: true, worldFormat: 2 };
+  const initial = await request(b, "home", read);
+  const at = (x, z, r) => 128 + x + 256 * (128 + z) + 65536 * r;
+  assert.deepEqual(initial.foundations, [
+    at(-82, 33, 3),
+    at(42, 8, 4),
+    at(-35, 40, 4),
+    at(-31, 46, 10),
+  ]);
+  assert.deepEqual(initial.decor, { world: packed });
+  assert.equal(initial.items[0].text, note.text);
+  await request(b, "write", { ...note, x: 50, z: -15, kind: "flowers" });
+  const cells = { "53,-15": [0, 2] };
+  await request(a, "world", { ...read, revision: 42, cells, foundations: [] });
+  const refreshed = await request(b, "home", read);
+  assert.deepEqual(refreshed.foundations, initial.foundations);
+  assert.deepEqual(
+    worldPlan.unpack(refreshed.decor.world),
+    worldPlan.merge(worldPlan.unpack(packed), { cells }),
+  );
+  assert.equal(refreshed.items.length, 2);
+  assert.ok(
+    !(
+      "foundations" in
+      (await request(b, "home", { ...read, worldRevision: 43 }))
+    ),
+  );
 });
 
 test("block layers and total block count are bounded", () => {

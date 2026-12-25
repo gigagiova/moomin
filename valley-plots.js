@@ -69,6 +69,7 @@ const valleyPlots = (() => {
     abs(across(x, z)) < 1.98 + r && abs(along(x, z)) < bridgeEnd + 0.32 + r;
   const dry = (x, z) =>
     inValley(x, z) &&
+    !coast.pier(x, z, 0.7) &&
     ground(x, z) > 0.07 &&
     !voxels.stack(x, z) &&
     !threshold(x, z) &&

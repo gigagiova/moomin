@@ -217,8 +217,9 @@ const story = (() => {
       if (s.sound) valleySounds.visit(s.sound, Math.sqrt(d2), dt, s.x, s.z);
       const visibleFrom = valleyEditor.active ? valleyView.centre : p;
       s.root.visible =
+        (!s.pier || s.pier.active) &&
         (visibleFrom.x - s.x) ** 2 + (visibleFrom.z - s.z) ** 2 <
-        s.range * s.range;
+          s.range * s.range;
       if (!s.root.visible) continue;
       // The flotilla travels independently from the river's centre.
       if (!s.roaming) {

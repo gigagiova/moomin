@@ -359,6 +359,10 @@ function grades(width, height, x0, z0, step) {
         values[i] = landingHeight;
     }
   }
+  return smoothGrades(values, width, height, step);
+}
+function smoothGrades(values, width, height, step) {
+  const stride = width + 1;
   const rise = 0.139 * step,
     diagonal = rise * Math.SQRT2;
   for (const direction of [1, -1]) {
@@ -383,13 +387,15 @@ function grades(width, height, x0, z0, step) {
 // Feet use the upper deck. A swimmer already in the river continues
 // beneath the arch, including when both players share the same x and z.
 const terrainFloor = (x, z, swimming = false) =>
-  !swimming && onBridge(x, z)
-    ? span(along(x, z))
-    : balletSite.covers(x, z)
-      ? balletSite.y
-      : saunaSite.covers(x, z, 0.43)
-        ? saunaSite.y + 0.045
-        : max(0, ground(x, z));
+  coast.pier(x, z)
+    ? max(0.34, ground(x, z))
+    : !swimming && onBridge(x, z)
+      ? span(along(x, z))
+      : balletSite.covers(x, z)
+        ? balletSite.y
+        : saunaSite.covers(x, z, 0.43)
+          ? saunaSite.y + 0.045
+          : max(0, ground(x, z));
 function floor(x, z, swimming = false, from = Infinity) {
   const base = terrainFloor(x, z, swimming);
   return voxels.footing(x, z, base, from) ?? base;
@@ -596,13 +602,20 @@ function soil() {
     x0 = p.getX(0),
     z0 = p.getZ(0),
     step = p.getX(1) - x0;
-  const elevations = grades(width, height, x0, z0, step);
+  const original = grades(width, height, x0, z0, step);
+  const chart = smoothGrades(
+    coast.sculpt(original, width, height, x0, z0, step),
+    width,
+    height,
+    step,
+  );
+  const elevations = chart.slice();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = p.getZ(i),
       y = elevations[i];
     p.setY(i, y - 16 * smooth((hypot(x, z) - 139) / 19));
-    cols[i * 3] = x > 55 ? 3 : trailWidth(x, z);
+    cols[i * 3] = x > 26 ? 3 : trailWidth(x, z);
     cols[i * 3 + 1] = noise(x * 0.17, z * 0.17);
     cols[i * 3 + 2] = smooth((y + 0.019) / 0.163);
   }
@@ -673,7 +686,9 @@ function soil() {
       float value=.735+.182*nap.r+.131*fleck+.108*fuzz.b+.089*broad.g;
       // Wet umber at the water, pale moss at the high tide mark.
       vec3 mud=mix(vec3(.126,.071,.061),vec3(.366,.302,.173),broad.r);
-      diffuseColor.rgb=mix(mud,mix(sand,grass,turf),vColor.b);
+      float beach=smoothstep(.04,.31,location.y+.12*(broad.b-.5));
+      vec3 strand=mix(vec3(.94,.655,.387),vec3(1.,.876,.617),.45*nap.b+.55*broad.r);
+      diffuseColor.rgb=mix(mud,mix(strand,mix(sand,grass,turf),beach),vColor.b);
       float rockFace=1.-smoothstep(.38,.64,slope+.23*(broad.r-.5));
       vec3 bluff=mix(vec3(.276,.243,.281), vec3(.45,.358,.30),nap.r);
       diffuseColor.rgb=mix(diffuseColor.rgb,bluff,rockFace*vColor.b);
@@ -734,7 +749,9 @@ function soil() {
       );
     };
   }
-  const base = sample(elevations),
+  const heritage = sample(original),
+    natural = sample(chart),
+    base = sample(elevations),
     surface = sample(p.array, 3, 1);
   function open(x, z, y) {
     return (
@@ -749,6 +766,7 @@ function soil() {
   }
   const sculptable = (x, z) =>
     inValley(x, z) &&
+    !coast.pier(x, z, 0.6) &&
     !balletSite.covers(x, z, 0.71) &&
     !icePond.covers(x, z, 2) &&
     !saunaSite.covers(x, z, 1) &&
@@ -791,6 +809,16 @@ function soil() {
     graded = elevations.slice();
     previewHeight = sample(graded);
     fixed = new Uint8Array(p.count);
+    for (const pier of coast.piers) {
+      if (!pier.active) continue;
+      const a = (pier.x - x0) / step,
+        b = (pier.z - z0) / step;
+      for (let j = b - 8; j <= b + 8; j++)
+        for (let i = a - 8; i <= a + 8; i++) {
+          if (pier.covers(x0 + i * step, z0 + j * step, 0.22))
+            fixed[j * stride + i] = 1;
+        }
+    }
     for (const entry of [
       ...obstacles,
       ...lowObstacles,
@@ -1130,10 +1158,31 @@ function soil() {
     chunks.update(changed);
     refreshFoam(changed);
   }
-  function apply(cells) {
+  let protectedSites = "";
+  function apply(cells, foundations = []) {
     changed.length = 0;
+    const keySet = foundations.join(",");
+    const reset = keySet !== protectedSites;
+    if (reset) {
+      protectedSites = keySet;
+      coast.protect(foundations);
+      elevations.set(chart);
+      coast.preserve(
+        elevations,
+        original,
+        foundations,
+        stride,
+        x0,
+        z0,
+        step,
+        grade,
+      );
+      prepareGround();
+      pending = emptyBounds();
+    }
     const next = decode(cells);
-    if (difference(next, committed)) reshape(next);
+    if (reset) predict(next, { l: 1, r: width - 1, t: 1, b: height - 1 });
+    if (reset || difference(next, committed)) reshape(next);
     let paint = false,
       dirty = false;
     function dye(id, index) {
@@ -1155,6 +1204,8 @@ function soil() {
   return {
     surface,
     changed,
+    heritage,
+    natural,
     base,
     editable,
     sculptable,

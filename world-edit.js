@@ -4,6 +4,7 @@ const worldEdit = (() => {
   const history = [];
   let sites = {},
     applied,
+    foundations,
     pending,
     serial = 0,
     generation = 0,
@@ -11,7 +12,11 @@ const worldEdit = (() => {
   const { state, get, catalogue, change, check } = valleyPlots;
   function refresh() {
     const next = diary.decor.world;
-    if (next === applied || next?.revision === applied?.revision) return;
+    if (
+      (next === applied || next?.revision === applied?.revision) &&
+      foundations === diary.foundations
+    )
+      return;
     const { cells, objects } = next || worldPlan.empty();
     const old = applied?.objects;
     const different =
@@ -26,7 +31,8 @@ const worldEdit = (() => {
         Object.entries(objects).map(([id, p]) => [id, valleyPlots.centre(p)]),
       );
     applied = next;
-    softGround.apply(cells);
+    foundations = diary.foundations;
+    softGround.apply(cells, foundations);
     const blocksChanged = voxels.apply(cells);
     const reshape = softGround.changed.length > 0;
     // Brushing a path changes the ground material and the meadow cover.

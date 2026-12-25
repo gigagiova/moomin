@@ -110,7 +110,7 @@ test("the valley and bridges stay under 12 degrees and meet without steps", (t) 
     // cells straddling the coast and outer walking boundary.
     const r = valleyRadius + 1;
     for (let z = -r; z < r; z += .5) {
-      const limit = shore(z) - 3;
+      const limit = r;
       for (let x = -r; x < limit; x += .5) {
         if (x*x + z*z > r*r) continue;
         const a = ground(x,z), b = ground(x+.5,z);
@@ -139,6 +139,80 @@ test("the valley and bridges stay under 12 degrees and meet without steps", (t) 
   assert.ok(gap < 0.001, `Bridge landing step was ${gap}`);
   assert.equal(closed, 0, "All three crossings should remain clear");
 });
+test("the five landings, all three bridges, tower and outlying shores share a navigable sea", (t) => {
+  const { run, step } = game(t);
+  step();
+  assert.equal(run("life.nearest()?.id"), "water");
+  step("life.use(life.nearest())");
+  assert.equal(run("life.mode"), "row");
+  const { count, ports, isolated } = run(`(()=>{
+    // Use real rowing collisions. Flooding the height map alone would miss
+    // stranded tree trunks, skerries or an impassable pier.
+    const round=n=>Math.round(n*2)/2, key=(x,z)=>2*x+1024*z;
+    const p=me.root.position, queue=[[round(p.x),round(p.z)]];
+    const visited=new Set([key(...queue[0])]);
+    for (const [x,z] of queue) {
+      for (const [a,b] of [[x+.5,z],[x-.5,z],[x,z+.5],[x,z-.5]]) {
+        const k=key(a,b);
+        if(!visited.has(k) && life.openWater(a,b)){
+          visited.add(k);queue.push([a,b]);
+        }
+      }
+    }
+    const ports=coast.piers.filter(({boat})=>visited.has(key(round(boat.x),round(boat.z))));
+    const stops=[[40,-59,11],[1,-93,21],[-2,104,25],[-46,57,16],[-89,49,10],
+      [-4,55,10],[80,-40,17],[49,-85,11],[76,59,11],[48,88,10],
+      ...bridgeOffsets.map(dx=>[dx+bridgeX(0),0,1.5])];
+    const isolated=stops.filter(([x,z,r])=>!queue.some(([a,b])=>(x-a)**2+(z-b)**2<r*r));
+    return {count:visited.size,ports:ports.length,isolated};
+  })()`);
+  assert.ok(count > 80000);
+  assert.equal(ports, 5);
+  assert.equal(isolated.length, 0, JSON.stringify(isolated));
+  for (let i = 0; i < 5; i++) {
+    step(`life.travel("",coast.piers[${i}].x,coast.piers[${i}].z);life.row()`);
+    assert.ok(
+      run(
+        `life.mode==="row" && life.openWater(me.root.position.x,me.root.position.z)`,
+      ),
+    );
+    step('life.use({id:"beach"})');
+    assert.ok(run("!life.mode && !me.water.swim && me.root.position.y>0"));
+  }
+});
+
+test("an older valley keeps its dry path, moved home, water and voxel stack when the new map loads", (t) => {
+  const { run, step } = game(t);
+  step();
+  assert.ok(run("ground(-35,40)<0 && ground(-31,46)<0 && ground(75,6)>0"));
+  const restored = run(`(()=>{
+    const site=(x,z,r)=>128+x+(128+z)*256+r*65536;
+    const pads=[site(-31,46,10),site(-35,40,4),site(75,6,4),site(42,8,4)];
+    const cells={"-35,40":[0,3],"42,8":[0,0,1,"010102"],"75,6":[0,0,-1]};
+    const house={kind:"house",x:-31,z:46,turn:2};
+    softGround.apply(cells,pads);
+    voxels.apply(cells);
+    landmarks.apply({house});
+    life.worldChanged();
+    const home=landmarks.porch;
+    const ok=softGround.paint(-35,40)===3 &&
+      ground(-35,40)===softGround.heritage(-35,40) &&
+      ground(-31,46)===softGround.heritage(-31,46) &&
+      ground(home.x,home.z)>.1 && ground(75,6)<0 &&
+      !coast.piers[0].active && floor(42,8)===3 && voxels.stack(42,8)==="010102" &&
+      me.root.position.x!==42 && me.root.position.y>0;
+    const first=ground(-35,40);
+    softGround.apply({...cells,"80,32":[0,1,1]},pads);
+    const stable=ground(-35,40)===first;
+    softGround.apply({});
+    voxels.apply({});
+    landmarks.apply({});
+    return {ok,stable};
+  })()`);
+  assert.ok(restored.ok && restored.stable);
+  assert.ok(run("coast.piers[0].active && ground(-35,40)<0 && ground(75,6)>0"));
+});
+
 test("walk, open the book, visit each room, use furniture, return and take flight", async (t) => {
   const { run, $, step, click } = game(t);
   step();

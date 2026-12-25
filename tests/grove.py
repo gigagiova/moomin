@@ -26,7 +26,8 @@ with sync_playwright() as pw:
       const origin=nativeGrove.defaults[id];
       const obstacle=obstacles.find(o=>o.treeId===id);
       const pin={...obstacle.pin};
-      check(trees.length>100 && obstacles.filter(o=>o.treeId).length===trees.length,"tree registry");
+      const dry=trees.filter(k=>{const p=nativeGrove.defaults[k];return ground(p.x,p.z)>0});
+      check(dry.length>100 && dry.length<trees.length && obstacles.filter(o=>o.treeId).length===dry.length,"only visible trees block the sea");
       check(!obstacles.find(o=>o[0]===-5.22&&o[1]===10.45)?.treeId,"protect the squirrel perch");
       const original=new Set(scene.children), count=nearby.length;
       const shade=shadeData.slice();

@@ -2,6 +2,7 @@
 // cue after a write. Photos stay out of movement packets and load on demand.
 const diary = (() => {
   let decor = {},
+    foundations = [],
     items = [],
     strokes = [],
     current,
@@ -19,6 +20,7 @@ const diary = (() => {
     current = walk;
     changed = onChange || (() => {});
     decor = {};
+    foundations = [];
     items = [];
     strokes = [];
     pictures = new Map();
@@ -36,11 +38,13 @@ const diary = (() => {
     if (!current) return;
     const generation = ++seq;
     const data = await valleyHome.inside("home", {
+      isles: true,
       worldRevision: decor.world?.revision,
       worldFormat: worldPlan.format,
     });
     if (generation !== seq) return;
     if (data.decor.world) data.decor.world = worldPlan.unpack(data.decor.world);
+    if (data.foundations) foundations = data.foundations;
     // A stroke can finish while this household refresh is in flight.
     // Keep the latest version, also reusing its identity for unrelated edits.
     if (
@@ -222,6 +226,9 @@ const diary = (() => {
   }
   return {
     reset,
+    get foundations() {
+      return foundations;
+    },
     incoming,
     importPlans(plans) {
       if (current) return;
