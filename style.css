@@ -1089,7 +1089,9 @@ body:not(.touch) .touch-only,
   --pad: clamp(110px, 31vmin, 148px);
   --edge: clamp(16px, 5vmin, 34px);
   --pad-x: calc(var(--edge) + var(--safe-right));
-  --pad-y: calc(var(--edge) + var(--safe-bottom));
+  /* The home indicator is between the two controls. Keep the same gap
+     around the outer edges of both corners. */
+  --pad-y: calc(var(--edge) + var(--control-cutoff, 0px));
 }
 .touch nav {
   top: calc(10px + var(--safe-top));

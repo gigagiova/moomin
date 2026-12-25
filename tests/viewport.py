@@ -51,8 +51,14 @@ with sync_playwright() as pw:
 
     def check_controls(visible, inset):
         pad = page.locator("#stick").bounding_box()
+        bag = page.locator("#actions-toggle").bounding_box()
+        width = page.viewport_size["width"]
+        gap = 393 * 0.05
         bottom = pad["y"] + pad["height"]
-        assert abs(bottom - (visible - inset - 393 * 0.05)) < 1, pad
+        assert abs(width - pad["x"] - pad["width"] - gap) < 1, pad
+        assert abs(bag["x"] - gap) < 1, bag
+        assert abs(visible - bottom - gap) < 1, pad
+        assert abs(visible - bag["y"] - bag["height"] - gap) < 1, bag
         # Tap the south edge using viewport coordinates. A locator click
         # could scroll an offscreen control into view and hide a regression.
         page.evaluate("""() => {
@@ -67,6 +73,8 @@ with sync_playwright() as pw:
         hop = page.locator("#hop").bounding_box()
         assert hop["y"] + hop["height"] <= visible - inset, hop
         page.locator("#actions-toggle").tap()
+        # Release the pressed-state transform before measuring the next layout.
+        page.wait_for_function('!document.querySelector("#actions-toggle:active")', polling=30)
 
     assert page.evaluate("[screen.height,document.documentElement.clientHeight]") == [
         852,
@@ -163,7 +171,8 @@ with sync_playwright() as pw:
         const ctx = document.createElement('canvas').getContext('2d')
         const pixel = y => {
             ctx.drawImage(image, 0, -y)
-            return Array.from(ctx.getImageData(90, 0, 1, 1).data)
+            // Sample between the two controls, clear of the Actions shadow.
+            return Array.from(ctx.getImageData(227, 0, 1, 1).data)
         }
         return [image.width, image.height, pixel(0), pixel(image.height - 1)]
     }""",
@@ -171,6 +180,7 @@ with sync_playwright() as pw:
     )
     gold = [228, 195, 101, 255]
     assert edges == [393, 852, gold, gold], edges
+    check_controls(852, 34)
     print("Canvas colour reaches the first and last screen rows unchanged")
 
     # Rotate both ways so WebKit also refreshes the layout viewport.
@@ -196,15 +206,23 @@ with sync_playwright() as pw:
     )
     page.evaluate("drawScale=.68; resize()")
     check(393, 852)
-    check_controls(793, 34)
+    check_controls(852, 34)
+    # Even if all three height readings are stale, the painted last row
+    # can still be hit. This matches the installed app after the keyboard.
     page.evaluate("""() => {
+        Object.defineProperty(document.documentElement,'clientHeight',{value:793,configurable:true})
+        Object.defineProperty(visualViewport,'height',{value:793,configurable:true})
+        resize()
+    }""")
+    check_controls(852, 34)
+    page.evaluate("""() => {
+        delete document.documentElement.clientHeight
         if (window.originalHeight) Object.defineProperty(window,'innerHeight',originalHeight)
         else delete window.innerHeight
-        Object.defineProperty(visualViewport,'height',{value:793,configurable:true})
         visualViewport.dispatchEvent(new Event('resize'))
     }""")
     check(393, 852)
-    check_controls(793, 34)
+    check_controls(852, 34)
     page.evaluate(
         "delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize'))"
     )

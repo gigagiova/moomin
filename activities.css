@@ -2,7 +2,7 @@
    joystick even when the call takes the left half of a landscape phone. */
 #daypack {
   --bag-left: calc(var(--edge, 22px) + var(--safe-left));
-  --bag-bottom: calc(var(--pad-y, 24px) + 2px);
+  --bag-bottom: var(--pad-y, 26px);
   --clear-w: calc(
     100vw - var(--bag-left) - var(--pad-x, 0px) - var(--pad, 0px) - 12px
   );

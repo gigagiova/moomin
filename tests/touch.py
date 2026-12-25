@@ -55,16 +55,23 @@ with sync_playwright() as pw:
         art = page.locator(".postcard" if lobby else "canvas").bounding_box()
         assert art["x"] == art["y"] == 0, art
         assert art["width"] == w and art["height"] >= h, art
-        for el in ["#entry", "#enter"] if lobby else ["nav", "#stick"]:
+        for el in ["#entry", "#enter"] if lobby else ["nav", "#stick", "#actions-toggle"]:
             rect = page.locator(el).bounding_box()
             assert rect, el
             assert insets["left"] <= rect["x"] <= w - insets["right"] - rect["width"], (
                 el,
                 rect,
             )
-            assert (
-                insets["top"] <= rect["y"] <= h - insets["bottom"] - rect["height"]
-            ), (el, rect)
+            if el in ("#stick", "#actions-toggle"):
+                edge = min(34, max(16, 0.05 * min(w, h)))
+                assert abs(h - rect["y"] - rect["height"] - edge) < 1, (el, rect)
+                gap = (w - rect["x"] - rect["width"] - insets["right"]
+                       if el == "#stick" else rect["x"] - insets["left"])
+                assert abs(gap - edge) < 1, (el, rect)
+            else:
+                assert (
+                    insets["top"] <= rect["y"] <= h - insets["bottom"] - rect["height"]
+                ), (el, rect)
 
     def label_edges(insets):
         # Pin the partner's hat near each edge, including behind the camera cutout.
@@ -192,8 +199,11 @@ with sync_playwright() as pw:
     assert page.evaluate("me.root.getObjectByName('sauna-rose').visible")
     assert page.locator("#daypack button:visible").count() == 1
     actions()
+    # Measure after the button's 2px pressed state has cleared.
+    page.wait_for_function('!document.querySelector("#actions-toggle:active")', polling=30)
     boxes = [page.locator(s).bounding_box() for s in ("#actions-toggle","#open-book","#steam","#interact")]
-    assert all(b["y"] > portrait["top"] and b["y"] + b["height"] <= 844-portrait["bottom"] for b in boxes)
+    assert abs(boxes[0]["y"] + boxes[0]["height"] - (844 - 390 * .05)) < 1, boxes
+    assert all(b["y"] > portrait["top"] and b["y"] + b["height"] <= 844-portrait["bottom"] for b in boxes[1:])
     assert all(b["x"] + b["width"] < page.locator("#stick").bounding_box()["x"] for b in boxes)
     assert all(b["y"] + b["height"] < a["y"] for a,b in zip(boxes, boxes[1:]))
     capture("sauna")

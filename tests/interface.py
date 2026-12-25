@@ -60,8 +60,15 @@ measure = """([selector, top, side, bottom]) => {
     const bag = rect(document.querySelector("#actions-toggle"));
     if (stick.width && (rect(panel).right > stick.left || bag.right > stick.left))
       problems.push(["joystick overlap"]);
-    if (bag.bottom > innerHeight - bottom || bag.top < rect(panel).bottom)
-      problems.push(["button outside safe area"]);
+    if (stick.width) {
+      const gap = Math.min(34, Math.max(16, Math.min(innerWidth,innerHeight)*.05));
+      if (Math.abs(innerHeight - bag.bottom - gap) > 1 ||
+          Math.abs(innerHeight - stick.bottom - gap) > 1 ||
+          Math.abs(innerWidth - side - stick.right - gap) > 1)
+        problems.push(["uneven corner spacing",bag.bottom,stick.bottom]);
+    }
+    if (bag.bottom > innerHeight || bag.top < rect(panel).bottom)
+      problems.push(["button clipped or obscured"]);
   }
   if (panel.scrollWidth > panel.clientWidth + 1) problems.push(["horizontal scroll"]);
   if (panel.id === "daybook") {

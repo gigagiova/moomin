@@ -39,6 +39,7 @@ function resize() {
   // scene starts behind the clock. With the standard iOS bar the top inset
   // is zero and the shorter viewport is the actual available space.
   let minimum = "",
+    controlCutoff = 0,
     covered = 0;
   if (navigator.standalone && safeArea.top > 0) {
     const w = root.clientWidth,
@@ -51,13 +52,22 @@ function resize() {
     if (fullHeight >= h && fullHeight - h <= insets) {
       minimum = fullHeight + "px";
       const visual = window.visualViewport;
-      // These heights can recover at different times after typing. Only
-      // account for inset-sized gaps, ignoring the keyboard and pinch zoom.
-      for (const height of [
+      const heights = [
         h,
         window.innerHeight,
         visual?.scale === 1 ? visual.height : h,
-      ]) {
+      ];
+      // One stale reading can still exclude the status bar. Only lift the
+      // corner controls if every reading is short and the edge is unreachable.
+      const visible = max(...heights);
+      if (
+        visible < fullHeight &&
+        !document.elementFromPoint(w / 2, fullHeight - 1)
+      )
+        controlCutoff = fullHeight - visible;
+      // These heights can recover at different times after typing. Only
+      // account for inset-sized gaps, ignoring the keyboard and pinch zoom.
+      for (const height of heights) {
         const gap = fullHeight - height;
         if (gap > covered && gap <= insets) covered = Math.ceil(gap);
       }
@@ -66,8 +76,11 @@ function resize() {
   if (document.body.style.minHeight !== minimum)
     document.body.style.minHeight = minimum;
   safeArea.bottom += covered;
-  // Read raw insets from :root and share the effective inset with the
-  // joystick, hop button, lobby and projected names.
+  document.body.style.setProperty(
+    "--control-cutoff",
+    controlCutoff ? controlCutoff + "px" : "",
+  );
+  // Keep the full safe area for sheets and projected names.
   document.body.style.setProperty(
     "--safe-bottom",
     covered ? safeArea.bottom + "px" : "",
